@@ -6,6 +6,7 @@ namespace App\Livewire\Forms;
 
 use App\Enums\GeographicLevel;
 use App\Enums\IdentityDocumentType;
+use App\Enums\PepType;
 use App\Enums\PersonType;
 use App\Enums\ProviderContactRole;
 use App\Enums\ResidenceZone;
@@ -20,10 +21,11 @@ use Illuminate\Validation\Rules\Exists;
 use Livewire\Form;
 
 /**
- * Formulario de una versión del formato FO-300-01 (persona natural o jurídica).
+ * Formulario de una versión del formato de vinculación: FO-300-01 V10 (persona natural) o
+ * FO-300-37 V11 (persona jurídica).
  *
  * Los campos obligatorios dependen del tipo de persona y de las respuestas (ocupación
- * "Otro", PEP, moneda extranjera, menor de edad). Las declaraciones se exigen al enviar
+ * "Otro", PEP, moneda extranjera, cuentas en el exterior, menor de edad). Las declaraciones se exigen al enviar
  * a verificación (ProviderWorkflow::submit), no al guardar el Borrador.
  */
 final class ProviderForm extends Form
@@ -78,7 +80,8 @@ final class ProviderForm extends Form
 
     public ?string $residence_zone = null;
 
-    public ?string $protection_group = null;
+    /** @var list<string> Grupos de protección especial (selección múltiple). */
+    public array $protection_groups = [];
 
     public ?string $protection_group_other = null;
 
@@ -96,9 +99,9 @@ final class ProviderForm extends Form
 
     public ?string $minor_representative_identification = null;
 
-    public bool $has_foreign_accounts = false;
+    public bool $accepts_risk_bureau = false;
 
-    public bool $accepts_electronic_means = false;
+    public ?string $pep_type = null;
 
     // Persona jurídica.
     public ?string $tax_regime = null;
@@ -119,7 +122,7 @@ final class ProviderForm extends Form
 
     public bool $in_insolvency = false;
 
-    public bool $accepts_risk_bureau = false;
+    public ?string $other_activity_income = null;
 
     // Información financiera y moneda extranjera.
     public ?string $monthly_income = null;
@@ -131,6 +134,15 @@ final class ProviderForm extends Form
     public bool $foreign_currency_operations = false;
 
     public ?string $foreign_currency_detail = null;
+
+    public bool $has_foreign_accounts = false;
+
+    // Cuenta en moneda extranjera (solo si has_foreign_accounts).
+    public ?string $foreign_account_country_id = null;
+
+    public ?string $foreign_account_bank = null;
+
+    public ?string $foreign_account_type = null;
 
     // PEP.
     public bool $manages_public_resources = false;
@@ -145,7 +157,8 @@ final class ProviderForm extends Form
 
     public bool $has_pep_relationship = false;
 
-    // Persona PEP con quien tiene relación (solo si has_pep_relationship).
+    // Persona PEP con quien tiene relación (jurídica, solo si has_pep_relationship). En natural se
+    // registra como fila del grupo familiar marcada como PEP (detalle del proveedor).
     public ?string $pep_relation_name = null;
 
     public ?string $pep_relation_identification = null;
@@ -172,6 +185,8 @@ final class ProviderForm extends Form
 
     public bool $accepts_funds_origin = false;
 
+    public bool $accepts_electronic_means = false;
+
     public function setVersion(ProviderVersion $version): void
     {
         $this->version = $version;
@@ -183,10 +198,14 @@ final class ProviderForm extends Form
             $value = $version->getAttribute($field);
 
             $values[$field] = match (true) {
-                is_bool($value) => $value,
+                is_bool($value), is_array($value) => $value,
                 $value instanceof \BackedEnum => (string) $value->value,
                 $value instanceof \DateTimeInterface => $value->format('Y-m-d'),
-                $value === null => is_bool($this->{$field}) ? false : null,
+                $value === null => match (true) {
+                    is_bool($this->{$field}) => false,
+                    is_array($this->{$field}) => [],
+                    default => null,
+                },
                 default => (string) $value,
             };
         }
@@ -214,6 +233,12 @@ final class ProviderForm extends Form
     public function requiresPublicOffice(): bool
     {
         return $this->manages_public_resources || $this->declares_pep;
+    }
+
+    /** Persona jurídica que tiene relación con un PEP: pide los datos de esa persona en el formulario. */
+    public function requiresPepRelation(): bool
+    {
+        return ! $this->isNatural() && $this->has_pep_relationship;
     }
 
     /** Documento que exige nacionalidad (cédula de extranjería o pasaporte). */
@@ -250,7 +275,8 @@ final class ProviderForm extends Form
             'department_id' => ['required', 'integer', GeographicLocation::existsRule(GeographicLevel::Department)],
             'municipality_id' => ['required', 'integer', $this->municipalityOf($this->department_id)],
             'country_id' => ['required', 'integer', GeographicLocation::existsRule(GeographicLevel::Country)],
-            'economic_activity_id' => ['required', 'integer', Rule::exists(EconomicActivity::class, 'id')],
+            // Solo CIIU activos, más el ya guardado en esta versión aunque se haya inactivado.
+            'economic_activity_id' => ['required', 'integer', EconomicActivity::selectableRule($this->version?->economic_activity_id)],
             'economic_activity_description' => ['nullable', 'string', 'max:255'],
 
             'document_issued_on' => [$requiredNatural, 'nullable', 'date', 'before_or_equal:today'],
@@ -260,17 +286,24 @@ final class ProviderForm extends Form
             'birth_municipality_id' => ['nullable', 'integer', $this->municipalityOf($this->birth_department_id)],
             'education_level' => [$requiredNatural, 'nullable', Rule::in($this->options(ProviderVersion::EDUCATION_LEVEL_CHARACTERISTIC_CODE))],
             'residence_zone' => [$requiredNatural, 'nullable', Rule::enum(ResidenceZone::class)],
-            'protection_group' => [$requiredNatural, 'nullable', Rule::in($this->options(ProviderVersion::PROTECTION_GROUP_CHARACTERISTIC_CODE))],
-            'protection_group_other' => [$natural && $this->protection_group === self::OTHER_OPTION ? 'required' : 'nullable', 'string', 'max:150'],
+            // Selección múltiple; "No aplica" no se combina con otros grupos.
+            'protection_groups' => [$natural ? 'required' : 'nullable', 'array', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (is_array($value) && in_array(ProviderVersion::PROTECTION_GROUP_NONE, $value, true) && count($value) > 1) {
+                    $fail('"'.ProviderVersion::PROTECTION_GROUP_NONE.'" no se combina con otros grupos de protección.');
+                }
+            }],
+            'protection_groups.*' => ['distinct', Rule::in($this->options(ProviderVersion::PROTECTION_GROUP_CHARACTERISTIC_CODE))],
+            'protection_group_other' => [$natural && in_array(self::OTHER_OPTION, $this->protection_groups, true) ? 'required' : 'nullable', 'string', 'max:150'],
             'occupation' => [$requiredNatural, 'nullable', Rule::in($this->options(ProviderVersion::OCCUPATION_CHARACTERISTIC_CODE))],
             'occupation_other' => [$natural && $this->occupation === self::OTHER_OPTION ? 'required' : 'nullable', 'string', 'max:150'],
             'employer_name' => ['nullable', 'string', 'max:255'],
             'employer_activity' => ['nullable', 'string', 'max:255'],
-            'employer_economic_activity_id' => ['nullable', 'integer', Rule::exists(EconomicActivity::class, 'id')],
+            'employer_economic_activity_id' => ['nullable', 'integer', EconomicActivity::selectableRule($this->version?->employer_economic_activity_id)],
             'minor_representative_name' => [$natural && $this->isMinor() ? 'required' : 'nullable', 'string', 'max:255'],
             'minor_representative_identification' => [$natural && $this->isMinor() ? 'required' : 'nullable', 'string', 'max:20'],
-            'has_foreign_accounts' => ['boolean'],
-            'accepts_electronic_means' => ['boolean'],
+            'accepts_risk_bureau' => ['boolean'],
+            // Tipo de PEP: solo el formato natural lo pide, cuando se declara PEP.
+            'pep_type' => [$natural && $this->declares_pep ? 'required' : 'nullable', Rule::enum(PepType::class)],
 
             'tax_regime' => [$requiredLegal, 'nullable', Rule::in($this->options(ProviderVersion::TAX_REGIME_CHARACTERISTIC_CODE))],
             'company_type' => [$requiredLegal, 'nullable', Rule::in($this->options(ProviderVersion::COMPANY_TYPE_CHARACTERISTIC_CODE))],
@@ -281,13 +314,17 @@ final class ProviderForm extends Form
             'total_liabilities' => [$requiredLegal, 'nullable', 'numeric', 'min:0', 'max:9999999999999999'],
             'total_equity' => [$requiredLegal, 'nullable', 'numeric', 'min:-9999999999999999', 'max:9999999999999999'],
             'in_insolvency' => ['boolean'],
-            'accepts_risk_bureau' => ['boolean'],
+            'other_activity_income' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999'],
 
             'monthly_income' => ['required', 'numeric', 'min:0', 'max:9999999999999999'],
             'other_income' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999'],
             'other_income_activity' => [$this->other_income > 0 ? 'required' : 'nullable', 'string', 'max:255'],
             'foreign_currency_operations' => ['boolean'],
             'foreign_currency_detail' => [$this->foreign_currency_operations ? 'required' : 'nullable', 'string', 'max:255'],
+            'has_foreign_accounts' => ['boolean'],
+            'foreign_account_country_id' => [$this->has_foreign_accounts ? 'required' : 'nullable', 'integer', GeographicLocation::existsRule(GeographicLevel::Country)],
+            'foreign_account_bank' => [$this->has_foreign_accounts ? 'required' : 'nullable', 'string', 'max:150'],
+            'foreign_account_type' => [$this->has_foreign_accounts ? 'required' : 'nullable', 'string', 'max:100'],
 
             'manages_public_resources' => ['boolean'],
             'declares_pep' => ['boolean'],
@@ -295,13 +332,13 @@ final class ProviderForm extends Form
             'pep_starts_on' => [$this->requiresPublicOffice() ? 'required' : 'nullable', 'date', 'before_or_equal:today'],
             'pep_ends_on' => ['nullable', 'date', 'after_or_equal:pep_starts_on'],
             'has_pep_relationship' => ['boolean'],
-            // Datos del PEP con quien tiene relación: obligatorios si responde Sí (el fin es opcional: vigente).
-            'pep_relation_name' => [$this->has_pep_relationship ? 'required' : 'nullable', 'string', 'min:3', 'max:255'],
-            'pep_relation_identification' => [$this->has_pep_relationship ? 'required' : 'nullable', 'string', 'max:20', 'regex:/^[0-9A-Za-z]+$/'],
-            'pep_relation_office' => [$this->has_pep_relationship ? 'required' : 'nullable', 'string', 'max:150'],
-            'pep_relation_starts_on' => [$this->has_pep_relationship ? 'required' : 'nullable', 'date', 'before_or_equal:today'],
+            // Datos del PEP con quien tiene relación (jurídica): obligatorios si responde Sí (el fin es opcional: vigente).
+            'pep_relation_name' => [$this->requiresPepRelation() ? 'required' : 'nullable', 'string', 'min:3', 'max:255'],
+            'pep_relation_identification' => [$this->requiresPepRelation() ? 'required' : 'nullable', 'string', 'max:20', 'regex:/^[0-9A-Za-z]+$/'],
+            'pep_relation_office' => [$this->requiresPepRelation() ? 'required' : 'nullable', 'string', 'max:150'],
+            'pep_relation_starts_on' => [$this->requiresPepRelation() ? 'required' : 'nullable', 'date', 'before_or_equal:today'],
             'pep_relation_ends_on' => ['nullable', 'date', 'after_or_equal:pep_relation_starts_on'],
-            'pep_relation_relationship' => [$this->has_pep_relationship ? 'required' : 'nullable', Rule::in($this->options(ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE))],
+            'pep_relation_relationship' => [$this->requiresPepRelation() ? 'required' : 'nullable', Rule::in($this->options(ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE))],
 
             'contacts' => ['array'],
             'contacts.*.name' => ['nullable', 'string', 'max:150'],
@@ -315,6 +352,7 @@ final class ProviderForm extends Form
             'accepts_data_processing' => ['boolean'],
             'accepts_information_received' => ['boolean'],
             'accepts_funds_origin' => ['boolean'],
+            'accepts_electronic_means' => ['boolean'],
         ];
     }
 
@@ -340,13 +378,16 @@ final class ProviderForm extends Form
             'phone' => 'teléfono', 'address' => 'dirección', 'department_id' => 'departamento', 'municipality_id' => 'municipio',
             'country_id' => $this->isNatural() ? 'país de residencia' : 'país de constitución', 'economic_activity_id' => 'CIIU',
             'document_issued_on' => 'fecha de expedición', 'nationality_country_id' => 'nacionalidad', 'birth_date' => 'fecha de nacimiento',
-            'education_level' => 'nivel de educación', 'residence_zone' => 'zona', 'protection_group' => 'grupo de protección',
+            'education_level' => 'nivel de educación', 'residence_zone' => 'zona', 'protection_groups' => 'grupo de protección', 'protection_groups.*' => 'grupo de protección',
             'protection_group_other' => 'otro grupo de protección', 'occupation' => 'ocupación', 'occupation_other' => 'otra ocupación',
             'minor_representative_name' => 'representante del menor', 'minor_representative_identification' => 'identificación del representante',
             'tax_regime' => 'régimen tributario', 'company_type' => 'tipo de empresa', 'legal_representative_name' => 'representante legal',
             'legal_representative_document_type' => 'tipo de documento del representante', 'legal_representative_identification' => 'identificación del representante',
             'total_assets' => 'total de activos', 'total_liabilities' => 'total de pasivos', 'total_equity' => 'total de patrimonio',
-            'monthly_income' => 'ingresos mensuales', 'other_income' => 'otros ingresos', 'other_income_activity' => 'actividad de otros ingresos',
+            'monthly_income' => 'ingresos mensuales', 'other_income' => $this->isNatural() ? 'otros ingresos' : 'otros ingresos no operacionales',
+            'other_income_activity' => $this->isNatural() ? 'actividad de otros ingresos' : 'concepto de otros ingresos',
+            'other_activity_income' => 'ingresos derivados de otra actividad', 'pep_type' => 'tipo de PEP',
+            'foreign_account_country_id' => 'país de la cuenta', 'foreign_account_bank' => 'entidad financiera', 'foreign_account_type' => 'tipo de cuenta',
             'foreign_currency_detail' => 'operaciones en moneda extranjera', 'public_office' => 'cargo público',
             'pep_starts_on' => 'inicio del cargo PEP', 'pep_ends_on' => 'fin del cargo PEP',
             'pep_relation_name' => 'nombre del PEP', 'pep_relation_identification' => 'identificación del PEP',

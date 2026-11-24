@@ -7,12 +7,13 @@ namespace App\Support;
 use App\Enums\PersonType;
 
 /**
- * Textos de la sección "Declaraciones y autorizaciones" del FO-300-01, tomados de los formatos
- * físicos (doc/FO-300-01 ... Persona Jurídica / Persona Natural). Se muestran completos al pasar
+ * Textos de la sección "Declaraciones y autorizaciones" de los formatos físicos vigentes
+ * (doc/FO-300-01 ... NATURAL V10 y doc/FO-300-37 ... JURÍDICA V11). Se muestran completos al pasar
  * el mouse por el ícono de cada declaración (formulario y detalle) y en el PDF.
  *
  * Diferencias por tipo de persona: el correo de tratamiento de datos del formato natural es
- * contratacion@ y el del jurídico thcalidad@; los mecanismos electrónicos solo aplican a natural.
+ * contratacion@ y el del jurídico thcalidad@; centrales de riesgo solo está en el natural; los
+ * mecanismos electrónicos están en ambos, con distinta redacción.
  */
 final class ProviderDeclarations
 {
@@ -26,11 +27,17 @@ final class ProviderDeclarations
 
     private const RISK_BUREAU = 'Autorizo a la cooperativa para que consulte y reporte información a las centrales de riesgo y el uso de bases de consulta alternativas.';
 
-    // No figura como texto en el formato físico: redacción propuesta a partir de la Ley 527 de 1999.
-    private const ELECTRONIC_MEANS = 'Acepto que este formato y sus anexos se diligencien, firmen, envíen y verifiquen por medios electrónicos, con la misma validez jurídica de los documentos físicos, de acuerdo con la Ley 527 de 1999.';
+    private const ELECTRONIC_MEANS_NATURAL = 'La organización podrá usar los mecanismos electrónicos alternativos que garanticen la verificación y autenticación de la identidad de acuerdo con lo señalado en la Ley 527 de 1999.';
+
+    private const ELECTRONIC_MEANS_LEGAL = 'Autorización expresa para el uso de mecanismos electrónicos de identificación y autenticación conforme a la Ley 527 de 1999.';
+
+    // Redacción literal del formato natural V10 (con sus errores), solo para el PDF.
+    private const PDF_ELECTRONIC_MEANS_NATURAL = 'La organización podrá usar los mecanismos electronicos alternativos que garanticen la verificación y autenticación de la identidad de acuerdo a lo señalado en la Ley 527 de 999.';
+
+    private const PDF_RISK_BUREAU = 'Autorizo a la cooperativa para que consulte y reporte informacion a las centrales de riesgo y el uso de bases de consulta alternativas.';
 
     /**
-     * Declaraciones que aplican al tipo de persona, por campo de ProviderVersion.
+     * Declaraciones que aplican al tipo de persona, por campo de ProviderVersion y en el orden del formato.
      *
      * @return array<string, array{label: string, text: string}>
      */
@@ -44,11 +51,33 @@ final class ProviderDeclarations
             'accepts_data_processing' => ['label' => 'Consentimiento para el tratamiento de datos personales', 'text' => str_replace(':email', $email, self::DATA_PROCESSING)],
             'accepts_information_received' => ['label' => 'Declaración de información recibida por COODESCOR', 'text' => self::INFORMATION_RECEIVED],
             'accepts_funds_origin' => ['label' => 'Declaración de origen de fondos', 'text' => self::FUNDS_ORIGIN],
-            'accepts_risk_bureau' => ['label' => 'Autoriza la consulta y reporte en centrales de riesgo', 'text' => self::RISK_BUREAU],
         ];
 
         if ($natural) {
-            $declarations['accepts_electronic_means'] = ['label' => 'Acepta mecanismos electrónicos de verificación (Ley 527 de 1999)', 'text' => self::ELECTRONIC_MEANS];
+            $declarations['accepts_electronic_means'] = ['label' => 'Acepta mecanismos electrónicos de verificación (Ley 527 de 1999)', 'text' => self::ELECTRONIC_MEANS_NATURAL];
+            $declarations['accepts_risk_bureau'] = ['label' => 'Autoriza la consulta y reporte en centrales de riesgo', 'text' => self::RISK_BUREAU];
+        } else {
+            $declarations['accepts_electronic_means'] = ['label' => 'Declaración de uso de mecanismos electrónicos', 'text' => self::ELECTRONIC_MEANS_LEGAL];
+        }
+
+        return $declarations;
+    }
+
+    /**
+     * Declaraciones para el PDF, con la redacción literal del formato físico. 'label' null = casilla
+     * con el texto en la misma línea (así aparecen las dos últimas del formato natural).
+     *
+     * @return array<string, array{label: string|null, text: string}>
+     */
+    public static function forPdf(PersonType $personType): array
+    {
+        $declarations = self::for($personType);
+
+        if ($personType === PersonType::Natural) {
+            $declarations['accepts_electronic_means'] = ['label' => null, 'text' => self::PDF_ELECTRONIC_MEANS_NATURAL];
+            $declarations['accepts_risk_bureau'] = ['label' => null, 'text' => self::PDF_RISK_BUREAU];
+        } else {
+            $declarations['accepts_electronic_means'] = ['label' => 'Declaración de uso de mecanismos eléctronicos', 'text' => self::ELECTRONIC_MEANS_LEGAL];
         }
 
         return $declarations;

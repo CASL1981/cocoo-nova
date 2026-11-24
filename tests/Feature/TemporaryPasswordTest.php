@@ -55,3 +55,31 @@ it('permite cambiar la contraseña y libera el acceso', function () {
 
     expect($user->fresh()->must_change_password)->toBeFalse();
 });
+
+it('exige 8 caracteres, mayúscula, minúscula, número y carácter especial', function (string $password, string $message) {
+    $user = User::factory()->create(['must_change_password' => true]);
+
+    Livewire::actingAs($user)
+        ->test('pages::force-password-change')
+        ->set('password', $password)
+        ->set('password_confirmation', $password)
+        ->call('save')
+        ->assertHasErrors('password')
+        ->assertSee($message);
+
+    expect($user->fresh()->must_change_password)->toBeTrue();
+})->with([
+    'corta' => ['Ab1!xyz', 'al menos 8 caracteres'],
+    'sin mayúscula' => ['abcdef1!', 'una letra mayúscula y una minúscula'],
+    'sin minúscula' => ['ABCDEF1!', 'una letra mayúscula y una minúscula'],
+    'sin número' => ['Abcdefg!', 'al menos un número'],
+    'sin carácter especial' => ['Abcdefg1', 'al menos un carácter especial'],
+]);
+
+it('muestra la lista de requisitos de la contraseña', function () {
+    $user = User::factory()->create(['must_change_password' => true]);
+
+    Livewire::actingAs($user)->test('pages::force-password-change')
+        ->assertSeeHtml('id="password-requirements"')
+        ->assertSee(['Mínimo 8 caracteres', 'Una letra mayúscula', 'Una letra minúscula', 'Un número', 'Un carácter especial']);
+});

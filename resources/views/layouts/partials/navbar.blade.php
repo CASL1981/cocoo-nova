@@ -52,34 +52,12 @@
                                 <span class="nav-text ms-2">Home</span>
                             </a>
                             <ul class="iq-header-sub-menu list-unstyled collapse" id="homeData">
-                                <li class="nav-item"><a class="nav-link active" href="./index.html">Dashboard</a>
+                                <li class="nav-item"><a class="nav-link active" href="{{ route('dashboard') }}">Dashboard</a>
                                 </li>
                                 <li class="nav-item"><a class="nav-link "
-                                        href="./analytics-dashboard.html">Analytics</a></li>
-                                <li class="nav-item"><a class="nav-link " href="./crypto-dashboard.html">Crypto</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#menuStyles"
-                                        role="button" aria-expanded="false" aria-controls="menuStyles">
-                                        Menu Style
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor" stroke-width="1.5"
-                                                    stroke-linecap="round" stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="menuStyles">
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./index-horizontal.html">Horizontal Dashboard</a></li>
-                                        <li class="nav-item"><a class="nav-link " href="./index-dual-compact.html">Dual
-                                                Compact</a></li>
-                                        <li class="nav-item"><a class="nav-link " href="./index-boxed.html">Boxed
-                                                Horizontal</a></li>
-                                    </ul>
-                                </li>
+                                        href="{{ route('dashboard') }}">Principal</a></li>
+                                {{-- <li class="nav-item"><a class="nav-link " href="./crypto-dashboard.html">Crypto</a>
+                                </li> --}}
                             </ul>
                         </li>
                         <li class="nav-item">
@@ -278,7 +256,7 @@
                                         @endcan
                                     </ul>
                                 </li>
-                                @can('administrative-providers-read')
+                                @if (auth()->user()?->canany(['administrative-providers-read', 'supply-articles-read', 'kardex-read', 'price-lists-read', 'supply-periods-read', 'review-requisitions']) || auth()->user()?->can('createOwn', \Modules\Administrative\App\Models\Requisition::class))
                                     <li class="nav-item">
                                         <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#administrativeModule"
                                             role="button" aria-expanded="false" aria-controls="administrativeModule">
@@ -294,14 +272,75 @@
                                         </a>
                                         <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
                                             id="administrativeModule">
-                                            <li class="nav-item">
-                                                <a class="nav-link" href="{{ route('administrative-providers.index') }}" wire:navigate>
-                                                    <span class="item-name">Proveedores</span>
-                                                </a>
-                                            </li>
+                                            @can('administrative-providers-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('administrative-providers.index') }}" wire:navigate>
+                                                        <span class="item-name">Proveedores</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('supply-articles-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('supply-articles.index') }}" wire:navigate>
+                                                        <span class="item-name">Artículos</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('kardex-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('kardex.index') }}" wire:navigate>
+                                                        <span class="item-name">Kardex</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('price-lists-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('price-lists.index') }}" wire:navigate>
+                                                        <span class="item-name">Listas de precios</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('supply-periods-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('supply-periods.index') }}" wire:navigate>
+                                                        <span class="item-name">Períodos</span>
+                                                    </a>
+                                                </li>
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('supply-periods.requisitions') }}" wire:navigate>
+                                                        <span class="item-name">Requisiciones</span>
+                                                    </a>
+                                                </li>
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('supply-periods.consolidation') }}" wire:navigate>
+                                                        <span class="item-name">Consolidado</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('purchase-orders-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('purchase-orders.index') }}" wire:navigate>
+                                                        <span class="item-name">Órdenes de compra</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('createOwn', \Modules\Administrative\App\Models\Requisition::class)
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('my-requisitions.index') }}" wire:navigate>
+                                                        <span class="item-name">Mis requisiciones</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('review-requisitions')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('requisition-reviews.index') }}" wire:navigate>
+                                                        <span class="item-name">Revisar requisiciones</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
                                         </ul>
                                     </li>
-                                @endcan
+                                @endif
                                 @can('hr-characteristics-read')
                                     <li class="nav-item">
                                         <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#humanResourcesModule"
@@ -328,191 +367,51 @@
                                 @endcan
                             </ul>
                         </li>
+                        {{-- Reportes y consultas personalizadas por módulo (reemplazó el menú de demostración "Elements" de
+                             qompac-ui). Las secciones sin reportes se muestran deshabilitadas ("Próximamente"). --}}
                         <li class="nav-item">
                             <a class="nav-link menu-arrow justify-content-start" data-bs-toggle="collapse"
-                                href="#elementsData" role="button" aria-expanded="false"
-                                aria-controls="elementsData">
-                                <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="currentColor"
-                                    xmlns="http://www.w3.org/2000/svg">
-                                    <path opacity="0.4"
-                                        d="M11.9912 18.6215L5.49945 21.8641C5.00921 22.1302 4.39768 21.9525 4.12348 21.4643C4.0434 21.3108 4.00106 21.1402 4 20.9668V13.7088C4 14.4284 4.40573 14.8726 5.47299 15.3701L11.9912 18.6215Z"
-                                        fill="currentColor" />
-                                    <path fill-rule="evenodd" clip-rule="evenodd"
-                                        d="M8.89526 2H15.0695C17.7773 2 19.9735 3.06605 20 5.79337V20.9668C19.9989 21.1374 19.9565 21.3051 19.8765 21.4554C19.7479 21.7007 19.5259 21.8827 19.2615 21.9598C18.997 22.0368 18.7128 22.0023 18.4741 21.8641L11.9912 18.6215L5.47299 15.3701C4.40573 14.8726 4 14.4284 4 13.7088V5.79337C4 3.06605 6.19625 2 8.89526 2ZM8.22492 9.62227H15.7486C16.1822 9.62227 16.5336 9.26828 16.5336 8.83162C16.5336 8.39495 16.1822 8.04096 15.7486 8.04096H8.22492C7.79137 8.04096 7.43991 8.39495 7.43991 8.83162C7.43991 9.26828 7.79137 9.62227 8.22492 9.62227Z"
-                                        fill="currentColor" />
-                                </svg>
-                                <span class="nav-text ms-2">Elements</span>
+                                href="#reportsMenu" role="button" aria-expanded="false" aria-controls="reportsMenu" id="navbar-reports">
+                                <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                                <span class="nav-text ms-2">Reportes</span>
                             </a>
-                            <ul class="iq-header-sub-menu list-unstyled collapse" id="elementsData">
+                            <ul class="iq-header-sub-menu list-unstyled collapse" id="reportsMenu">
                                 <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#ui-element"
-                                        role="button" aria-expanded="false" aria-controls="ui-element">
-                                        Requisiciones
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
-                                                    stroke-width="1.5" stroke-linecap="round"
-                                                    stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="ui-element">
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-avatars.html">Avatars</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-alerts.html">Alerts</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-badges.html">Badge</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-breadcrumb.html">Breadcrumb</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-buttons.html">Buttons</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-buttons-group.html">Buttons Group</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-boxshadow.html">Box Shadow</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-color.html">Colors</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-cards.html">Cards</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-carousel.html">Carousel</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-grid.html">Grid</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-images.html">Images</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-list-group.html">List Group</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-modal.html">Modal</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-notifications.html">Notifications</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-pagination.html">Pagination</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-popovers.html">Popovers</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-typography.html">Typography</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-tabs.html">Tabs</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-tooltips.html">Tooltips</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./ui-elements/ui-embed-video.html">Video</a></li>
-                                    </ul>
+                                    <span class="nav-link disabled" aria-disabled="true">Compras <small class="ms-1">· Próximamente</small></span>
                                 </li>
                                 <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#widgetsPage"
-                                        role="button" aria-expanded="false" aria-controls="widgetsPage">
-                                        Aseo y Papelería
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
-                                                    stroke-width="1.5" stroke-linecap="round"
-                                                    stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="widgetsPage">
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./widget/widgetbasic.html">Widget Basic</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./widget/widgetchart.html">Widget Chart</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./widget/widgetcard.html">Widget Card</a></li>
-                                    </ul>
+                                    <span class="nav-link disabled" aria-disabled="true">Farmacia <small class="ms-1">· Próximamente</small></span>
                                 </li>
+                                @can('supply-periods-read')
+                                    <li class="nav-item">
+                                        <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#reportsAdministrative"
+                                            role="button" aria-expanded="false" aria-controls="reportsAdministrative">
+                                            Administrativo
+                                            <i class="right-icon">
+                                                <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
+                                                    xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
+                                                        stroke-width="1.5" stroke-linecap="round"
+                                                        stroke-linejoin="round"></path>
+                                                </svg>
+                                            </i>
+                                        </a>
+                                        <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
+                                            id="reportsAdministrative">
+                                            <li class="nav-item">
+                                                <a class="nav-link" href="{{ route('supply-periods.delivery-report') }}" wire:navigate>
+                                                    <span class="item-name">Entregas de requisiciones por período</span>
+                                                </a>
+                                            </li>
+                                        </ul>
+                                    </li>
+                                @else
+                                    <li class="nav-item">
+                                        <span class="nav-link disabled" aria-disabled="true">Administrativo</span>
+                                    </li>
+                                @endcan
                                 <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#mapPages"
-                                        role="button" aria-expanded="false" aria-controls="mapPages">
-                                        Map
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
-                                                    stroke-width="1.5" stroke-linecap="round"
-                                                    stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="mapPages">
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./maps/google.html">Google</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./maps/vector.html">Vector</a></li>
-                                    </ul>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#formsPages"
-                                        role="button" aria-expanded="false" aria-controls="formsPages">
-                                        Form
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
-                                                    stroke-width="1.5" stroke-linecap="round"
-                                                    stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="formsPages">
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./form/form-element.html">Element</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./form/form-wizard.html">Wizard</a></li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./form/form-validation.html">Validation</a></li>
-                                    </ul>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#tablesPages"
-                                        role="button" aria-expanded="false" aria-controls="tablesPages">
-                                        Table
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
-                                                    stroke-width="1.5" stroke-linecap="round"
-                                                    stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="tablesPages">
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./table/bootstrap-table.html">Bootstrap Table</a></li>
-                                        <li class="nav-item"><a class="nav-link " href="./table/table-data.html">Data
-                                                Table</a></li>
-                                    </ul>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#iconsPages"
-                                        role="button" aria-expanded="false" aria-controls="iconsPages">
-                                        Icons
-                                        <i class="right-icon">
-                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
-                                                xmlns="http://www.w3.org/2000/svg">
-                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
-                                                    stroke-width="1.5" stroke-linecap="round"
-                                                    stroke-linejoin="round"></path>
-                                            </svg>
-                                        </i>
-                                    </a>
-                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
-                                        id="iconsPages">
-                                        <li class="nav-item"><a class="nav-link " href="./icons/solid.html">Solid</a>
-                                        </li>
-                                        <li class="nav-item"><a class="nav-link "
-                                                href="./icons/outline.html">Outlined</a></li>
-                                        <li class="nav-item"><a class="nav-link " href="./icons/dual-tone.html">Dual
-                                                Tone</a></li>
-                                    </ul>
+                                    <span class="nav-link disabled" aria-disabled="true">Talento Humano <small class="ms-1">· Próximamente</small></span>
                                 </li>
                             </ul>
                         </li>
@@ -533,160 +432,57 @@
         </div>
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
             <ul class="mb-2 navbar-nav ms-auto align-items-center navbar-list mb-lg-0">
-                <li class="nav-item dropdown">
-                    <a href="#" class="nav-link" id="search-drop" data-bs-toggle="dropdown">
+                {{-- Buscador de menús (F2 o Ctrl+K): pantallas de App\Support\MenuCatalog ya filtradas por permiso. --}}
+                <li class="nav-item dropdown menu-search" x-data="menuSearch(@js(\App\Support\MenuCatalog::visibleTo(auth()->user())))"
+                    @keydown.window="onGlobalKeydown($event)" @click.outside="close()">
+                    <a href="#" class="nav-link" id="search-drop" role="button" aria-haspopup="listbox"
+                        :aria-expanded="open.toString()" @click.prevent="toggle()" title="Buscar menú (F2 o Ctrl+K)">
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
-                            xmlns="http://www.w3.org/2000/svg">
+                            xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <rect opacity="0.5" x="17.0365" y="15.1223" width="8.15546" height="2"
                                 rx="1" transform="rotate(45 17.0365 15.1223)" fill="currentColor"></rect>
                             <path
                                 d="M11 19C6.55556 19 3 15.4444 3 11C3 6.55556 6.55556 3 11 3C15.4444 3 19 6.55556 19 11C19 15.4444 15.4444 19 11 19ZM11 5C7.53333 5 5 7.53333 5 11C5 14.4667 7.53333 17 11 17C14.4667 17 17 14.4667 17 11C17 7.53333 14.4667 5 11 5Z"
                                 fill="currentColor"></path>
                         </svg>
+                        <span class="visually-hidden">Buscar menú</span>
                     </a>
-                    <ul class="p-0 sub-drop dropdown-menu dropdown-menu-end shadow" aria-labelledby="search-drop">
-                        <li class="">
-                            <div class="p-3 card-header justify-content-between border-bottom rounded-top">
-                                <div class="header-title">
-                                    <div class="iq-search-bar device-search position-relative">
-                                        <form action="#" class="searchbox">
-                                            <input type="text"
-                                                class="text search-input form-control bg-primary-subtle"
-                                                placeholder="Search here..." />
-                                            <a class="d-lg-none d-flex" href="javascript:void(0);">
-                                            </a>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="p-0 card-body all-notification">
-                                <div class="d-flex align-items-center border-bottom search-hover py-2 px-3">
-                                    <div class="flex-shrink-0">
-                                        <img src="{{ asset('assets/images/avatars/01.png') }}"
-                                            class="align-self-center img-fluid avatar-50 rounded-pill"
-                                            alt="#" />
-                                    </div>
-                                    <div class="d-flex flex-column ms-3 w-100">
-                                        <a href="javascript:void(0);" class="h5">Paige Turner</a>
-                                        <span>Paige001</span>
-                                    </div>
-                                </div>
-                                <div class="d-flex align-items-center border-bottom search-hover py-2 px-3">
-                                    <div class="flex-shrink-0">
-                                        <img src="{{ asset('assets/images/avatars/02.png') }}"
-                                            class="align-self-center img-fluid avatar-50 rounded-pill"
-                                            alt="#" />
-                                    </div>
-                                    <div class="d-flex flex-column ms-3 w-100">
-                                        <a href="javascript:void(0);" class="h5">Monty Carlo</a>
-                                        <span>Carlo.m</span>
-                                    </div>
-                                </div>
-                                <div class="d-flex align-items-center search-hover py-2 px-3 border-bottom">
-                                    <div class="flex-shrink-0">
-                                        <img src="{{ asset('assets/images/avatars/03.png') }}"
-                                            class="align-self-center img-fluid avatar-50 rounded-pill"
-                                            alt="#" />
-                                    </div>
-                                    <div class="d-flex flex-column ms-3 w-100">
-                                        <a href="javascript:void(0);" class="h5">Paul Molive</a>
-                                        <span>Paul.45</span>
-                                    </div>
-                                </div>
-                                <div class="d-flex align-items-center border-bottom search-hover py-2 px-3">
-                                    <div class="flex-shrink-0">
-                                        <img src="{{ asset('assets/images/avatars/04.png') }}"
-                                            class="align-self-center img-fluid avatar-50 rounded-pill"
-                                            alt="#" />
-                                    </div>
-                                    <div class="d-flex flex-column ms-3 w-100">
-                                        <a href="javascript:void(0);" class="h5">Monty Carlo</a>
-                                        <span>Carlo.m</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </li>
-                    </ul>
+                    <div class="p-0 sub-drop dropdown-menu dropdown-menu-end shadow menu-search-panel" :class="{ 'show': open }"
+                        aria-labelledby="search-drop">
+                        <div class="p-3 border-bottom rounded-top">
+                            <form class="searchbox" role="search" @submit.prevent="go()">
+                                <input type="text" x-ref="input" x-model="query" @input="active = 0"
+                                    @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)"
+                                    @keydown.escape.prevent="close()"
+                                    class="text search-input form-control bg-primary-subtle" placeholder="Buscar menú…"
+                                    autocomplete="off" role="combobox" aria-controls="menu-search-results"
+                                    :aria-activedescendant="results.length ? 'menu-search-item-' + active : null"
+                                    aria-label="Buscar menú por nombre" />
+                            </form>
+                        </div>
+                        <ul class="list-unstyled mb-0 menu-search-results" id="menu-search-results" role="listbox" x-ref="list">
+                            <template x-for="(item, index) in results" :key="item.url">
+                                <li :id="'menu-search-item-' + index" role="option" :aria-selected="(index === active).toString()">
+                                    <a :href="item.url" wire:navigate @click="close()" @mousemove="active = index"
+                                        class="menu-search-item" :class="{ 'active': index === active }">
+                                        <i class="bi" :class="item.icon" aria-hidden="true"></i>
+                                        <span class="d-flex flex-column">
+                                            <span class="menu-search-label" x-text="item.label"></span>
+                                            <small class="menu-search-path" x-show="item.path.length" x-text="item.path.join(' › ')"></small>
+                                        </span>
+                                    </a>
+                                </li>
+                            </template>
+                            <li class="menu-search-empty" x-show="results.length === 0" x-cloak>No hay menús que coincidan.</li>
+                        </ul>
+                        <div class="menu-search-help border-top">
+                            <span><kbd>↑</kbd><kbd>↓</kbd> moverse</span>
+                            <span><kbd>Enter</kbd> abrir</span>
+                            <span><kbd>Esc</kbd> cerrar</span>
+                        </div>
+                    </div>
                 </li>
-                <li class="nav-item dropdown">
-                    <a href="#" class="nav-link" id="notification-drop" data-bs-toggle="dropdown">
-                        <svg class="icon-24" width="24" viewBox="0 0 24 24" fill="none"
-                            xmlns="http://www.w3.org/2000/svg">
-                            <path
-                                d="M19.7695 11.6453C19.039 10.7923 18.7071 10.0531 18.7071 8.79716V8.37013C18.7071 6.73354 18.3304 5.67907 17.5115 4.62459C16.2493 2.98699 14.1244 2 12.0442 2H11.9558C9.91935 2 7.86106 2.94167 6.577 4.5128C5.71333 5.58842 5.29293 6.68822 5.29293 8.37013V8.79716C5.29293 10.0531 4.98284 10.7923 4.23049 11.6453C3.67691 12.2738 3.5 13.0815 3.5 13.9557C3.5 14.8309 3.78723 15.6598 4.36367 16.3336C5.11602 17.1413 6.17846 17.6569 7.26375 17.7466C8.83505 17.9258 10.4063 17.9933 12.0005 17.9933C13.5937 17.9933 15.165 17.8805 16.7372 17.7466C17.8215 17.6569 18.884 17.1413 19.6363 16.3336C20.2118 15.6598 20.5 14.8309 20.5 13.9557C20.5 13.0815 20.3231 12.2738 19.7695 11.6453Z"
-                                fill="currentColor"></path>
-                            <path opacity="0.4"
-                                d="M14.0088 19.2283C13.5088 19.1215 10.4627 19.1215 9.96275 19.2283C9.53539 19.327 9.07324 19.5566 9.07324 20.0602C9.09809 20.5406 9.37935 20.9646 9.76895 21.2335L9.76795 21.2345C10.2718 21.6273 10.8632 21.877 11.4824 21.9667C11.8123 22.012 12.1482 22.01 12.4901 21.9667C13.1083 21.877 13.6997 21.6273 14.2036 21.2345L14.2026 21.2335C14.5922 20.9646 14.8734 20.5406 14.8983 20.0602C14.8983 19.5566 14.4361 19.327 14.0088 19.2283Z"
-                                fill="currentColor"></path>
-                        </svg>
-                        <span class="bg-danger dots"></span>
-                    </a>
-                    <ul class="p-0 sub-drop dropdown-menu dropdown-menu-end" aria-labelledby="notification-drop">
-                        <li class="p-0">
-                            <div class="p-3 card-header d-flex justify-content-between bg-primary rounded-top">
-                                <div class="header-title">
-                                    <h5 class="mb-0 text-white">All Notifications</h5>
-                                </div>
-                            </div>
-                            <div class="p-0 card-body all-notification">
-                                <a href="#" class="iq-sub-card">
-                                    <div class="d-flex align-items-center">
-                                        <img class="p-1 avatar-40 rounded-pill bg-primary-subtle"
-                                            src="./assets/images/shapes/01.png" alt="" loading="lazy" />
-                                        <div class="ms-3 w-100">
-                                            <h6 class="mb-0">Emma Watson Bni</h6>
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <p class="mb-0">95 MB</p>
-                                                <small class="float-end font-size-12">Just Now</small>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </a>
-                                <a href="#" class="iq-sub-card">
-                                    <div class="d-flex align-items-center">
-                                        <div>
-                                            <img class="p-1 avatar-40 rounded-pill bg-primary-subtle"
-                                                src="./assets/images/shapes/02.png" alt="" loading="lazy" />
-                                        </div>
-                                        <div class="ms-3 w-100">
-                                            <h6 class="mb-0">New customer is join</h6>
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <p class="mb-0">Cyst Bni</p>
-                                                <small class="float-end font-size-12">5 days ago</small>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </a>
-                                <a href="#" class="iq-sub-card">
-                                    <div class="d-flex align-items-center">
-                                        <img class="p-1 avatar-40 rounded-pill bg-primary-subtle"
-                                            src="./assets/images/shapes/03.png" alt="" loading="lazy" />
-                                        <div class="ms-3 w-100">
-                                            <h6 class="mb-0">Two customer is left</h6>
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <p class="mb-0">Cyst Bni</p>
-                                                <small class="float-end font-size-12">2 days ago</small>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </a>
-                                <a href="#" class="iq-sub-card">
-                                    <div class="d-flex align-items-center">
-                                        <img class="p-1 avatar-40 rounded-pill bg-primary-subtle"
-                                            src="./assets/images/shapes/04.png" alt="" loading="lazy" />
-                                        <div class="w-100 ms-3">
-                                            <h6 class="mb-0">New Mail from Fenny</h6>
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                <p class="mb-0">Cyst Bni</p>
-                                                <small class="float-end font-size-12">3 days ago</small>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </a>
-                            </div>
-                        </li>
-                    </ul>
-                </li>
+                <livewire:notification-bell />
                 <li class="nav-item theme-scheme-dropdown">
                     <a href="#" class="nav-link" id="mode-drop">
                         <svg class="icon-24" width="24" viewBox="0 0 24 24" fill="none"
@@ -887,6 +683,9 @@
                         </li>
                         <li>
                             <a class="dropdown-item" href="{{ route('guide.index') }}" wire:navigate>Guía de usuario</a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="{{ route('signatures.verify') }}" wire:navigate>Verificar firma electrónica</a>
                         </li>
                         <li>
                             <hr class="dropdown-divider" />

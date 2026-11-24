@@ -29,6 +29,16 @@ final class GuideCatalog
             'icon' => 'bi-truck',
             'description' => 'Registro, formato FO-300-01, aprobación y actualización anual.',
         ],
+        'supplies' => [
+            'label' => 'Suministros',
+            'icon' => 'bi-basket',
+            'description' => 'Artículos de aseo, papelería y cafetería que piden los empleados y kardex del inventario propio.',
+        ],
+        'reports' => [
+            'label' => 'Reportes',
+            'icon' => 'bi-bar-chart-line',
+            'description' => 'Consultas personalizadas por módulo (menú Reportes de la barra superior).',
+        ],
         'hr' => [
             'label' => 'Talento Humano',
             'icon' => 'bi-person-badge',
@@ -50,9 +60,9 @@ final class GuideCatalog
         'getting-started' => [
             'section' => 'start',
             'title' => 'Ingreso y navegación',
-            'summary' => 'Cómo ingresar, cambiar la clave temporal, moverse por los menús y pedir ayuda.',
+            'summary' => 'Cómo ingresar, cambiar la clave temporal, moverse por los menús, buscarlos con F2 y pedir ayuda.',
             'abilities' => [],
-            'routes' => ['dashboard', 'password.force-change', 'profile.edit', 'guide.index'],
+            'routes' => ['dashboard', 'password.force-change', 'profile.edit', 'shortcuts.edit', 'guide.index'],
         ],
         'standard-lists' => [
             'section' => 'start',
@@ -87,7 +97,7 @@ final class GuideCatalog
             'title' => 'Verificar, aprobar o rechazar',
             'summary' => 'Revisión del formato, oficial de cumplimiento, aprobación por proceso y PDF.',
             'abilities' => ['administrative-providers-read', 'commercial-providers-read'],
-            'routes' => [],
+            'routes' => ['signatures.verify'],
         ],
         'providers-maintenance' => [
             'section' => 'providers',
@@ -95,6 +105,71 @@ final class GuideCatalog
             'summary' => 'Actualizar el formato, vincular un proveedor a otro proceso y activarlo o inactivarlo.',
             'abilities' => ['administrative-providers-read', 'commercial-providers-read'],
             'routes' => [],
+        ],
+        'supplies-articles' => [
+            'section' => 'supplies',
+            'title' => 'Artículos de aseo, papelería y cafetería',
+            'summary' => 'Catálogo de artículos para las requisiciones: unidad, proveedor, inventario propio, foto e importación.',
+            'abilities' => ['supply-articles-read'],
+            'routes' => ['supply-articles.index'],
+        ],
+        'supplies-kardex' => [
+            'section' => 'supplies',
+            'title' => 'Kardex de inventario propio',
+            'summary' => 'Existencias, entradas, salidas, ajustes, anulaciones y saldos iniciales de los artículos propios.',
+            'abilities' => ['kardex-read'],
+            'routes' => ['kardex.index', 'kardex.show'],
+        ],
+        'supplies-price-lists' => [
+            'section' => 'supplies',
+            'title' => 'Listas de precios',
+            'summary' => 'Precios antes de IVA por proveedor: vigencias, precio vigente, duplicar la lista e importar precios.',
+            'abilities' => ['price-lists-read'],
+            'routes' => ['price-lists.index'],
+        ],
+        'supplies-requisitions' => [
+            'section' => 'supplies',
+            'title' => 'Mis requisiciones',
+            'summary' => 'Pedir artículos de aseo, papelería y cafetería: una requisición por categoría, tope por mes, copiar la anterior y enviar.',
+            // request-supplies = habilitado para pedir (Gate en AdministrativeServiceProvider).
+            'abilities' => ['request-supplies', 'supply-periods-read'],
+            'routes' => ['my-requisitions.index', 'my-requisitions.show'],
+        ],
+        'supplies-reviews' => [
+            'section' => 'supplies',
+            'title' => 'Revisar requisiciones (directores)',
+            'summary' => 'Aprobar, ajustar cantidades o rechazar las requisiciones de tu proceso antes del plazo de revisión.',
+            // review-requisitions = director o reemplazo vigente de algún proceso (Gate en AdministrativeServiceProvider).
+            'abilities' => ['review-requisitions'],
+            'routes' => ['requisition-reviews.index', 'requisition-reviews.show'],
+        ],
+        'supplies-periods' => [
+            'section' => 'supplies',
+            'title' => 'Períodos y requisiciones (Administrativa)',
+            'summary' => 'Generar períodos, parámetros del proceso, extraordinarias, prórrogas de la revisión, aprobar por vencimiento y devolver a borrador.',
+            'abilities' => ['supply-periods-read'],
+            'routes' => ['supply-periods.index', 'supply-periods.requisitions'],
+        ],
+        'supplies-purchase-orders' => [
+            'section' => 'supplies',
+            'title' => 'Órdenes de compra',
+            'summary' => 'Generar las órdenes desde el consolidado, revisarlas, aprobarlas, enviarlas al proveedor y registrar lo que llega.',
+            'abilities' => ['purchase-orders-read'],
+            'routes' => ['purchase-orders.index', 'purchase-orders.show'],
+        ],
+        'supplies-deliveries' => [
+            'section' => 'supplies',
+            'title' => 'Consolidado y entregas (Administrativa)',
+            'summary' => 'Consolidado por período y categoría, iniciar la gestión, registrar entregas y el recibido por el empleado.',
+            'abilities' => ['supply-periods-read'],
+            'routes' => ['supply-periods.consolidation'],
+        ],
+        'reports-requisition-deliveries' => [
+            'section' => 'reports',
+            'title' => 'Entregas de requisiciones por período',
+            'summary' => 'Quién ya recibió el envío de su requisición, quién no ha confirmado el recibido y quién no la hizo.',
+            'abilities' => ['supply-periods-read'],
+            'routes' => ['supply-periods.delivery-report'],
         ],
         'hr-characteristics' => [
             'section' => 'hr',
@@ -137,6 +212,20 @@ final class GuideCatalog
             'summary' => 'Países, departamentos y ciudades que ofrecen los formularios, en una sola tabla.',
             'abilities' => ['geographic-locations-read'],
             'routes' => ['geographic-locations.index'],
+        ],
+        'admin-economic-activities' => [
+            'section' => 'admin',
+            'title' => 'Actividades económicas (CIIU)',
+            'summary' => 'Códigos CIIU de la DIAN que ofrece el FO-300-01: agregar, corregir, inactivar e importar.',
+            'abilities' => ['economic-activities-read'],
+            'routes' => ['economic-activities.index'],
+        ],
+        'admin-holidays' => [
+            'section' => 'admin',
+            'title' => 'Festivos y días hábiles',
+            'summary' => 'Días no hábiles para los plazos: generar los festivos de Colombia, agregarlos, corregirlos e importarlos.',
+            'abilities' => ['holidays-read'],
+            'routes' => ['holidays.index'],
         ],
         'admin-company-settings' => [
             'section' => 'admin',

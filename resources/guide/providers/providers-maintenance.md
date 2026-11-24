@@ -31,6 +31,8 @@ También puedes seleccionar al proveedor en el listado y usar el ícono del láp
 
 Haz clic en **Sí, continuar**. El sistema crea una versión nueva en **Borrador**, del tipo "Actualización de datos". La versión copia la vigente con sus contactos, accionistas, familiares PEP y anexos.
 
+> **Importante:** las **cifras de la información financiera** no se copian, porque son del año anterior: ingresos mensuales, otros ingresos y su actividad o concepto y, en persona jurídica, ingresos de otra actividad, activos, pasivos y patrimonio. Diligéncialas con las del año nuevo; sin ellas la versión no se puede enviar a verificación. Las firmas del año anterior tampoco se copian.
+
 ### 3. Corregir, enviar y aprobar
 
 Corrige lo que haya cambiado, actualiza los anexos y envía la versión, igual que en [Diligenciar el FO-300-01](guide:providers-form). La actualización vuelve a pasar por verificación y aprobación ([Verificar, aprobar o rechazar](guide:providers-review)). Si el proveedor está vinculado a los dos procesos, firman los dos directores (o Gerencia, si es PEP).

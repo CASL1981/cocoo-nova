@@ -103,7 +103,7 @@ it('vincula otro proceso en el mismo año sobre el formato vigente, sin abrir ot
     Livewire::actingAs($director)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $commercial])
         ->assertSee('pendiente (director de Comercial)')
-        ->call('approve')
+        ->sign('approve')
         ->assertHasNoErrors();
 
     expect($commercial->fresh()->status)->toBe(ProviderLinkageStatus::Active)

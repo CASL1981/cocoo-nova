@@ -7,6 +7,7 @@ use App\Support\PermissionCatalog;
 use Database\Seeders\AllModulePermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Livewire\Features\SupportTesting\Testable;
 use Tests\TestCase;
 
 /*
@@ -61,6 +62,15 @@ function something()
     // ..
 }
 
+/*
+| Firma electrónica (SignsElectronically): abre el modal, escribe la contraseña y confirma, como
+| lo hace el usuario. La contraseña de las factories es "password".
+*/
+Testable::macro('sign', function (string $action, string $password = 'password'): Testable {
+    /** @var Testable $this */
+    return $this->call('openSignature', $action)->set('signaturePassword', $password)->call('confirmSignature');
+});
+
 function actingAsAdmin(): User
 {
     foreach (array_keys(PermissionCatalog::MODULES) as $module) {
@@ -91,6 +101,23 @@ function actingAsAdmin(): User
  * @param  array<int, array{0: string, 1?: string}>  $marks  Pares [selector CSS, etiqueta del recuadro].
  * @param  string|null  $element  Selector a recortar (ej. '.modal-content'); null captura la ventana visible.
  */
+/**
+ * Elige una opción de un select con buscador (forms.searchable-select) por su texto visible,
+ * como lo hace el usuario: abre la lista y hace clic en la opción.
+ */
+function chooseSearchable(object $page, string $selector, string $label, float $wait = 1): void
+{
+    $page->script('(() => {
+        const toggle = document.querySelector('.json_encode($selector).');
+        toggle.click();
+        const option = [...toggle.closest(".searchable-select").querySelectorAll(".searchable-select-options .dropdown-item")]
+            .find((item) => item.textContent.trim() === '.json_encode($label).');
+        if (! option) { throw new Error("Guía: no existe la opción " + '.json_encode($label).'); }
+        option.click();
+    })()');
+    $page->wait($wait);
+}
+
 function guideShot(object $page, string $image, array $marks = [], ?string $element = null): void
 {
     $script = <<<'JS'

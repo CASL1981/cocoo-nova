@@ -34,6 +34,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int|null $process_id
  * @property int|null $position_id
  * @property bool $can_request_supplies
+ * @property list<string>|null $dashboard_shortcuts
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -43,7 +44,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['identification', 'name', 'lastname', 'process_id', 'position_id', 'can_request_supplies', 'email', 'status', 'role_id', 'service_point_id', 'pending_service_point_id', 'password', 'profile_photo_path'])]
+#[Fillable(['identification', 'name', 'lastname', 'process_id', 'position_id', 'can_request_supplies', 'email', 'status', 'role_id', 'service_point_id', 'pending_service_point_id', 'dashboard_shortcuts', 'password', 'profile_photo_path'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -67,6 +68,7 @@ class User extends Authenticatable implements PasskeyUser
             'status' => UserStatus::class,
             'must_change_password' => 'boolean',
             'can_request_supplies' => 'boolean',
+            'dashboard_shortcuts' => 'array',
         ];
     }
 

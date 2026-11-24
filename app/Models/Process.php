@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Contracts\HasToggleableStatus;
 use App\Enums\Status;
+use App\Enums\UserStatus;
 use Database\Factories\ProcessFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -99,15 +100,31 @@ final class Process extends Model implements HasToggleableStatus
 
     /**
      * El usuario aprueba en nombre del proceso: es su director titular o tiene un reemplazo
-     * vigente hoy (el titular conserva la aprobación durante el reemplazo).
+     * vigente hoy (el titular conserva la aprobación durante el reemplazo). Un reemplazo
+     * "Solo requisiciones" cuenta únicamente con $forRequisitions (SubstitutionScope).
      */
-    public function isApprover(User $user): bool
+    public function isApprover(User $user, bool $forRequisitions = false): bool
     {
         if ($this->director_id === $user->id) {
             return true;
         }
 
-        return $this->substitutions()->activeOn()->where('substitute_id', $user->id)->exists();
+        return $this->substitutions()->activeOn()->covering($forRequisitions)->where('substitute_id', $user->id)->exists();
+    }
+
+    /**
+     * Ids de quienes aprueban hoy en nombre del proceso (director titular y reemplazos vigentes de
+     * ese alcance), solo usuarios activos.
+     *
+     * @return list<int>
+     */
+    public function approverIds(bool $forRequisitions = false): array
+    {
+        $ids = $this->substitutions()->activeOn()->covering($forRequisitions)->pluck('substitute_id')
+            ->prepend($this->director_id)->filter()->unique()->all();
+
+        return array_values(User::query()->whereKey($ids)->where('status', UserStatus::Active)->pluck('id')
+            ->map(fn ($id): int => (int) $id)->all());
     }
 
     /**
@@ -116,11 +133,11 @@ final class Process extends Model implements HasToggleableStatus
      *
      * @return list<string>
      */
-    public function approverNames(): array
+    public function approverNames(bool $forRequisitions = false): array
     {
         $this->loadMissing('director');
 
-        $substitutes = $this->substitutions()->activeOn()->with('substitute')->get()
+        $substitutes = $this->substitutions()->activeOn()->covering($forRequisitions)->with('substitute')->get()
             ->map(fn (ProcessSubstitution $substitution): ?string => $substitution->substitute?->fullName());
 
         return array_values(collect([$this->director?->fullName()])->merge($substitutes)->filter()->unique()->all());

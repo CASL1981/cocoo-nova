@@ -38,6 +38,20 @@ enum PersonType: string
     }
 
     /**
+     * Encabezado del formato físico vigente que reproduce el PDF (doc/FO-300-01 ... NATURAL V10 y
+     * doc/FO-300-37 ... JURÍDICA V11). Al publicar Calidad una nueva versión se actualiza aquí.
+     *
+     * @return array{code: string, version: int, issued_on: string, title: string}
+     */
+    public function form(): array
+    {
+        return match ($this) {
+            self::Natural => ['code' => 'FO-300-01', 'version' => 10, 'issued_on' => '07/09/2026', 'title' => 'VINCULACIÓN Y ACTUALIZACIÓN PERSONA NATURAL'],
+            self::Legal => ['code' => 'FO-300-37', 'version' => 11, 'issued_on' => '07/09/2026', 'title' => 'VINCULACIÓN / ACTUALIZACIÓN DATOS PERSONA JURÍDICA'],
+        };
+    }
+
+    /**
      * Nivel de riesgo según el formato: todo PEP es Alto; si no, natural Medio y jurídica Bajo.
      */
     public function riskLevel(bool $isPep): RiskLevel

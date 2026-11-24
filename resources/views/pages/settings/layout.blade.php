@@ -18,6 +18,14 @@
                     </li>
 
                     <li class="nav-item">
+                        <a href="{{ route('shortcuts.edit') }}" wire:navigate id="settings-shortcuts-tab"
+                            class="nav-link {{ request()->routeIs('shortcuts.edit') ? 'active' : '' }}">
+                            <i class="bi bi-grid-3x3-gap me-2" aria-hidden="true"></i>
+                            Accesos directos
+                        </a>
+                    </li>
+
+                    <li class="nav-item">
                         <a href="{{ route('security.edit') }}"
                             class="nav-link {{ request()->routeIs('security.edit') ? 'active' : '' }}">
                             <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>

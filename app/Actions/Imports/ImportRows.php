@@ -191,7 +191,8 @@ final class ImportRows
             }
 
             foreach ($query->whereIn($key, $chunk)->get() as $model) {
-                $found->put((string) $model->getAttribute($key), $model);
+                // Valor crudo de la BD: un accessor o cast (ej. fecha → Carbon) no debe cambiar la clave de búsqueda.
+                $found->put((string) $model->getRawOriginal($key), $model);
             }
         }
 

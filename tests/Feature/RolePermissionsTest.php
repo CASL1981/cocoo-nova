@@ -4,6 +4,7 @@ use App\Actions\Permissions\SeedModulePermissions;
 use App\Livewire\Roles\RolePermissionsModal;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -89,4 +90,26 @@ it('crea los permisos del catálogo que aún no existen en la base al guardar', 
 
     expect($role->refresh()->hasPermissionTo('company-settings-read'))->toBeTrue()
         ->and(Permission::where('name', 'unknown-module-read')->exists())->toBeFalse();
+});
+
+it('agrupa cada módulo del catálogo en una sola área de la matriz', function () {
+    $grouped = array_merge(...array_values(PermissionCatalog::GROUPS));
+
+    expect($grouped)->toHaveCount(count(array_unique($grouped)))
+        ->and(array_diff(array_keys(PermissionCatalog::MODULES), $grouped))->toBe([])
+        ->and(array_diff($grouped, array_keys(PermissionCatalog::MODULES)))->toBe([])
+        ->and(PermissionCatalog::groupedModules())->not->toHaveKey('Otros');
+});
+
+it('dibuja la matriz con buscador, áreas, casilla Todos por fila y contador', function () {
+    $role = Role::factory()->create();
+
+    Livewire::actingAs(actingAsAdmin())
+        ->test(RolePermissionsModal::class)
+        ->call('openEditable', $role->id)
+        ->assertSee('permissionMatrix(', false)
+        ->assertSee('Buscar módulo…')
+        ->assertSee('Farmacia')
+        ->assertSee('Todos los permisos de Pendientes')
+        ->assertSee('de '.count(PermissionCatalog::MODULES) * count(PermissionCatalog::ACTIONS).' permisos marcados');
 });

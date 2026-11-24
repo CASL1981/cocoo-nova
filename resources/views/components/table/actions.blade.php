@@ -19,6 +19,8 @@
     'duplicable' => false,    // Requiere el trait DuplicatesRows en el componente.
     'singleDuplicable' => null, // Habilita Duplicar; por defecto igual que singleActive.
     'toggle' => true,
+    'deletable' => true,      // false en listados sin borrado (ej. existencias del kardex).
+    'restorable' => true,     // false cuando {module}-reverse significa otra cosa (ej. anular en el kardex).
     'resettable' => true,
     'exportable' => true,
     'importable' => false,    // Requiere el trait ImportsRows en el componente.
@@ -34,7 +36,7 @@
     // El menú "Más" solo aparece si contiene al menos una acción permitida.
     $hasMore = $exportable
         || ($toggle && $user?->can("{$module}-toggle"))
-        || $user?->can("{$module}-reverse")
+        || ($restorable && $user?->can("{$module}-reverse"))
         || $user?->can("{$module}-read")
         || ($importable && $user?->can("{$module}-import"));
 @endphp
@@ -71,6 +73,7 @@
                 </x-tooltip>
             @endcan
         @endif
+        @if ($deletable)
         @can("{$module}-delete")
             <x-tooltip text="Eliminar seleccionados">
                 <button type="button" x-on:click="confirmAction({ title: 'Eliminar', text: '¿Eliminar {{ $selectedCount ?? count($selected) }} registro(s)?' }).then(() => $wire.deleteSelected()).catch(() => {})"
@@ -79,6 +82,7 @@
                 </button>
             </x-tooltip>
         @endcan
+        @endif
     </div>
 
     {{-- Acciones propias del listado. --}}
@@ -97,12 +101,14 @@
                     </x-tooltip>
                 @endcan
             @endif
+            @if ($restorable)
             @can("{$module}-reverse")
                 <x-tooltip text="Restaurar eliminados seleccionados">
                     <button type="button" wire:click="restoreSelected" wire:loading.attr="disabled" wire:target="restoreSelected" @disabled($noSelection)
                             class="btn btn-sm btn-outline-secondary btn-table-icon" aria-label="Restaurar eliminados seleccionados"><i class="bi bi-arrow-counterclockwise"></i></button>
                 </x-tooltip>
             @endcan
+            @endif
             @can("{$module}-read")
                 {{-- La auditoría aplica también a registros eliminados. --}}
                 <x-tooltip text="Auditoría (seleccione un registro)">
@@ -146,11 +152,13 @@
                             </button>
                         @endcan
                     @endif
-                    @can("{$module}-reverse")
-                        <button type="button" class="dropdown-item" wire:click="restoreSelected" @disabled($noSelection)>
-                            <i class="bi bi-arrow-counterclockwise"></i> Restaurar eliminados seleccionados
-                        </button>
-                    @endcan
+                    @if ($restorable)
+                        @can("{$module}-reverse")
+                            <button type="button" class="dropdown-item" wire:click="restoreSelected" @disabled($noSelection)>
+                                <i class="bi bi-arrow-counterclockwise"></i> Restaurar eliminados seleccionados
+                            </button>
+                        @endcan
+                    @endif
                     @can("{$module}-read")
                         <button type="button" class="dropdown-item" @disabled($auditDisabled)
                                 wire:click="$dispatch('open-userstamps-audit', { modelClass: '{{ addslashes($modelClass) }}', modelId: {{ $auditId }} })">

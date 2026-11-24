@@ -46,21 +46,21 @@ Las características son listas de opciones que aparecen en los formularios, por
 
 > **Importante:** en **Tipo de anexo (proveedores)** no cambies el nombre de la opción "Certificado de existencia y representación legal". Por ese nombre el sistema pide la fecha de expedición y marca el certificado como vencido a los 3 meses. Las demás opciones se pueden renombrar o inactivar.
 
-Entra por **Utilidades → Características** en el menú lateral. La pantalla tiene dos paneles: a la izquierda las características y a la derecha las opciones de la característica que elijas.
+Entra por **Utilidades → Características** en el menú lateral. La pantalla tiene dos paneles: las características y las opciones de la característica que elijas. En el computador se ven lado a lado; en un celular, las opciones aparecen debajo.
 
 ![Característica seleccionada y sus opciones](images/admin-catalogs/03-characteristics.png)
 
 1. Pulsa el nombre de una característica para seleccionarla. Su fila queda resaltada.
 2. El panel **Opciones** muestra sus valores. Ahí puedes:
    - **Agregar** una opción.
-   - Buscar una opción.
+   - Buscar una opción con el filtro bajo el encabezado **Detalle**.
    - Marcar opciones para **Editar**, duplicar, **Eliminar**, restaurar, ver su auditoría o exportarlas.
 
 Los botones de cada panel actúan sobre las filas marcadas con la casilla de ese mismo panel. Marcar la casilla no cambia la característica seleccionada.
 
 ### Agregar o cambiar una opción
 
-1. Selecciona la característica a la izquierda.
+1. Selecciona la característica en el panel **Características**.
 2. En **Opciones**, pulsa **Agregar**, o marca una opción y pulsa **Editar**.
 3. Escribe el **Nombre** del valor tal como debe verse en los formularios y elige el **Estado**.
 4. Pulsa **Guardar**.

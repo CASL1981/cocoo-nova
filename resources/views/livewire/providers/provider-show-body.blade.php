@@ -7,6 +7,7 @@
 @use('App\Models\ProviderVersionDocument')
 @use('App\Enums\ProviderFormStatus')
 @use('App\Enums\ProviderVersionStatus')
+@use('App\Enums\SignatureStep')
 
 @php
     $scope = $this->providerScope();
@@ -250,7 +251,7 @@
                             <x-document.field label="Empresa donde labora" :value="$version->employer_name" />
                             <x-document.field label="Representante (menor)" :value="$version->minor_representative_name" />
                             @if ($sensitive)
-                                <x-document.field label="Grupo de protección" :value="trim($version->protection_group.' '.$version->protection_group_other)" />
+                                <x-document.field label="Grupo de protección" :value="collect([implode(', ', $version->protection_groups ?? []), $version->protection_group_other])->filter()->join(' · ')" />
                             @endif
                         </x-document.section>
                     @endif
@@ -258,26 +259,30 @@
                     @if ($sensitive)
                         <x-document.section title="Información financiera" icon="bi-cash-coin">
                             <x-document.field label="Ingresos mensuales" :value="$money($version->monthly_income)" />
-                            <x-document.field label="Otros ingresos" :value="$money($version->other_income)" />
+                            <x-document.field :label="$version->isNatural() ? 'Otros ingresos' : 'Otros ingresos no operacionales'"
+                                              :value="trim($money($version->other_income).($version->other_income_activity ? ' · '.$version->other_income_activity : ''))" />
                             @unless ($version->isNatural())
+                                <x-document.field label="Ingresos de otra actividad" :value="$money($version->other_activity_income)" />
                                 <x-document.field label="Activos" :value="$money($version->total_assets)" />
                                 <x-document.field label="Pasivos" :value="$money($version->total_liabilities)" />
                                 <x-document.field label="Patrimonio" :value="$money($version->total_equity)" />
                                 <x-document.field label="Insolvencia" :value="$yesNo($version->in_insolvency)" />
                             @endunless
                             <x-document.field label="Moneda extranjera" :value="$version->foreign_currency_operations ? 'Sí: '.$version->foreign_currency_detail : 'No'" />
-                            <x-document.field label="Cuentas en moneda extranjera" :value="$yesNo($version->has_foreign_accounts)" />
+                            <x-document.field label="Cuentas en moneda extranjera" :value="$version->has_foreign_accounts
+                                ? 'Sí: '.collect([$version->foreignAccountCountry?->name, $version->foreign_account_bank, $version->foreign_account_type])->filter()->join(' · ')
+                                : 'No'" />
                         </x-document.section>
 
                         <x-document.section title="PEP" icon="bi-bank">
                             <x-document.field label="Recursos públicos" :value="$yesNo($version->manages_public_resources)" />
-                            <x-document.field label="Es PEP" :value="$yesNo($version->declares_pep)" />
+                            <x-document.field label="Es PEP" :value="$yesNo($version->declares_pep).($version->pep_type ? ' · '.$version->pep_type->label() : '')" />
                             @if ($version->hasPublicOffice())
                                 <x-document.field label="Cargo público" :value="$version->public_office" />
                                 <x-document.field label="Periodo del cargo" :value="$date($version->pep_starts_on).' a '.($date($version->pep_ends_on) ?? 'vigente')" />
                             @endif
                             <x-document.field label="Relación con PEP" :value="$yesNo($version->has_pep_relationship)" />
-                            @if ($version->has_pep_relationship)
+                            @if ($version->has_pep_relationship && ! $version->isNatural())
                                 <x-document.field label="PEP relacionado" :value="$version->pep_relation_name.' · '.$version->pep_relation_identification" />
                                 <x-document.field label="Relación" :value="$version->pep_relation_relationship" />
                                 <x-document.field label="Cargo del PEP" :value="$version->pep_relation_office" />
@@ -393,8 +398,10 @@
             </x-document.lines>
         @endif
 
-        {{-- Grupo básico familiar que es PEP (dato sensible). La persona PEP con quien "tiene relación"
-             se registra en el formulario del FO-300-01 y se ve en la sección PEP. --}}
+        {{-- Grupo básico familiar PEP (dato sensible). Natural (FO-300-01 V10): cada fila lleva Es PEP, cargo y
+             fin del cargo, y la persona PEP con quien "tiene relación" es una fila más. Jurídica: esa persona
+             se registra en el formulario y se ve en la sección PEP. --}}
+        @php $naturalRelatives = $version->isNatural(); @endphp
         @if ($sensitive || $editing)
             <x-document.lines title="Grupo básico familiar PEP" icon="bi-people" entry-title="Agregar familiar PEP">
                 @if ($editing)
@@ -410,6 +417,17 @@
                                 <x-forms.select name="relativeForm.relationship" id="relative-relationship" label="Parentesco" required
                                                 :options="$options['relationship']" placeholder="Seleccione" />
                             </div>
+                            @if ($naturalRelatives)
+                                <div class="col-lg-2 col-md-4 d-flex align-items-end">
+                                    <x-forms.checkbox name="relativeForm.is_pep" id="relative-is-pep" label="Es PEP" model-modifier="live" />
+                                </div>
+                                @if ($relativeForm->is_pep)
+                                    <div class="col-lg-4 col-md-4"><x-forms.input name="relativeForm.public_office" id="relative-office" label="Cargo del PEP" required /></div>
+                                    <div class="col-lg-2 col-md-4">
+                                        <x-forms.input name="relativeForm.pep_ends_on" id="relative-ends" label="Fin del cargo PEP" type="date" hint="Vacío si sigue vigente." />
+                                    </div>
+                                @endif
+                            @endif
                             <div class="col-lg-2 document-entry-actions">
                                 <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="addRelative">
                                     <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar
@@ -421,13 +439,24 @@
 
                 <div class="table-responsive border rounded document-lines-table">
                     <table class="table align-middle">
-                        <thead><tr><th class="col-fit">Documento</th><th>Nombres y apellidos</th><th>Parentesco</th><th class="col-fit text-end">Acciones</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th class="col-fit">Documento</th><th>Nombres y apellidos</th><th>Parentesco</th>
+                                @if ($naturalRelatives)<th class="col-fit">Es PEP</th><th>Cargo del PEP</th><th class="col-fit">Fin del cargo</th>@endif
+                                <th class="col-fit text-end">Acciones</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             @forelse ($version->pepRelatives as $relative)
                                 <tr wire:key="relative-{{ $relative->id }}">
                                     <td class="text-nowrap">{{ trim($relative->document_type?->value.' '.$relative->identification) ?: '-' }}</td>
                                     <td>{{ $relative->name }}</td>
                                     <td>{{ $relative->relationship }}</td>
+                                    @if ($naturalRelatives)
+                                        <td>{{ $relative->is_pep ? 'Sí' : 'No' }}</td>
+                                        <td>{{ $relative->public_office ?? '-' }}</td>
+                                        <td class="text-nowrap">{{ $relative->is_pep ? ($relative->pep_ends_on?->format('d/m/Y') ?? 'Vigente') : '-' }}</td>
+                                    @endif
                                     <td class="text-end">
                                         @if ($editing)
                                             <x-tooltip text="Quitar familiar">
@@ -440,7 +469,7 @@
                                     </td>
                                 </tr>
                             @empty
-                                <x-document.empty-row colspan="4" text="Sin familiares PEP registrados" />
+                                <x-document.empty-row :colspan="$naturalRelatives ? 7 : 4" text="Sin familiares PEP registrados" />
                             @endforelse
                         </tbody>
                     </table>
@@ -529,11 +558,13 @@
                             <li class="list-group-item">
                                 <strong>Enviada a verificación:</strong>
                                 {{ $version->submitted_at ? $signature($version->submitted_at, $version->submitter, $version->submitted_position) : 'Pendiente' }}
+                                @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(SignatureStep::Submit)])
                             </li>
                             <li class="list-group-item">
                                 <strong>Verificación:</strong>
                                 @if ($version->verified_at)
                                     {{ $signature($version->verified_at, $version->verifier, $version->verified_position) }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(SignatureStep::Verify)])
                                 @else
                                     {{ $version->status === ProviderVersionStatus::Approved ? 'Sin registro en el sistema (formato físico)' : 'Pendiente' }}
                                 @endif
@@ -543,6 +574,7 @@
                                 <li class="list-group-item">
                                     <strong>Oficial de cumplimiento{{ $version->is_pep ? '' : ' (observación)' }}:</strong>
                                     {{ $version->compliance_at ? $signature($version->compliance_at, $version->complianceOfficer, $version->compliance_position) : 'Pendiente ('.($this->complianceOfficerName ?? 'sin configurar en Datos de la empresa').')' }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(SignatureStep::Compliance)])
                                     @if ($version->compliance_observations)<div class="small text-body-secondary">{{ $version->compliance_observations }}</div>@endif
                                 </li>
                             @endif
@@ -550,6 +582,7 @@
                                 <li class="list-group-item" wire:key="approval-{{ $approval->id }}">
                                     <strong>Aprobación {{ mb_strtolower($approval->scope->label()) }}:</strong>
                                     {{ $signature($approval->approved_at, $approval->user, $approval->user_position) }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(SignatureStep::approvalFor($approval->scope))])
                                     @if ($approval->observations)<div class="small text-body-secondary">{{ $approval->observations }}</div>@endif
                                 </li>
                             @endforeach
@@ -559,6 +592,7 @@
                                     {{ $date($version->management_signed_on) }} ·
                                     {{ $version->management_in_system ? 'aprobó' : 'registró' }}
                                     {{ collect([$version->managementSigner?->fullName(), $version->management_position])->filter()->join(' · ') }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(SignatureStep::Management)])
                                     @if ($version->management_observations)<div class="small text-body-secondary">{{ $version->management_observations }}</div>@endif
                                 </li>
                             @elseif ($this->managementInPhysical)
@@ -608,33 +642,32 @@
                             @endif
                             <div class="d-flex flex-wrap gap-2 mt-2">
                                 @can('submit', $linkage)
-                                    <button type="button" class="btn btn-primary" wire:loading.attr="disabled"
-                                            x-on:click="confirmAction({ title: 'Enviar a verificación', text: 'El borrador no podrá editarse mientras esté en revisión.' }).then(() => $wire.submit()).catch(() => {})">
+                                    <button type="button" wire:click="openSignature('submit')" wire:loading.attr="disabled" class="btn btn-primary">
                                         <i class="bi bi-send" aria-hidden="true"></i> Enviar a verificación
                                     </button>
                                 @endcan
                                 @can('verify', $linkage)
-                                    <button type="button" wire:click="verify" wire:loading.attr="disabled" class="btn btn-success">
+                                    <button type="button" wire:click="openSignature('verify')" wire:loading.attr="disabled" class="btn btn-success">
                                         <i class="bi bi-check2-circle" aria-hidden="true"></i> Verificar
                                     </button>
                                 @endcan
                                 @can('certifyCompliance', $linkage)
-                                    <button type="button" wire:click="certifyCompliance" wire:loading.attr="disabled" class="btn btn-success">
+                                    <button type="button" wire:click="openSignature('certifyCompliance')" wire:loading.attr="disabled" class="btn btn-success">
                                         <i class="bi bi-shield-check" aria-hidden="true"></i> Visto bueno de cumplimiento
                                     </button>
                                 @endcan
                                 @can('addComplianceObservation', $linkage)
-                                    <button type="button" wire:click="addComplianceObservation" wire:loading.attr="disabled" class="btn btn-outline-primary">
+                                    <button type="button" wire:click="openSignature('addComplianceObservation')" wire:loading.attr="disabled" class="btn btn-outline-primary">
                                         <i class="bi bi-chat-square-text" aria-hidden="true"></i> Observación de cumplimiento
                                     </button>
                                 @endcan
                                 @can('approve', $linkage)
-                                    <button type="button" wire:click="approve" wire:loading.attr="disabled" class="btn btn-success">
+                                    <button type="button" wire:click="openSignature('approve')" wire:loading.attr="disabled" class="btn btn-success">
                                         <i class="bi bi-patch-check" aria-hidden="true"></i> Aprobar
                                     </button>
                                 @endcan
                                 @can('approveAsManagement', $linkage)
-                                    <button type="button" wire:click="approveAsManagement" wire:loading.attr="disabled" class="btn btn-success">
+                                    <button type="button" wire:click="openSignature('approveAsManagement')" wire:loading.attr="disabled" class="btn btn-success">
                                         <i class="bi bi-building-check" aria-hidden="true"></i> Aprobar como Gerencia
                                     </button>
                                 @endcan
@@ -670,6 +703,10 @@
             </div>
         </div>
     @endif
+
+    {{-- Firma electrónica con contraseña (SignsElectronically) --}}
+    <x-signature-modal :step="$this->signatureLabel()" :warning="$this->signatureWarning()"
+                       :document="$version?->signatureDescription()" :notes="$reviewNotes" />
 
     {{-- Firma física de Gerencia (proveedor PEP, modo "en físico") --}}
     <x-modal wire-model="showManagementApproval" title="Registrar firma de Gerencia" subtitle="Aprobación en físico de un proveedor PEP" icon="bi-pen" size="md">

@@ -28,6 +28,7 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
     // Sede preferida para visualizar pendientes de farmacia; vacío = todas las sedes.
     public string $pendingServicePointId = '';
 
+
     /**
      * Mount the component.
      */

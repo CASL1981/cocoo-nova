@@ -2,15 +2,19 @@
 
 namespace App\Livewire\Characteristics;
 
-use App\Exports\GenericExport;
+use App\Enums\Status;
 use App\Livewire\Concerns\DuplicatesRows;
+use App\Livewire\Concerns\ExportsRows;
 use App\Livewire\Concerns\HasAuthScopedSession;
 use App\Livewire\Concerns\HasBulkRowActions;
+use App\Livewire\Concerns\HasColumnFilters;
+use App\Livewire\Concerns\HasColumnVisibility;
 use App\Livewire\Concerns\HasSortableColumns;
 use App\Livewire\Concerns\Notifies;
 use App\Models\Characteristic;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -18,25 +22,32 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Session;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Panel izquierdo de /characteristics: lista de Characteristic.
- * Al hacer clic en una fila, avisa al panel derecho (CharacteristicOptionList)
- * cuál característica mostrar, vía evento 'characteristic-selected'.
+ * Panel izquierdo de /characteristics: lista de Characteristic con la interfaz estándar de listados.
+ * Al hacer clic en una fila, avisa al panel derecho (CharacteristicOptionList) y al modal de opciones
+ * cuál característica está activa, vía evento 'characteristic-selected'.
  */
 class CharacteristicList extends Component
 {
-    use DuplicatesRows, HasAuthScopedSession, HasBulkRowActions, HasSortableColumns, Notifies, WithPagination;
-
-    private const PER_PAGE = [10, 25, 50];
+    use DuplicatesRows, ExportsRows, HasAuthScopedSession, HasBulkRowActions, HasColumnFilters, HasColumnVisibility,
+        HasSortableColumns, Notifies, WithPagination;
 
     #[Session(key: 'characteristics.list.filterName-{authId}')]
     public string $filterName = '';
 
+    #[Session(key: 'characteristics.list.filterCode-{authId}')]
+    public string $filterCode = '';
+
+    #[Session(key: 'characteristics.list.filterStatus-{authId}')]
+    public string $filterStatus = '';
+
     #[Session(key: 'characteristics.list.perPage-{authId}')]
     public int $perPage = 10;
+
+    /** @var list<string> */
+    #[Session(key: 'characteristics.list.hiddenColumns-{authId}')]
+    public array $hiddenColumns = [];
 
     #[Session(key: 'characteristics.list.sortBy-{authId}')]
     public string $sortBy = 'name';
@@ -44,7 +55,13 @@ class CharacteristicList extends Component
     #[Session(key: 'characteristics.list.sortDirection-{authId}')]
     public string $sortDirection = 'asc';
 
+    // Característica cuyas opciones se ven a la derecha (resaltada en la tabla).
     public ?int $activeCharacteristicId = null;
+
+    public function mount(): void
+    {
+        Gate::authorize('viewAny', Characteristic::class);
+    }
 
     protected function rowModelClass(): string
     {
@@ -56,52 +73,11 @@ class CharacteristicList extends Component
         return 'characteristics';
     }
 
-    /** @return list<string> */
-    protected function sortableColumns(): array
-    {
-        return ['name', 'code', 'status'];
-    }
-
-    public function mount(): void
-    {
-        Gate::authorize('viewAny', Characteristic::class);
-    }
-
-    public function updatedFilterName(): void
-    {
-        $this->resetPage();
-    }
-
     /** El usuario hace clic en una fila: avisa al panel de opciones y resalta la fila activa. */
     public function selectCharacteristic(int $id): void
     {
         $this->activeCharacteristicId = $id;
         $this->dispatch('characteristic-selected', characteristicId: $id);
-    }
-
-    /** @return LengthAwarePaginator<int, Characteristic> */
-    #[Computed]
-    public function characteristics(): LengthAwarePaginator
-    {
-        $perPage = in_array($this->perPage, self::PER_PAGE, true) ? $this->perPage : 10;
-
-        return $this->applySort($this->baseQuery())->paginate($perPage);
-    }
-
-    #[On('characteristic-saved')]
-    public function refresh(): void
-    {
-        unset($this->characteristics);
-    }
-
-    /**
-     * Consulta base compartida por el listado y la exportación.
-     * Incluye eliminadas para mostrarlas resaltadas y permitir restaurarlas.
-     */
-    /** @return Builder<Characteristic> */
-    private function baseQuery(): Builder
-    {
-        return Characteristic::withTrashed()->search($this->filterName);
     }
 
     /**
@@ -116,25 +92,56 @@ class CharacteristicList extends Component
     }
 
     /**
-     * Exporta el listado tal como se ve en pantalla (filtros y orden incluidos).
+     * Consulta base compartida por el listado y la exportación.
+     * Incluye eliminadas para mostrarlas resaltadas y permitir restaurarlas.
+     *
+     * @return Builder<Characteristic>
      */
-    public function export(string $format): BinaryFileResponse
+    protected function baseQuery(): Builder
     {
-        Gate::authorize('viewAny', Characteristic::class);
+        return $this->applyColumnFilters(Characteristic::query()->withTrashed());
+    }
 
-        // El formato llega desde el cliente: solo se aceptan los soportados.
-        abort_unless(in_array($format, ['xlsx', 'csv'], true), 404);
+    /** @return LengthAwarePaginator<int, Characteristic> */
+    #[Computed]
+    public function characteristics(): LengthAwarePaginator
+    {
+        return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
+    }
 
-        $export = new GenericExport(
-            query: $this->applySort($this->baseQuery()),
-            headings: ['Nombre', 'Código', 'Estado', 'Eliminado', 'Creado'],
-            mapRow: fn (Characteristic $c) => [
-                $c->name, $c->code, $c->status->label(),
-                $c->trashed() ? 'Sí' : 'No', $c->created_at->format('Y-m-d'),
-            ],
-        );
+    #[On('characteristic-saved')]
+    public function refresh(): void
+    {
+        unset($this->characteristics);
+    }
 
-        return Excel::download($export, 'caracteristicas-'.now()->format('Y-m-d_His').'.'.$format);
+    protected function exportFileName(): string
+    {
+        return 'caracteristicas';
+    }
+
+    protected function exportHeadings(): array
+    {
+        return ['Nombre', 'Código', 'Estado', 'Eliminado', 'Creado'];
+    }
+
+    /** @return list<mixed> */
+    protected function exportRow(Model $row): array
+    {
+        if (! $row instanceof Characteristic) {
+            return [];
+        }
+
+        return [$row->name, $row->code, $row->status->label(), $row->trashed() ? 'Sí' : 'No', $row->created_at?->format('Y-m-d')];
+    }
+
+    protected function columns(): array
+    {
+        return [
+            'name' => ['label' => 'Nombre', 'width' => 'md', 'filter' => 'filterName', 'hideable' => false],
+            'code' => ['label' => 'Código', 'filter' => 'filterCode'],
+            'status' => ['label' => 'Estado', 'filter' => 'filterStatus', 'type' => 'select', 'options' => Status::options()],
+        ];
     }
 
     public function render(): View

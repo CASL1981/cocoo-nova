@@ -2,16 +2,20 @@
 
 namespace App\Livewire\Characteristics;
 
-use App\Exports\GenericExport;
+use App\Enums\Status;
 use App\Livewire\Concerns\DuplicatesRows;
+use App\Livewire\Concerns\ExportsRows;
 use App\Livewire\Concerns\HasAuthScopedSession;
 use App\Livewire\Concerns\HasBulkRowActions;
+use App\Livewire\Concerns\HasColumnFilters;
+use App\Livewire\Concerns\HasColumnVisibility;
 use App\Livewire\Concerns\HasSortableColumns;
 use App\Livewire\Concerns\Notifies;
 use App\Models\Characteristic;
 use App\Models\CharacteristicOption;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -20,33 +24,44 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Session;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Maatwebsite\Excel\Facades\Excel;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Panel derecho de /characteristics: opciones de la Characteristic activa.
- * $characteristicId llega por el evento 'characteristic-selected' que
- * dispara CharacteristicList — no tiene Policy ni ruta propia, vive
- * siempre dentro del contexto de una característica seleccionada.
+ * Panel derecho de /characteristics: opciones de la Characteristic activa, con la interfaz estándar.
+ * $characteristicId llega por el evento 'characteristic-selected' que dispara CharacteristicList:
+ * no tiene ruta propia, vive siempre dentro del contexto de una característica seleccionada.
  */
 class CharacteristicOptionList extends Component
 {
-    use DuplicatesRows, HasAuthScopedSession, HasBulkRowActions, HasSortableColumns, Notifies, WithPagination;
+    use DuplicatesRows, ExportsRows, HasAuthScopedSession, HasBulkRowActions, HasColumnFilters, HasColumnVisibility,
+        HasSortableColumns, Notifies, WithPagination;
 
     // Característica cuyas opciones se muestran; solo la asigna el servidor vía evento.
     #[Locked]
     public ?int $characteristicId = null;
 
-    // Búsqueda por detalle de la opción, persistida por usuario; aplica al listado y a la exportación.
     #[Session(key: 'characteristics.options.filterName-{authId}')]
     public string $filterName = '';
 
-    // Orden del listado de opciones, persistido por usuario (requerido por HasSortableColumns).
+    #[Session(key: 'characteristics.options.filterStatus-{authId}')]
+    public string $filterStatus = '';
+
+    #[Session(key: 'characteristics.options.perPage-{authId}')]
+    public int $perPage = 10;
+
+    /** @var list<string> */
+    #[Session(key: 'characteristics.options.hiddenColumns-{authId}')]
+    public array $hiddenColumns = [];
+
     #[Session(key: 'characteristics.options.sortBy-{authId}')]
     public string $sortBy = 'name';
 
     #[Session(key: 'characteristics.options.sortDirection-{authId}')]
     public string $sortDirection = 'asc';
+
+    public function mount(): void
+    {
+        Gate::authorize('viewAny', CharacteristicOption::class);
+    }
 
     protected function rowModelClass(): string
     {
@@ -58,37 +73,49 @@ class CharacteristicOptionList extends Component
         return 'options';
     }
 
-    /** @return list<string> */
-    protected function sortableColumns(): array
-    {
-        return ['name', 'status'];
-    }
-
     #[On('characteristic-selected')]
     public function setCharacteristic(int $characteristicId): void
     {
         $this->characteristicId = $characteristicId;
-        // La búsqueda pertenece a la característica anterior: se limpia al cambiar.
-        $this->filterName = '';
-        $this->resetPage();
-        $this->clearSelection();
+        unset($this->characteristic);
+        // Los filtros pertenecen a la característica anterior: se limpian al cambiar.
+        $this->resetFilters();
     }
 
-    public function updatedFilterName(): void
+    /** Característica activa (incluida si está eliminada, para avisarlo). */
+    #[Computed]
+    public function characteristic(): ?Characteristic
     {
-        $this->resetPage();
-        $this->clearSelection();
+        return $this->characteristicId === null ? null : Characteristic::withTrashed()->find($this->characteristicId);
+    }
+
+    /** La característica activa está eliminada: sus opciones no se gestionan hasta restaurarla. */
+    #[Computed]
+    public function parentTrashed(): bool
+    {
+        return (bool) $this->characteristic()?->trashed();
+    }
+
+    /**
+     * Opciones de la característica activa, incluidas las eliminadas, con los filtros de columna.
+     *
+     * @return Builder<CharacteristicOption>
+     */
+    protected function baseQuery(): Builder
+    {
+        return $this->applyColumnFilters(CharacteristicOption::query()->withTrashed()
+            ->where('characteristic_id', $this->characteristicId));
     }
 
     /** @return LengthAwarePaginator<int, CharacteristicOption>|null */
     #[Computed]
     public function options(): ?LengthAwarePaginator
     {
-        if (! $this->characteristicId) {
+        if ($this->characteristicId === null) {
             return null;
         }
 
-        return $this->applySort($this->baseQuery())->paginate(10);
+        return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
     #[On('characteristic-option-saved')]
@@ -97,48 +124,33 @@ class CharacteristicOptionList extends Component
         unset($this->options);
     }
 
-    /**
-     * Opciones de la característica activa, incluidas las eliminadas, filtradas por la búsqueda.
-     */
-    /** @return Builder<CharacteristicOption> */
-    private function baseQuery(): Builder
+    /** El código de la característica identifica el archivo descargado. */
+    protected function exportFileName(): string
     {
-        return CharacteristicOption::withTrashed()
-            ->where('characteristic_id', $this->characteristicId)
-            ->search($this->filterName);
+        return 'opciones-'.($this->characteristic()->code ?? 'caracteristica');
     }
 
-    /**
-     * Exporta las opciones de la característica activa con el orden en pantalla.
-     */
-    public function export(string $format): BinaryFileResponse
+    protected function exportHeadings(): array
     {
-        Gate::authorize('viewAny', CharacteristicOption::class);
-        abort_unless($this->characteristicId && in_array($format, ['xlsx', 'csv'], true), 404);
-
-        // El código de la característica identifica el archivo descargado.
-        $code = Characteristic::withTrashed()->whereKey($this->characteristicId)->value('code');
-
-        $export = new GenericExport(
-            query: $this->applySort($this->baseQuery()),
-            headings: ['Detalle', 'Estado', 'Eliminado', 'Creado'],
-            mapRow: fn (CharacteristicOption $o) => [
-                $o->name, $o->status->label(),
-                $o->trashed() ? 'Sí' : 'No', $o->created_at->format('Y-m-d'),
-            ],
-        );
-
-        return Excel::download($export, "opciones-{$code}-".now()->format('Y-m-d_His').'.'.$format);
+        return ['Detalle', 'Estado', 'Eliminado', 'Creado'];
     }
 
-    /**
-     * Indica si la característica activa está eliminada, para bloquear la edición de sus opciones.
-     */
-    #[Computed]
-    public function parentTrashed(): bool
+    /** @return list<mixed> */
+    protected function exportRow(Model $row): array
     {
-        return $this->characteristicId !== null
-            && Characteristic::onlyTrashed()->whereKey($this->characteristicId)->exists();
+        if (! $row instanceof CharacteristicOption) {
+            return [];
+        }
+
+        return [$row->name, $row->status->label(), $row->trashed() ? 'Sí' : 'No', $row->created_at?->format('Y-m-d')];
+    }
+
+    protected function columns(): array
+    {
+        return [
+            'name' => ['label' => 'Detalle', 'width' => 'lg', 'filter' => 'filterName', 'hideable' => false],
+            'status' => ['label' => 'Estado', 'filter' => 'filterStatus', 'type' => 'select', 'options' => Status::options()],
+        ];
     }
 
     public function render(): View

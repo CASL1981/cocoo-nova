@@ -47,9 +47,18 @@ Los campos de cada tipo de persona son:
   - Fecha y lugar de nacimiento.
   - Nivel de educación.
   - Ocupación. Si eliges "Otro", se pide "¿Cuál ocupación?".
-  - Grupo de protección especial.
+  - Grupo de protección especial: puedes elegir **varios** (ver la captura siguiente).
   - Empresa donde labora, su actividad y su CIIU.
   - Si el documento es de un menor de edad (registro civil o tarjeta de identidad), se piden el representante legal o apoderado del menor y su identificación.
+
+![Grupo de protección especial con varias opciones](images/providers-form/11-protection-groups.png)
+
+1. **Grupo de protección especial:** abre la lista y marca todos los grupos a los que pertenece la persona. Cada uno aparece como una etiqueta; la **×** lo quita. Pulsa **Listo** para cerrar la lista y seguir con los demás campos.
+2. Las opciones marcadas tienen la casilla llena. La lista queda abierta para seguir eligiendo; ciérrala con Esc o con un clic afuera.
+
+> **Regla:** es obligatorio elegir al menos uno. Si la persona no pertenece a ningún grupo, elige **No aplica**, que no se combina con otros. Si eliges **Otro**, se pide "¿Cuál grupo?".
+
+Las opciones de esta lista se administran en **Utilidades → Características**, en la característica de grupos de protección (ver [Características y opciones](guide:admin-catalogs)).
 
 ### Actividad, información financiera y PEP
 
@@ -57,16 +66,22 @@ Baja dentro de la ventana para ver las siguientes secciones.
 
 ![Actividad económica, información financiera y preguntas PEP](images/providers-form/03-form-financial-pep.png)
 
-1. **CIIU:** escribe el código o parte de la actividad (por ejemplo, 4761) y elige una opción de la lista. Es obligatorio.
+1. **CIIU:** escribe el código o parte de la actividad (por ejemplo, 4761) y elige una opción de la lista. Es obligatorio. La lista muestra solo los códigos activos de [Actividades económicas (CIIU)](guide:admin-economic-activities).
 2. **Información financiera ($):**
-   - Ingresos mensuales (obligatorio), otros ingresos y su actividad.
-   - Persona jurídica: total de activos, pasivos y patrimonio, y si está en un proceso de ley de insolvencia.
+   - Ingresos mensuales (obligatorio).
+   - Persona natural: otros ingresos y su actividad.
+   - Persona jurídica: otros ingresos no operacionales y su **Concepto**, otros ingresos derivados de otra actividad, total de activos, pasivos y patrimonio, y si está en un proceso de ley de insolvencia.
    - Los valores se ven en pesos mientras escribes: al teclear 45000000 aparece **$ 45.000.000**. Para decimales usa la coma (por ejemplo 1.500,50). El patrimonio admite valores negativos.
    - Si realiza operaciones en moneda extranjera, se pide "¿Cuáles?".
-   - **Posee cuentas en moneda extranjera**, para persona natural y jurídica.
+   - **Posee cuentas en moneda extranjera**, para persona natural y jurídica. Si la marcas, se piden el **País de la cuenta**, la **Entidad financiera** y el **Tipo de cuenta** (por ejemplo ahorros o corriente).
 3. **Personas expuestas políticamente (PEP):** tres preguntas. Cualquier respuesta afirmativa califica al proveedor como PEP, con riesgo alto.
    - Si marcas "Administra recursos públicos", "Es una persona expuesta políticamente" o ambas, se piden el **cargo público** y su **inicio** (obligatorios) y su **fin**. Deja el fin vacío si el cargo sigue vigente.
-   - Si marcas "Tiene relación con un PEP", se piden los datos de esa persona PEP (ver la captura siguiente).
+   - Persona natural: si marcas "Es una persona expuesta políticamente", también se pide el **Tipo de PEP**: nacional, extranjera, de organización internacional o por reconocimiento público.
+   - Si marcas "Tiene relación con un PEP", lo que se pide depende del tipo de persona, igual que en cada formato físico.
+
+**Persona natural:** la persona PEP con quien tiene relación se registra en el **Grupo básico familiar PEP** de la ficha (ver más abajo), marcando **Es PEP** con su cargo. El formulario te lo recuerda con un aviso, y sin esa fila no se puede enviar a verificación.
+
+**Persona jurídica:** se piden los datos de esa persona en el mismo formulario.
 
 ![Datos del PEP con quien tiene relación](images/providers-form/10-pep-relationship.png)
 
@@ -87,14 +102,14 @@ Baja dentro de la ventana para ver las siguientes secciones.
    - Declaración de información recibida por COODESCOR.
    - Declaración de origen de fondos.
 
-   Las otras dos son opcionales: la autorización de consulta en centrales de riesgo y, para persona natural, los mecanismos electrónicos de verificación (Ley 527 de 1999).
+   Las demás son opcionales: los mecanismos electrónicos de identificación y autenticación (Ley 527 de 1999), en ambos formatos, y, solo para persona natural, la autorización de consulta en centrales de riesgo.
 
    Pasa el mouse por el ícono **ⓘ** de cada declaración para leer su texto completo, tal como está en el formato físico.
 3. Haz clic en **Guardar**. Verás "Borrador actualizado". Puedes guardar sin terminar y volver después.
 
 El nivel de riesgo y la condición de PEP se recalculan cada vez que guardas.
 
-En la ficha del proveedor, la lista **Declaraciones** indica cuáles aceptó (✓) y cuáles no (✗). El PDF imprime el texto completo de cada una.
+En la ficha del proveedor, la lista **Declaraciones** indica cuáles aceptó (✓) y cuáles no (✗). El PDF imprime cada una con la redacción y el orden del formato físico vigente.
 
 ![Texto completo de una declaración en la ficha](images/providers-form/09-declaration-detail.png)
 
@@ -117,12 +132,13 @@ La suma de las participaciones no puede superar el 100 %. Para quitar un accioni
 
 ## Grupo básico familiar PEP
 
-Aquí se relacionan los familiares del proveedor que son PEP. Es distinto de "Tiene relación con un PEP", que se diligencia en el formulario del FO-300-01 (ver arriba).
+Aquí se relacionan los familiares del proveedor que son PEP (padres, cónyuge, suegros, hijos, yerno, abuelos, hermanos, cuñados o nietos).
 
 ![Captura de un familiar PEP](images/providers-form/06-pep-relatives.png)
 
 1. Completa **Tipo de identificación**, **Número de documento**, **Nombres y apellidos** y **Parentesco**. Todos son obligatorios.
-2. Haz clic en **Agregar**. El familiar aparece en la tabla; para quitarlo usa la papelera (tooltip "Quitar familiar").
+2. Solo en persona natural: marca **Es PEP** si esa persona es PEP. Se piden el **Cargo del PEP** (obligatorio) y el **Fin del cargo PEP**; deja el fin vacío si el cargo sigue vigente. Así registras también a la persona PEP con quien el proveedor tiene relación.
+3. Haz clic en **Agregar**. El familiar aparece en la tabla; para quitarlo usa la papelera (tooltip "Quitar familiar").
 
 Esta sección también es un dato sensible: fuera del Borrador solo la ven quienes verifican y aprueban.
 

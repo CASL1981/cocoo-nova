@@ -14,6 +14,9 @@ use Livewire\Form;
 /**
  * Captura en línea de un familiar PEP del grupo básico familiar: tipo y número de documento,
  * nombres y apellidos y parentesco (todos obligatorios, como el formato).
+ *
+ * Persona natural (FO-300-01 V10): además Es PEP, cargo del PEP (obligatorio si es PEP) y fin del
+ * cargo (vacío = vigente). En jurídica esos campos se descartan (ManageProviderVersionLines).
  */
 final class ProviderPepRelativeForm extends Form
 {
@@ -27,6 +30,12 @@ final class ProviderPepRelativeForm extends Form
 
     public string $relationship = '';
 
+    public bool $is_pep = false;
+
+    public ?string $public_office = null;
+
+    public ?string $pep_ends_on = null;
+
     /** @return array<string, array<int, mixed>> */
     protected function rules(): array
     {
@@ -35,6 +44,9 @@ final class ProviderPepRelativeForm extends Form
             'identification' => ['required', 'string', 'max:20', 'regex:/^[0-9A-Za-z]+$/'],
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'relationship' => ['required', Rule::in(CharacteristicOption::forCharacteristicCode(ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE)->keys()->all())],
+            'is_pep' => ['boolean'],
+            'public_office' => [$this->is_pep ? 'required' : 'nullable', 'string', 'max:150'],
+            'pep_ends_on' => ['nullable', 'date'],
         ];
     }
 
@@ -43,7 +55,7 @@ final class ProviderPepRelativeForm extends Form
     {
         return [
             'document_type' => 'tipo de documento', 'identification' => 'número de documento', 'name' => 'nombres y apellidos',
-            'relationship' => 'parentesco',
+            'relationship' => 'parentesco', 'public_office' => 'cargo del PEP', 'pep_ends_on' => 'fin del cargo PEP',
         ];
     }
 

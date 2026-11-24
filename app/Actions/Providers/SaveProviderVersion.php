@@ -10,6 +10,7 @@ use App\Enums\ProviderLinkageStatus;
 use App\Enums\ProviderRequestType;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
+use App\Livewire\Forms\ProviderForm;
 use App\Models\Provider;
 use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
@@ -154,15 +155,29 @@ final class SaveProviderVersion
         $cleared = $personType === PersonType::Natural ? ProviderVersion::LEGAL_FIELDS : ProviderVersion::NATURAL_FIELDS;
 
         foreach ($cleared as $field) {
-            $data[$field] = in_array($field, ['accepts_electronic_means', 'in_insolvency'], true) ? false : null;
+            $data[$field] = in_array($field, ['accepts_risk_bureau', 'in_insolvency'], true) ? false : null;
         }
 
         if (empty($data['declares_pep']) && empty($data['manages_public_resources'])) {
             $data['public_office'] = $data['pep_starts_on'] = $data['pep_ends_on'] = null;
         }
 
+        if (empty($data['declares_pep'])) {
+            $data['pep_type'] = null;
+        }
+
+        if (! in_array(ProviderForm::OTHER_OPTION, $data['protection_groups'] ?? [], true)) {
+            $data['protection_group_other'] = null;
+        }
+
         if (empty($data['foreign_currency_operations'])) {
             $data['foreign_currency_detail'] = null;
+        }
+
+        if (empty($data['has_foreign_accounts'])) {
+            foreach (ProviderVersion::FOREIGN_ACCOUNT_FIELDS as $field) {
+                $data[$field] = null;
+            }
         }
 
         if (empty($data['has_pep_relationship'])) {

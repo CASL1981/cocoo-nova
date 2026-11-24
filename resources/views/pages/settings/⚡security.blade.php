@@ -235,6 +235,7 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
                             <div class="col-md-6">
                                 <x-forms.input name="password" type="password" :label="__('New password')" required autocomplete="new-password"
                                                passwordrules="{{ \Illuminate\Validation\Rules\Password::defaults()->toPasswordRulesString() }}" />
+                                <x-forms.password-requirements for="password" />
                             </div>
                             <div class="col-md-6">
                                 <x-forms.input name="password_confirmation" type="password" :label="__('Confirm password')"

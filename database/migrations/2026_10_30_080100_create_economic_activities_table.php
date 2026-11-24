@@ -5,8 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Catálogo oficial CIIU Rev. 4 A.C. (DIAN), de solo lectura: se carga con ReferenceCatalogSeeder
- * desde database/data/ciiu.csv y no lleva auditoría ni eliminación lógica.
+ * Catálogo CIIU Rev. 4 A.C. (DIAN). Se carga con ReferenceCatalogSeeder desde database/data/ciiu.csv
+ * y se mantiene en Configuración → Actividades económicas (CIIU).
  */
 return new class extends Migration
 {
@@ -17,6 +17,8 @@ return new class extends Migration
             $table->id()->comment('Identificador de la actividad.');
             $table->char('code', 4)->unique()->comment('Código CIIU de cuatro dígitos.');
             $table->string('description', 255)->comment('Descripción oficial de la actividad.');
+            $table->string('status', 20)->default('active')->comment('Estado: active o inactive (inactiva no se ofrece en el buscador del FO-300-01).');
+            $table->auditColumns();
         });
     }
 

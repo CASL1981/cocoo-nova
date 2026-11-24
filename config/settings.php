@@ -1,6 +1,7 @@
 <?php
 
 use App\Settings\CompanySettings;
+use Modules\Administrative\App\Settings\AdministrativeSettings;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelSettings\SettingsCasts\DataCast;
 use Spatie\LaravelSettings\SettingsCasts\DateTimeInterfaceCast;
@@ -16,6 +17,7 @@ return [
      */
     'settings' => [
         CompanySettings::class,
+        AdministrativeSettings::class,
     ],
 
     /*
@@ -30,6 +32,8 @@ return [
      */
     'migrations_paths' => [
         database_path('settings'),
+        // Parámetros propios de cada módulo.
+        base_path('Modules/Administrative/database/settings'),
     ],
 
     /*

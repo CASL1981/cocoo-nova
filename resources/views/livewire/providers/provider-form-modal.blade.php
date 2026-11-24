@@ -1,5 +1,6 @@
 @use('App\Support\ProviderDeclarations')
 @use('App\Enums\IdentityDocumentType')
+@use('App\Enums\PepType')
 @use('App\Enums\PersonType')
 @use('App\Enums\ProviderContactRole')
 @use('App\Enums\ResidenceZone')
@@ -52,7 +53,7 @@
                     @if ($natural)
                         <x-forms.input name="form.document_issued_on" id="provider-document-issued-on" label="Fecha de expedición" type="date" required />
                     @else
-                        <x-forms.select name="form.country_id" id="provider-country" label="País de constitución" required
+                        <x-forms.searchable-select name="form.country_id" id="provider-country" label="País de constitución" required
                                         :options="$this->countries" placeholder="Seleccione" />
                     @endif
                 </div>
@@ -76,16 +77,17 @@
                 @endif
 
                 <div class="col-md-6">
-                    <x-forms.input name="form.name" id="provider-name" :label="$natural ? 'Nombres y apellidos' : 'Razón social'" required />
+                    <x-forms.input name="form.name" id="provider-name" :label="$natural ? 'Nombres y apellidos' : 'Razón social'" required
+                                   :autocomplete="$natural ? 'name' : 'organization'" />
                 </div>
                 @if ($natural)
                     <div class="col-md-3">
-                        <x-forms.select name="form.country_id" id="provider-country" label="País de residencia" required
+                        <x-forms.searchable-select name="form.country_id" id="provider-country" label="País de residencia" required
                                         :options="$this->countries" placeholder="Seleccione" />
                     </div>
                     @if ($form->requiresNationality())
                         <div class="col-md-3">
-                            <x-forms.select name="form.nationality_country_id" id="provider-nationality" label="Nacionalidad" required
+                            <x-forms.searchable-select name="form.nationality_country_id" id="provider-nationality" label="Nacionalidad" required
                                             :options="$this->countries" placeholder="Seleccione" />
                         </div>
                     @endif
@@ -104,11 +106,11 @@
             {{-- 2. Ubicación y contacto --}}
             <x-forms.section title="Ubicación y contacto" icon="bi-geo-alt">
                 <div class="col-md-4">
-                    <x-forms.select name="form.department_id" id="provider-department" :label="$natural ? 'Departamento de domicilio' : 'Departamento'" required
+                    <x-forms.searchable-select name="form.department_id" id="provider-department" :label="$natural ? 'Departamento de domicilio' : 'Departamento'" required
                                     :options="$this->departments" placeholder="Seleccione" model-modifier="live" />
                 </div>
                 <div class="col-md-4">
-                    <x-forms.select name="form.municipality_id" id="provider-municipality" :label="$natural ? 'Municipio de domicilio' : 'Municipio'" required
+                    <x-forms.searchable-select name="form.municipality_id" id="provider-municipality" :label="$natural ? 'Municipio de domicilio' : 'Municipio'" required
                                     :options="$this->municipalities" placeholder="Seleccione" />
                 </div>
                 @if ($natural)
@@ -117,13 +119,13 @@
                     </div>
                 @endif
                 <div class="col-md-{{ $natural ? '12' : '4' }}">
-                    <x-forms.input name="form.address" id="provider-address" label="Dirección" required />
+                    <x-forms.input name="form.address" id="provider-address" label="Dirección" required autocomplete="street-address" />
                 </div>
                 <div class="col-md-6">
-                    <x-forms.input name="form.phone" id="provider-phone" label="Teléfono / celular" required />
+                    <x-forms.input name="form.phone" id="provider-phone" label="Teléfono / celular" required autocomplete="tel" />
                 </div>
                 <div class="col-md-6">
-                    <x-forms.input name="form.email" id="provider-email" label="Correo electrónico" type="email" required />
+                    <x-forms.input name="form.email" id="provider-email" label="Correo electrónico" type="email" required autocomplete="email" />
                 </div>
             </x-forms.section>
 
@@ -134,11 +136,11 @@
                         <x-forms.input name="form.birth_date" id="provider-birth-date" label="Fecha de nacimiento" type="date" required />
                     </div>
                     <div class="col-md-4">
-                        <x-forms.select name="form.birth_department_id" id="provider-birth-department" label="Departamento de nacimiento"
+                        <x-forms.searchable-select name="form.birth_department_id" id="provider-birth-department" label="Departamento de nacimiento"
                                         :options="$this->departments" placeholder="Seleccione" model-modifier="live" />
                     </div>
                     <div class="col-md-4">
-                        <x-forms.select name="form.birth_municipality_id" id="provider-birth-municipality" label="Municipio de nacimiento"
+                        <x-forms.searchable-select name="form.birth_municipality_id" id="provider-birth-municipality" label="Municipio de nacimiento"
                                         :options="$this->birthMunicipalities" placeholder="Seleccione" />
                     </div>
                     <div class="col-md-4">
@@ -155,10 +157,11 @@
                         </div>
                     @endif
                     <div class="col-md-6">
-                        <x-forms.select name="form.protection_group" id="provider-protection-group" label="Grupo de protección especial" required
-                                        :options="$options['protection_group']" placeholder="Seleccione" model-modifier="live" />
+                        <x-forms.searchable-select name="form.protection_groups" id="provider-protection-groups" label="Grupo de protección especial" required multiple
+                                                   :options="$options['protection_group']" placeholder="Seleccione uno o varios" model-modifier="live"
+                                                   hint="Elija todos los que apliquen, o «No aplica»." />
                     </div>
-                    @if ($form->protection_group === \App\Livewire\Forms\ProviderForm::OTHER_OPTION)
+                    @if (in_array(\App\Livewire\Forms\ProviderForm::OTHER_OPTION, $form->protection_groups, true))
                         <div class="col-md-6">
                             <x-forms.input name="form.protection_group_other" id="provider-protection-other" label="¿Cuál grupo?" required />
                         </div>
@@ -213,13 +216,17 @@
                 <div class="col-md-4">
                     <x-forms.money name="form.monthly_income" id="provider-monthly-income" label="Ingresos mensuales (actividad principal)" required />
                 </div>
+                {{-- Natural: "Valor de otros ingresos" y "¿Cuál actividad?". Jurídica: "Otros ingresos no operacionales" y su concepto. --}}
                 <div class="col-md-4">
-                    <x-forms.money name="form.other_income" id="provider-other-income" label="Otros ingresos" />
+                    <x-forms.money name="form.other_income" id="provider-other-income" :label="$natural ? 'Otros ingresos' : 'Otros ingresos no operacionales'" />
                 </div>
                 <div class="col-md-4">
-                    <x-forms.input name="form.other_income_activity" id="provider-other-income-activity" label="¿De qué actividad?" />
+                    <x-forms.input name="form.other_income_activity" id="provider-other-income-activity" :label="$natural ? '¿De qué actividad?' : 'Concepto'" />
                 </div>
                 @unless ($natural)
+                    <div class="col-md-4">
+                        <x-forms.money name="form.other_activity_income" id="provider-other-activity-income" label="Otros ingresos derivados de otra actividad" />
+                    </div>
                     <div class="col-md-4">
                         <x-forms.money name="form.total_assets" id="provider-assets" label="Total de activos" required />
                     </div>
@@ -235,11 +242,24 @@
                 @endunless
                 <div class="col-md-6">
                     <x-forms.checkbox name="form.foreign_currency_operations" id="provider-foreign-ops" label="Realiza operaciones en moneda extranjera" model-modifier="live" />
-                    <x-forms.checkbox name="form.has_foreign_accounts" id="provider-foreign-accounts" label="Posee cuentas en moneda extranjera" class="mt-2" />
+                    <x-forms.checkbox name="form.has_foreign_accounts" id="provider-foreign-accounts" label="Posee cuentas en moneda extranjera" class="mt-2" model-modifier="live" />
                 </div>
                 @if ($form->foreign_currency_operations)
                     <div class="col-md-6">
                         <x-forms.input name="form.foreign_currency_detail" id="provider-foreign-detail" label="¿Cuáles?" required />
+                    </div>
+                @endif
+                {{-- Cuenta en moneda extranjera: país, entidad financiera y tipo de cuenta (ambos formatos). --}}
+                @if ($form->has_foreign_accounts)
+                    <div class="col-md-4">
+                        <x-forms.searchable-select name="form.foreign_account_country_id" id="provider-foreign-account-country" label="País de la cuenta" required
+                                        :options="$this->countries" placeholder="Seleccione" />
+                    </div>
+                    <div class="col-md-4">
+                        <x-forms.input name="form.foreign_account_bank" id="provider-foreign-account-bank" label="Entidad financiera" required />
+                    </div>
+                    <div class="col-md-4">
+                        <x-forms.input name="form.foreign_account_type" id="provider-foreign-account-type" label="Tipo de cuenta" required hint="Ej. ahorros, corriente." />
                     </div>
                 @endif
             </x-forms.section>
@@ -269,8 +289,24 @@
                         <x-forms.input name="form.pep_ends_on" id="provider-pep-ends" label="Fin del cargo" type="date" hint="Vacío si sigue vigente." />
                     </div>
                 @endif
-                {{-- Persona PEP con quien tiene relación (distinto del grupo familiar PEP, que va en el detalle). --}}
-                @if ($form->has_pep_relationship)
+                {{-- Tipo de PEP: solo el formato natural (FO-300-01 V10) lo pide. --}}
+                @if ($natural && $form->declares_pep)
+                    <div class="col-md-6">
+                        <x-forms.select name="form.pep_type" id="provider-pep-type" label="Tipo de PEP" required :options="PepType::options()" placeholder="Seleccione" />
+                    </div>
+                @endif
+                {{-- Natural: la persona PEP con quien tiene relación va en el grupo familiar del detalle (Es PEP). --}}
+                @if ($natural && $form->has_pep_relationship)
+                    <div class="col-12">
+                        <div class="alert alert-info py-2 mb-0 small">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                            Después de guardar, agregue a la persona PEP con quien tiene relación en <strong>Grupo familiar PEP</strong> del detalle,
+                            marcando <strong>Es PEP</strong> con su cargo. Sin ella no se puede enviar a verificación.
+                        </div>
+                    </div>
+                @endif
+                {{-- Jurídica: datos de la persona PEP con quien tiene relación (bloque propio del formato V11). --}}
+                @if ($form->requiresPepRelation())
                     <div class="col-12"><span class="form-label fw-semibold mb-0">Datos del PEP con quien tiene relación</span></div>
                     <div class="col-md-5">
                         <x-forms.input name="form.pep_relation_name" id="provider-pep-relation-name" label="Nombre del PEP" required />

@@ -30,6 +30,10 @@ final class PermissionCatalog
         'company-settings' => 'Datos de la empresa',
         // Países, departamentos y ciudades (una sola tabla jerárquica) que usan los formularios.
         'geographic-locations' => 'Ubicación geográfica',
+        // Catálogo CIIU de la DIAN que usa el FO-300-01 (importable con el listado oficial).
+        'economic-activities' => 'Actividades económicas (CIIU)',
+        // Días no hábiles para los plazos de la aplicación (BusinessDays); create también genera los de un año por ley.
+        'holidays' => 'Festivos',
         'stock-outs' => 'Agotados',
         'pendings' => 'Pendientes',
         // Gestión de Oficina Principal: carga del inventario del ERP, asignación de stock (process)
@@ -42,6 +46,16 @@ final class PermissionCatalog
         // editar el borrador y enviarlo (update), verificar o rechazar (process), devolver a borrador
         // y restaurar (reverse) y activar/inactivar la vinculación (toggle). Aprueba el director del proceso.
         'administrative-providers' => 'Proveedores administrativos',
+        // Catálogo de artículos de aseo, papelería y cafetería para las requisiciones.
+        'supply-articles' => 'Artículos (aseo, papelería y cafetería)',
+        // Kardex de inventario propio: read consulta, create registra movimientos, reverse anula, import saldos iniciales.
+        'kardex' => 'Kardex de inventario propio',
+        // Listas de precios por proveedor (valores antes de IVA) para requisiciones y órdenes de compra.
+        'price-lists' => 'Listas de precios',
+        // Períodos y requisiciones: read consulta todas, create/update/delete períodos y parámetros, process habilita
+        // extraordinarias, reverse devuelve una enviada a borrador. Mis requisiciones no usa permiso (can_request_supplies).
+        'supply-periods' => 'Períodos y requisiciones',
+        'purchase-orders' => 'Órdenes de compra',
         'commercial-providers' => 'Proveedores comerciales',
         // Talento Humano: listas propias del área (ej. Cargos con proceso y jefe inmediato).
         'hr-characteristics' => 'Características de talento humano',
@@ -69,11 +83,18 @@ final class PermissionCatalog
         'process-substitutions' => 'bi-person-gear',
         'company-settings' => 'bi-building-gear',
         'geographic-locations' => 'bi-globe-americas',
+        'economic-activities' => 'bi-briefcase',
+        'holidays' => 'bi-calendar-event',
         'stock-outs' => 'bi-exclamation-octagon-fill',
         'pendings' => 'bi-clipboard2-pulse-fill',
         'inventory-balances' => 'bi-boxes',
         'new-products' => 'bi-bag-plus-fill',
         'administrative-providers' => 'bi-briefcase-fill',
+        'supply-articles' => 'bi-basket',
+        'kardex' => 'bi-journal-text',
+        'price-lists' => 'bi-tags',
+        'supply-periods' => 'bi-calendar3',
+        'purchase-orders' => 'bi-receipt',
         'commercial-providers' => 'bi-truck',
         'hr-characteristics' => 'bi-person-badge',
     ];
@@ -91,6 +112,45 @@ final class PermissionCatalog
         'process' => 'process',
         'reverse' => 'reverse',
     ];
+
+    /**
+     * Áreas del menú que agrupan los módulos en la matriz de permisos de Roles (mismos nombres
+     * del sidebar). Todo módulo de MODULES va en un solo grupo: RolePermissionsTest lo verifica.
+     */
+    public const GROUPS = [
+        'Usuarios' => ['users', 'roles'],
+        'Utilidades' => ['service-points', 'characteristics', 'processes'],
+        'Configuración' => ['process-substitutions', 'company-settings', 'geographic-locations', 'economic-activities', 'holidays'],
+        'Compras' => ['products', 'commercial-providers'],
+        'Farmacia' => ['stock-outs', 'pendings', 'inventory-balances', 'new-products'],
+        'Administrativo' => ['administrative-providers', 'supply-articles', 'kardex', 'price-lists', 'supply-periods', 'purchase-orders'],
+        'Talento Humano' => ['hr-characteristics'],
+    ];
+
+    /**
+     * Módulos agrupados por área con su nombre, en el orden de GROUPS. Un módulo que aún no
+     * tenga grupo aparece en "Otros" para que nunca quede fuera de la matriz.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function groupedModules(): array
+    {
+        $grouped = [];
+
+        foreach (self::GROUPS as $group => $modules) {
+            foreach ($modules as $module) {
+                $grouped[$group][$module] = self::MODULES[$module];
+            }
+        }
+
+        $ungrouped = array_diff_key(self::MODULES, array_flip(array_merge(...array_values(self::GROUPS))));
+
+        if ($ungrouped !== []) {
+            $grouped['Otros'] = $ungrouped;
+        }
+
+        return $grouped;
+    }
 
     public static function permissionName(string $module, string $action): string
     {

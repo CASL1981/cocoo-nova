@@ -20,9 +20,9 @@ use App\Models\ProviderVersion;
 use App\Models\ProviderVersionDocument;
 use App\Models\User;
 use App\Settings\CompanySettings;
+use App\Support\ProviderVersionPdf;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
-use Database\Seeders\ProviderSeeder;
 use Database\Seeders\ReferenceCatalogSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -111,6 +111,10 @@ it('registra una persona jurídica en Borrador con su vinculación pendiente', f
         ->set('form.total_liabilities', '100000000')
         ->set('form.total_equity', '800000000')
         ->set('form.has_foreign_accounts', true)
+        // Con cuentas en moneda extranjera se piden país, entidad y tipo de cuenta (V11).
+        ->set('form.foreign_account_country_id', (string) $this->catalog['country']->id)
+        ->set('form.foreign_account_bank', 'Bank of Test')
+        ->set('form.foreign_account_type', 'Corriente')
         // Sin marcar "Tiene relación con un PEP", los datos del PEP relacionado no se guardan.
         ->set('form.pep_relation_name', 'Dato sobrante')
         ->set('form.contacts.billing.name', 'Facturación SAS')
@@ -131,6 +135,7 @@ it('registra una persona jurídica en Borrador con su vinculación pendiente', f
         ->and($version->legal_representative_document_type?->value)->toBe('NIT')
         // Cuentas en moneda extranjera aplica también a persona jurídica.
         ->and($version->has_foreign_accounts)->toBeTrue()
+        ->and($version->foreign_account_bank)->toBe('Bank of Test')
         ->and($version->pep_relation_name)->toBeNull()
         ->and($version->contacts()->count())->toBe(1)
         ->and($version->contacts()->value('job_title'))->toBe('Auxiliar contable')
@@ -146,7 +151,42 @@ it('exige los campos de la persona natural', function (): void {
         ->assertSet('form.document_type', 'CC')
         ->set('form.occupation', 'Otro')
         ->call('save')
-        ->assertHasErrors(['form.birth_date', 'form.document_issued_on', 'form.education_level', 'form.occupation_other', 'form.residence_zone']);
+        ->assertHasErrors(['form.birth_date', 'form.document_issued_on', 'form.education_level', 'form.occupation_other', 'form.residence_zone', 'form.protection_groups']);
+});
+
+it('el grupo de protección admite varias opciones, sin combinar "No aplica" y pidiendo cuál si es "Otro"', function (): void {
+    $component = Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-create']))
+        ->test(ProviderFormModal::class, ['scope' => 'commercial'])
+        ->call('openCreate')
+        ->set('form.person_type', 'natural')
+        ->assertSee('Grupo de protección especial')
+        ->assertSee('searchableSelect(', false);
+
+    $component->set('form.protection_groups', ['No aplica', 'Mujer cabeza de familia'])
+        ->call('save')
+        ->assertHasErrors(['form.protection_groups'])
+        ->assertSee('no se combina con otros grupos');
+
+    $component->set('form.protection_groups', ['Mujer cabeza de familia', 'Otro', 'Inventado'])
+        ->call('save')
+        ->assertHasErrors(['form.protection_groups.2', 'form.protection_group_other']);
+
+    $component->set('form.protection_groups', ['Mujer cabeza de familia', 'Población afrocolombiana'])
+        ->call('save')
+        ->assertHasNoErrors(['form.protection_groups', 'form.protection_groups.*', 'form.protection_group_other']);
+});
+
+it('la versión expone los grupos de protección para el detalle y el PDF', function (): void {
+    $version = ProviderVersion::factory()->for(Provider::factory()->natural())->create([
+        'protection_groups' => ['Mujer cabeza de familia', 'Población afrocolombiana'],
+    ]);
+
+    expect($version->fresh()->protection_groups)->toBe(['Mujer cabeza de familia', 'Población afrocolombiana'])
+        ->and($version->belongsToProtectionGroup())->toBeTrue()
+        ->and($version->protectionGroupsLabel())->toBe('Mujer cabeza de familia, Población afrocolombiana');
+
+    $version->update(['protection_groups' => ['No aplica']]);
+    expect($version->fresh()->belongsToProtectionGroup())->toBeFalse();
 });
 
 it('ofrece vincular un proveedor existente y abre una actualización para el nuevo proceso', function (): void {
@@ -174,7 +214,7 @@ it('exige las declaraciones para enviar a verificación', function (): void {
 
     Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-update']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('submit');
+        ->sign('submit');
 
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Draft);
 });
@@ -184,12 +224,12 @@ it('completa el flujo: enviar, verificar y aprobar por el director Comercial', f
 
     Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-update']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('submit');
+        ->sign('submit');
 
     Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-process']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->set('reviewNotes', 'RUT y cámara de comercio verificados')
-        ->call('verify');
+        ->sign('verify');
 
     $version = $linkage->provider->versions()->first();
     expect($version->status)->toBe(ProviderVersionStatus::Approval);
@@ -197,12 +237,12 @@ it('completa el flujo: enviar, verificar y aprobar por el director Comercial', f
     // El director Administrativo no aprueba proveedores comerciales.
     Livewire::actingAs(directorOf('Administrativo', ['commercial-providers-read']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approve')
+        ->sign('approve')
         ->assertForbidden();
 
     Livewire::actingAs(directorOf('Comercial', ['commercial-providers-read']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approve');
+        ->sign('approve');
 
     $provider = $linkage->provider->fresh();
 
@@ -220,7 +260,7 @@ it('acepta la aprobación de un reemplazo vigente del director', function (): vo
 
     Livewire::actingAs($substitute)
         ->test('administrative::pages.administrative-provider-show', ['linkage' => $linkage])
-        ->call('approve');
+        ->sign('approve');
 
     expect($linkage->fresh()->status)->toBe(ProviderLinkageStatus::Active);
 });
@@ -234,24 +274,24 @@ it('pasa un PEP por el oficial de cumplimiento y lo aprueba el director del proc
 
     Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-process']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('verify');
+        ->sign('verify');
 
     $version = $linkage->provider->versions()->first();
     expect($version->status)->toBe(ProviderVersionStatus::Compliance);
 
     Livewire::actingAs($officer)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('certifyCompliance');
+        ->sign('certifyCompliance');
 
     // Siempre aprueba el director del proceso; la Gerencia firma en físico (por defecto) y no bloquea.
     Livewire::actingAs(directorOf('Gerencia', ['commercial-providers-read']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approve')
+        ->sign('approve')
         ->assertForbidden();
 
     Livewire::actingAs(directorOf('Comercial', ['commercial-providers-read']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approve');
+        ->sign('approve');
 
     expect($version->fresh()->status)->toBe(ProviderVersionStatus::Approved)
         ->and($linkage->provider->fresh()->risk_level)->toBe(RiskLevel::High);
@@ -425,6 +465,27 @@ it('descarga el PDF del formato', function (): void {
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->call('downloadPdf', $version->id)
         ->assertFileDownloaded($version->pdfFileName());
+
+    expect($version->pdfFileName())->toStartWith('FO-300-37-');
+});
+
+it('el PDF copia el formato vigente de cada tipo de persona y reserva lo sensible', function (): void {
+    $html = fn (ProviderVersion $version, bool $sensitive = true): string => view('pdf.provider-version', [
+        'version' => $version->load(ProviderVersionPdf::RELATIONS), 'company' => app(CompanySettings::class), 'logo' => null, 'sensitive' => $sensitive,
+    ])->render();
+
+    $legal = ProviderVersion::factory()->create(['monthly_income' => 12345678]);
+    $natural = ProviderVersion::factory()->for(Provider::factory()->natural())->create();
+
+    expect($html($legal))->toContain('Código:FO-300-37', 'Versión:11', 'Firma del Representante Legal', 'Segmento Comercial', '12.345.678')
+        ->and($html($natural))->toContain('Código:FO-300-01', 'Versión:10', 'TIPO DE PEP', 'APLICA PARA')
+        ->and($natural->pdfFileName())->toStartWith('FO-300-01-');
+
+    // Sin permiso de datos sensibles, la información financiera y PEP no se imprime.
+    expect($html($legal, false))->toContain('Información reservada')->not->toContain('12.345.678');
+
+    // El PDF real se genera con su numeración de páginas.
+    expect(ProviderVersionPdf::render($legal, true))->toStartWith('%PDF');
 });
 
 it('activa e inactiva solo vinculaciones aprobadas', function (): void {
@@ -446,21 +507,18 @@ it('deja de considerar PEP a quien terminó su cargo hace más de dos años', fu
         ->and(SaveProviderVersion::evaluatePep(['has_pep_relationship' => true]))->toBeTrue();
 });
 
-it('carga los catálogos oficiales y los proveedores del sistema anterior', function (): void {
+it('carga los catálogos oficiales de ubicación y CIIU', function (): void {
     foreach ([GeographicLevel::City, GeographicLevel::Department, GeographicLevel::Country] as $level) {
         GeographicLocation::query()->where('level', $level)->forceDelete();
     }
-    EconomicActivity::query()->delete();
+    EconomicActivity::query()->forceDelete();
 
-    $this->seed([ReferenceCatalogSeeder::class, ProviderSeeder::class]);
+    $this->seed(ReferenceCatalogSeeder::class);
 
     expect(GeographicLocation::where('level', GeographicLevel::Country)->count())->toBe(250)
         ->and(GeographicLocation::where('level', GeographicLevel::Department)->where('parent_id', GeographicLocation::colombiaId())->count())->toBe(33)
         ->and(GeographicLocation::where('level', GeographicLevel::City)->count())->toBe(1122)
-        ->and(EconomicActivity::where('code', '4645')->exists())->toBeTrue()
-        ->and(Provider::count())->toBe(67)
-        ->and(Provider::where('identification', '812001561')->exists())->toBeTrue()
-        ->and(ProviderLinkage::where('status', ProviderLinkageStatus::Active)->where('scope', ProviderScope::Administrative)->count())->toBe(67);
+        ->and(EconomicActivity::where('code', '4645')->exists())->toBeTrue();
 });
 
 it('ofrece abrir la actualización al editar un proveedor aprobado', function (): void {

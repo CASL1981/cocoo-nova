@@ -83,10 +83,10 @@ final class ProviderApprovalRules
         ));
     }
 
-    /** El usuario es el oficial de cumplimiento configurado en Datos de la empresa. */
+    /** El usuario es el oficial de cumplimiento principal o el suplente configurado en Datos de la empresa. */
     public function isComplianceOfficer(User $user): bool
     {
-        return $this->settings->compliance_officer_id === $user->id;
+        return in_array($user->id, $this->settings->complianceOfficerIds(), true);
     }
 
     /** Nombre del proceso que aprueba la vinculación, para mostrarlo en pantalla. */

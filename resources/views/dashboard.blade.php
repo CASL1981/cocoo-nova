@@ -1,4 +1,60 @@
 <x-layouts::app :title="__('Dashboard')">
+    {{--
+        Pantalla de Inicio.
+
+        Accesos directos: cajas con ícono hacia las pantallas principales (App\Support\DashboardShortcuts).
+        Salen del catálogo del buscador de menús (MenuCatalog) y se filtran por los permisos del usuario.
+    --}}
+    @php
+        $user = auth()->user();
+        $shortcuts = \App\Support\DashboardShortcuts::for($user);
+    @endphp
+
+    <div class="d-flex flex-column mb-4">
+        <h3 class="mb-1">Hola, {{ $user->name }}</h3>
+        <p class="mb-0 text-body-secondary">
+            Elige una opción para empezar. También puedes buscar cualquier pantalla con <kbd>F2</kbd>.
+            <a href="{{ route('shortcuts.edit') }}" wire:navigate id="dashboard-customize">Personalizar accesos</a>
+        </p>
+    </div>
+
+    @if ($shortcuts !== [])
+        <div class="row g-3 dashboard-shortcuts" id="dashboard-shortcuts">
+            @foreach ($shortcuts as $shortcut)
+                <div class="col-6 col-sm-4 col-lg-3 col-xxl-2">
+                    <a href="{{ $shortcut['url'] }}" wire:navigate class="card dashboard-shortcut h-100" id="shortcut-{{ $shortcut['key'] }}">
+                        <span class="dashboard-shortcut-icon"><i class="bi {{ $shortcut['icon'] }}" aria-hidden="true"></i></span>
+                        <span class="dashboard-shortcut-label">{{ $shortcut['label'] }}</span>
+                        @if ($shortcut['path'] !== [])
+                            <span class="dashboard-shortcut-path">{{ implode(' · ', $shortcut['path']) }}</span>
+                        @endif
+                    </a>
+                </div>
+            @endforeach
+        </div>
+    @else
+        <p class="text-body-secondary">No tienes accesos directos. Agrégalos en Mi cuenta → Accesos directos o pide a un administrador los permisos de tu rol.</p>
+    @endif
+
+    {{--
+        ================================================================================================
+        CONTENIDO DE DEMOSTRACIÓN DE LA PLANTILLA qompac-ui (comentado el 2026-11-18 a pedido del usuario)
+        ================================================================================================
+        Se conserva como referencia para futuros tableros (indicadores, gráficos, tablas y actividad).
+        Opciones que trae, en orden:
+        - Encabezado "Quick Insights" con selector de período (select2: 30/60/90 días, 1 y 2 años).
+        - "Sales Stastics": gráfico de líneas (#sales-chart-02, ApexCharts) con tarjetas de resumen.
+        - Tarjeta de fecha con contador y barras de progreso (Balance, Transfer, Recived, Outstanding).
+        - "Sales Order": tabla de pedidos con avatares y barras de avance, menú desplegable de acciones.
+        - "Sales Anylsis": gráfico de barras (#sales-chart-04).
+        - "To-Do List": lista de tareas con menús por tarea.
+        - "Actvity Overview": línea de tiempo de actividad por hora.
+        - "Bootstrap Datatable": tabla DataTables con paginación y búsqueda (#datatable).
+        - "Column Hidden Datatable": DataTables con columnas ocultables (#column-hidden-datatable).
+        - "Input Search Datatable": DataTables con filtro por columna (#input-datatable).
+        Los scripts de los gráficos y DataTables vienen de los assets legacy de la plantilla (package.json).
+        Para reutilizar un bloque, sácalo de este comentario y reemplaza los datos ficticios por consultas reales.
+
     <div class="d-flex justify-content-between align-items-center flex-wrap mb-5 gap-3">
         <div class="d-flex flex-column">
             <h3>Quick Insights</h3>
@@ -2185,4 +2241,5 @@
             </div>
         </div>
         </div>
+    --}}
 </x-layouts::app>

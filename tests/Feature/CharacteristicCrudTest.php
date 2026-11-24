@@ -200,3 +200,24 @@ it('permite cambiar el código de una característica sin opciones', function ()
 
     expect($characteristic->fresh()->code)->toBe('final_code');
 });
+
+it('el botón Agregar de opciones usa la característica activa y no abre sin una activa', function (): void {
+    $characteristic = Characteristic::factory()->create();
+    $trashed = Characteristic::factory()->create();
+    $trashed->delete();
+
+    $modal = Livewire::actingAs(actingAsAdmin())->test(CharacteristicOptionFormModal::class);
+
+    // Sin característica activa (o eliminada) no se abre el formulario.
+    $modal->call('openCreate')->assertSet('show', false);
+    $modal->dispatch('characteristic-selected', characteristicId: $trashed->id)->call('openCreate')->assertSet('show', false);
+
+    $modal->dispatch('characteristic-selected', characteristicId: $characteristic->id)
+        ->call('openCreate')
+        ->assertSet('show', true)
+        ->set('form.name', 'NUEVA')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($characteristic->options()->where('name', 'NUEVA')->exists())->toBeTrue();
+});

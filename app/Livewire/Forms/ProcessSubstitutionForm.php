@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Forms;
 
 use App\Enums\Status;
+use App\Enums\SubstitutionScope;
 use App\Enums\UserStatus;
 use App\Livewire\Concerns\SanitizesPayload;
 use App\Models\Process;
@@ -36,6 +37,8 @@ final class ProcessSubstitutionForm extends Form
 
     public ?string $ends_on = null;
 
+    public string $scope = 'all';
+
     public ?string $observations = null;
 
     public function setSubstitution(ProcessSubstitution $substitution): void
@@ -45,6 +48,7 @@ final class ProcessSubstitutionForm extends Form
         $this->substitute_id = (string) $substitution->substitute_id;
         $this->starts_on = $substitution->starts_on->format('Y-m-d');
         $this->ends_on = $substitution->ends_on?->format('Y-m-d');
+        $this->scope = $substitution->scope->value;
         $this->observations = $substitution->observations;
     }
 
@@ -60,6 +64,7 @@ final class ProcessSubstitutionForm extends Form
                 ->where('status', UserStatus::Active->value)->whereNull('deleted_at'), $this->notTheDirectorRule()],
             'starts_on' => ['required', 'date', $this->noOverlapRule()],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'scope' => ['required', Rule::enum(SubstitutionScope::class)],
             'observations' => ['nullable', 'string', 'max:500'],
         ];
     }

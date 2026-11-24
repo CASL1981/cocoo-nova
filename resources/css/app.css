@@ -25,9 +25,18 @@
 .table-scroll-10 {
     position: relative;
 
-    /* 10 registros visibles */
-    height: 515px;
-    max-height: 515px;
+    /*
+     * 10 registros visibles sin espacio vacío: encabezado con fila de filtros + 10 filas
+     * + 2px de borde. Rellenos en px y contenido en rem: la letra base del tema cambia
+     * (13px bajo 1601px de ancho, 14px encima, y según el tamaño del personalizador), así
+     * que el alto sigue a la letra. Medido: fila 37px y encabezado 62.5px con letra de 13px.
+     * Si cambian los rellenos de filas o encabezado, recalcular aquí.
+     */
+    --table-scroll-rows: 10;
+    --table-scroll-row-height: calc(24px + 1rem);
+    --table-scroll-head-height: calc(24px + 3rem);
+    height: calc(var(--table-scroll-head-height) + var(--table-scroll-rows) * var(--table-scroll-row-height) + 2px);
+    max-height: calc(var(--table-scroll-head-height) + var(--table-scroll-rows) * var(--table-scroll-row-height) + 2px);
 
     overflow-y: auto !important;
     overflow-x: auto !important;
@@ -174,6 +183,66 @@
 /* separación visual mínima antes de los datos */
 .table-scroll-10 thead tr:nth-child(2) {
     border-bottom: 3px solid var(--bs-body-bg);
+}
+
+/*
+ * Qompac fija el alto mínimo del contenido en 100vh - 6.6rem, pero la barra superior y el
+ * pie suman ~7.8rem: la página siempre quedaba unos 15px más alta que la ventana y obligaba
+ * a desplazarse aunque el contenido cupiera.
+ */
+#page_layout.content-inner {
+    min-height: calc(100vh - 7.8rem);
+}
+
+/* =========================================================
+   LISTADOS EN PANTALLAS BAJAS (PORTÁTILES)
+   Con 700px de alto visible o menos (portátil 1366×768: ~625px tras las
+   barras del navegador y de Windows) los 10 registros, la barra de acciones
+   y la paginación deben caber sin desplazar la página: filas y encabezado
+   más bajos y menos relleno en la tarjeta del listado. Un monitor 1920×1080,
+   aun con escala de 125% (~730px visibles), conserva el tamaño normal.
+   ========================================================= */
+
+@media (max-height: 700px) {
+    .table-scroll-10 {
+        --table-scroll-row-height: calc(16px + 1rem);
+        --table-scroll-head-height: calc(15px + 3rem);
+    }
+
+    .table-scroll-10 > .table > tbody > tr > td {
+        padding-top: 4px !important;
+        padding-bottom: 4px !important;
+    }
+
+    .table-scroll-10 thead tr:first-child th {
+        padding-top: 4px !important;
+    }
+
+    .table-scroll-10 thead tr:nth-child(2) th {
+        padding-bottom: 2px !important;
+    }
+
+    .table-scroll-10 thead input.form-control,
+    .table-scroll-10 thead select.form-select,
+    .table-scroll-10 thead select.form-control {
+        padding-top: 1.5px !important;
+        padding-bottom: 1.5px !important;
+    }
+
+    /* Tarjeta que contiene un listado: encabezado y cuerpo con menos relleno. */
+    .card:has(.table-scroll-10) > .card-header {
+        padding-top: 0.625rem;
+        padding-bottom: 0.625rem;
+    }
+
+    .card:has(.table-scroll-10) > .card-body {
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+    }
+
+    .card:has(.table-scroll-10) .table-toolbar {
+        margin-bottom: 0.5rem;
+    }
 }
 
 
@@ -365,6 +434,73 @@
     width: 1.05rem;
     height: 1.05rem;
     cursor: pointer;
+}
+
+/* Buscador de módulos y contador total sobre la matriz */
+.permission-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+.permission-search {
+    position: relative;
+    flex: 0 1 20rem;
+}
+
+.permission-search i {
+    position: absolute;
+    top: 50%;
+    left: 0.65rem;
+    transform: translateY(-50%);
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+
+.permission-search .form-control {
+    padding-left: 2rem;
+}
+
+.permission-total {
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+}
+
+.permission-total strong {
+    color: var(--bs-primary);
+}
+
+/* Título de área (Usuarios, Farmacia…) que agrupa los módulos */
+.permission-group-row th {
+    background-color: var(--bs-tertiary-bg) !important;
+    color: var(--bs-heading-color);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* Columna "Todos": separada de las acciones para leerla como atajo de la fila */
+.permission-all-header,
+.permission-all-cell {
+    width: 4.5rem;
+    min-width: 4.5rem;
+    border-right-width: 2px;
+}
+
+.permission-all-cell {
+    background-color: var(--bs-primary-bg-subtle) !important;
+}
+
+/* Marcados / total de la fila, junto al nombre del módulo */
+.permission-row-count {
+    margin-left: 0.4rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.75rem;
+    font-weight: 400;
 }
 
 /* =========================================================
@@ -820,6 +956,126 @@
     .app-modal .modal-footer > .btn {
         flex: 1 1 auto;
     }
+}
+
+/* Select con buscador <x-forms.searchable-select> (simple o múltiple) */
+.searchable-select {
+    position: relative;
+}
+
+.searchable-select-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: calc(1.5em + 0.75rem + 2px);
+    text-align: left;
+    cursor: pointer;
+}
+
+.searchable-select-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.searchable-select-placeholder {
+    color: var(--bs-secondary-color);
+}
+
+.searchable-select-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 100%;
+    padding: 0.05rem 0.25rem 0.05rem 0.5rem;
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.searchable-select-chip-remove {
+    padding: 0 0.3rem;
+    border-radius: 50%;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.searchable-select-chip-remove:hover {
+    background-color: var(--bs-primary);
+    color: var(--bs-white);
+}
+
+.searchable-select-menu {
+    width: 100%;
+    padding: 0;
+    overflow: hidden;
+}
+
+.searchable-select-search {
+    position: relative;
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.searchable-select-search i {
+    position: absolute;
+    top: 50%;
+    left: 1.1rem;
+    transform: translateY(-50%);
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+
+.searchable-select-search .form-control {
+    padding-left: 1.9rem;
+}
+
+.searchable-select-options {
+    max-height: 16rem;
+    overflow-y: auto;
+    padding: 0.25rem 0;
+}
+
+.searchable-select-options .dropdown-item {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    white-space: normal;
+}
+
+.searchable-select-options .dropdown-item.is-selected:not(.active) {
+    color: var(--bs-primary);
+    font-weight: 500;
+}
+
+.searchable-select-options .bi-check-square-fill {
+    color: var(--bs-primary);
+}
+
+.searchable-select-options .dropdown-item.active .bi-check-square-fill {
+    color: inherit;
+}
+
+.searchable-select-clear {
+    color: var(--bs-secondary-color);
+    font-style: italic;
+}
+
+.searchable-select-footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+.searchable-select-empty {
+    padding: 0.5rem 1rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
 }
 
 /* =========================================================
@@ -1287,3 +1543,403 @@ button.provider-year:hover {
     border-style: dashed;
     background: var(--bs-tertiary-bg);
 }
+
+/* =========================================================
+   BUSCADOR DE MENÚS (navbar, F2 o Ctrl+K)
+   ========================================================= */
+
+.menu-search-panel {
+    width: 24rem;
+    max-width: calc(100vw - 2rem);
+}
+
+.menu-search-results {
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 0.25rem 0;
+}
+
+.menu-search-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    color: var(--bs-body-color);
+    text-decoration: none;
+}
+
+.menu-search-item > .bi {
+    font-size: 1.15rem;
+    color: var(--bs-primary);
+}
+
+.menu-search-item.active {
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+}
+
+.menu-search-label {
+    font-weight: 500;
+    line-height: 1.2;
+}
+
+.menu-search-path {
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+.menu-search-empty {
+    padding: 0.75rem 1rem;
+    color: var(--bs-secondary-color);
+}
+
+.menu-search-help {
+    display: flex;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+.menu-search-help kbd {
+    margin-right: 0.15rem;
+    padding: 0.05rem 0.35rem;
+    font-size: 0.7rem;
+    color: var(--bs-body-color);
+    background: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+}
+
+/* =========================================================
+   FIRMA ELECTRÓNICA (modal de firma, código y verificación)
+   Componentes: <x-signature-modal>, partial signature-code y
+   la página signatures.verify.
+   ========================================================= */
+
+/* Resumen de lo que se firma y de una firma verificada */
+.signature-summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.35rem 1rem;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border-left: 3px solid var(--bs-primary);
+    border-radius: var(--bs-border-radius);
+    background-color: var(--bs-tertiary-bg);
+}
+
+.signature-summary dt {
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+
+.signature-summary dd {
+    margin: 0;
+    color: var(--bs-heading-color);
+}
+
+@media (max-width: 575.98px) {
+    .signature-summary {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Nota legal bajo la contraseña */
+.signature-legal {
+    margin: 0.75rem 0 0;
+    color: var(--bs-secondary-color);
+    font-size: 0.75rem;
+}
+
+/* Código de verificación junto a cada firma del detalle del proveedor */
+.signature-code {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--bs-success-bg-subtle);
+    color: var(--bs-success-text-emphasis);
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+/* =========================================================
+   ARTÍCULOS ADMINISTRATIVOS (foto en listado y formulario)
+   ========================================================= */
+.article-thumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-right: 0.4rem;
+    border-radius: var(--bs-border-radius-sm);
+    object-fit: cover;
+    vertical-align: middle;
+}
+
+.article-thumb-empty,
+.article-photo-empty {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+}
+
+.article-photo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 8rem;
+    height: 8rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    object-fit: contain;
+    font-size: 2rem;
+}
+
+/* =========================================================
+   INICIO · ACCESOS DIRECTOS (resources/views/dashboard.blade.php)
+   ========================================================= */
+.dashboard-shortcut {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding: 1.25rem 0.75rem;
+    margin-bottom: 0;
+    text-align: center;
+    color: var(--bs-body-color);
+    text-decoration: none;
+    border: 1px solid var(--bs-border-color);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.dashboard-shortcut:hover,
+.dashboard-shortcut:focus-visible {
+    color: var(--bs-body-color);
+    border-color: var(--bs-primary);
+    box-shadow: 0 0.5rem 1rem rgba(var(--bs-primary-rgb), 0.15);
+    transform: translateY(-2px);
+}
+
+.dashboard-shortcut-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 50%;
+    font-size: 1.5rem;
+    color: var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.1);
+}
+
+.dashboard-shortcut-label {
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.dashboard-shortcut-path {
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+/* Variante pequeña del ícono para la lista de accesos del perfil. */
+.dashboard-shortcut-icon-sm {
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+/* =========================================================
+   NOTIFICACIONES (campana del menú superior)
+   ========================================================= */
+
+.notification-bell-count {
+    position: absolute;
+    top: 0.1rem;
+    right: 0;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: var(--bs-danger);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.15rem;
+    text-align: center;
+}
+
+.notification-bell-menu {
+    width: 24rem;
+    max-width: calc(100vw - 2rem);
+}
+
+.notification-bell-menu .all-notification {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.notification-bell-item {
+    display: block;
+    color: var(--bs-body-color);
+    text-decoration: none;
+    border-bottom: 1px solid var(--bs-border-color-translucent);
+}
+
+.notification-bell-item.is-unread {
+    background: var(--bs-primary-bg-subtle);
+}
+
+.notification-bell-item.is-unread h6::after {
+    content: "";
+    display: inline-block;
+    width: 0.45rem;
+    height: 0.45rem;
+    margin-left: 0.4rem;
+    border-radius: 50%;
+    background: var(--bs-primary);
+    vertical-align: middle;
+}
+
+.notification-bell-icon {
+    display: inline-flex;
+    flex: 0 0 2.25rem;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary);
+    font-size: 1.05rem;
+}
+
+/* =========================================================
+   CONSOLIDADO DE REQUISICIONES · CATEGORÍAS
+   Cajas pequeñas con ícono para elegir la categoría del consolidado
+   (Modules/Administrative · requisition-consolidation).
+   ========================================================= */
+.consolidation-categories {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 0.75rem;
+}
+
+.consolidation-category {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    text-align: left;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.consolidation-category:hover,
+.consolidation-category:focus-visible {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0.25rem 0.75rem rgba(var(--bs-primary-rgb), 0.12);
+}
+
+.consolidation-category.is-active {
+    border-color: var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.06);
+    box-shadow: inset 0 0 0 1px var(--bs-primary);
+}
+
+.consolidation-category-icon {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    font-size: 1.15rem;
+    color: var(--bs-primary);
+    background: rgba(var(--bs-primary-rgb), 0.1);
+}
+
+.consolidation-category.is-active .consolidation-category-icon {
+    color: #fff;
+    background: var(--bs-primary);
+}
+
+.consolidation-category-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.consolidation-category-name {
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.consolidation-category-meta {
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+/* ==========================================================================
+   ÓRDENES DE COMPRA · RECEPCIÓN
+   Columna "Recibido" con ancho fijo: el campo numérico (con sus flechas) muestra cantidades de varias cifras.
+   ========================================================================== */
+#po-receive-lines .po-receive-quantity {
+    width: 10rem;
+    min-width: 10rem;
+}
+
+/* ==========================================================================
+   REPORTES · TARJETAS DE SITUACIÓN
+   Cajas con ícono, cantidad y etiqueta que filtran el reporte al pulsarlas (entregas de requisiciones).
+   ========================================================================== */
+.report-situations {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: .5rem;
+}
+
+.report-situation {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: .6rem;
+    align-items: center;
+    padding: .55rem .75rem;
+    text-align: left;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.report-situation:hover { border-color: var(--bs-primary); }
+
+.report-situation.is-active {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 .15rem rgba(var(--bs-primary-rgb), .25);
+}
+
+.report-situation.is-alert { border-color: var(--bs-warning); background: rgba(var(--bs-warning-rgb), .08); }
+
+.report-situation-icon {
+    grid-row: span 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.1rem;
+    height: 2.1rem;
+    font-size: 1rem;
+}
+
+.report-situation-count { font-size: 1.15rem; font-weight: 700; line-height: 1.1; }
+
+.report-situation-label { font-size: .75rem; color: var(--bs-secondary-color); line-height: 1.2; }

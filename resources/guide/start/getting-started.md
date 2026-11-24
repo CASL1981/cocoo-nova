@@ -31,12 +31,37 @@ Si te inactivan mientras trabajas, el sistema cierra tu sesión al abrir otra pa
 Cuando el administrador crea tu usuario, recibes en tu correo el mensaje «Acceso creado en…» con una **contraseña temporal**. La primera vez que ingreses con ella, el sistema te lleva a la pantalla **Actualiza tu contraseña**. No puedes abrir ninguna otra pantalla hasta definir una contraseña propia.
 
 1. Escribe tu **Nueva contraseña**.
-2. Repítela en **Confirmar contraseña**.
-3. Pulsa **Guardar y continuar**. El sistema te lleva al inicio.
+2. Revisa los **requisitos** debajo del campo: cada uno se marca en verde con ✓ apenas lo cumples.
+3. Repítela en **Confirmar contraseña**.
+4. Pulsa **Guardar y continuar**. El sistema te lleva al inicio.
 
 ![Cambio obligatorio de la clave temporal](images/getting-started/03-force-password-change.png)
 
-> **Regla:** la contraseña debe tener al menos 12 caracteres, con mayúsculas, minúsculas, números y símbolos. Además, no debe aparecer en listas públicas de contraseñas filtradas.
+> **Regla:** la contraseña debe tener mínimo 8 caracteres, al menos una letra mayúscula, una minúscula, un número y un carácter especial (por ejemplo ! @ # $ % * .). La misma regla aplica al cambiarla en **Seguridad** y al restablecerla con **¿Olvidaste tu contraseña?**, donde también ves la lista de requisitos.
+
+## La pantalla de Inicio
+
+Al ingresar llegas a **Inicio**. Allí encuentras accesos directos a las pantallas principales: pulsa una caja para abrirla.
+
+![Pantalla de Inicio con los accesos directos](images/getting-started/09-home.png)
+
+1. **Accesos directos:** cada caja muestra el ícono, el nombre de la pantalla y el menú donde está.
+2. **Personalizar accesos:** abre la pestaña **Accesos directos** de tu configuración para elegir qué cajas ver y en qué orden.
+
+Solo ves los accesos a las pantallas que tu rol tiene permitidas: dos personas con roles distintos ven cajas distintas. Si no encuentras una opción, búscala con **F2** o pide el permiso a un administrador.
+
+### Elegir tus accesos directos
+
+Entra por **Personalizar accesos** en Inicio, o por el menú de tu perfil → **Perfil** → pestaña **Accesos directos**. También la encuentras con **F2** buscando «accesos». La pestaña muestra tus cajas en el orden en que aparecen en Inicio.
+
+![Pestaña Accesos directos](images/getting-started/10-profile-shortcuts.png)
+
+1. **Accesos directos:** la pestaña, junto a Perfil y Seguridad.
+2. **Agregar un acceso:** busca la pantalla y pulsa **Agregar**. Solo se ofrecen las pantallas que tu rol puede abrir.
+3. Tus accesos: con las flechas los subes o bajas, y con la **X** los quitas.
+4. **Guardar accesos** aplica los cambios. **Restaurar predeterminados** vuelve a la selección inicial del sistema.
+
+> **Importante:** si después pierdes el permiso de una pantalla, su caja deja de aparecer en Inicio aunque la hayas elegido.
 
 ## Moverte por la aplicación
 
@@ -48,7 +73,7 @@ La pantalla tiene dos menús. Solo verás las opciones que tu rol tiene permitid
    - **Compras:** Productos y Proveedores.
    - **Usuarios:** perfil, Roles y Permisos, y Usuarios.
    - **Farmacia:** Agotados, Pendientes, Productos nuevos, Gestión y Consolidado de pendientes.
-   - **Administrativo:** Proveedores.
+   - **Administrativo:** Proveedores, Artículos, Kardex y Listas de precios.
 2. **Usuarios** (menú lateral): Perfil, Roles y Permisos y Listado.
 3. **Utilidades** (menú lateral): Centro de Costos, Características y Procesos.
 4. **Datos Generales**, bajo **Configuración** (menú lateral): Reemplazo de director y Datos de la empresa.
@@ -56,6 +81,30 @@ La pantalla tiene dos menús. Solo verás las opciones que tu rol tiene permitid
 6. Tu nombre y tu rol: abre el menú de tu perfil.
 
 > **Importante:** algunas opciones de los menús (Dashboard, Analytics, Crypto, Special Pages, Plugins, Elements, entre otras) vienen de la plantilla visual y todavía no hacen parte del sistema. Usa solo las opciones descritas en esta guía.
+
+## Buscar un menú con el teclado (F2)
+
+Si no recuerdas en qué menú está una pantalla, búscala por su nombre. El buscador muestra solo las pantallas que tu rol tiene permitidas.
+
+![Buscador de menús con la búsqueda "asig"](images/getting-started/08-menu-search.png)
+
+1. Presiona **F2** (o **Ctrl+K**) en cualquier pantalla, o haz clic en la lupa de la barra superior, y escribe parte del nombre. No importan las tildes ni las mayúsculas: "asig" encuentra **Asignación de stock** y **Asignación de TB**. También puedes escribir el área ("farmacia") o palabras relacionadas ("traslado", "clave", "cargos").
+2. Muévete con las flechas **↑** y **↓**. Debajo de cada nombre ves dónde está en los menús, por ejemplo **Farmacia › Gestión**.
+3. Presiona **Enter** para abrir la pantalla seleccionada o **Esc** para cerrar el buscador. También puedes hacer clic en el nombre.
+
+> **Consejo:** en muchos portátiles las teclas F se activan junto con la tecla **Fn**. Si F2 no responde, usa **Ctrl+K**.
+
+## Notificaciones (la campana)
+
+La **campana** de la barra superior te avisa lo que necesita tu atención, por ejemplo una requisición por revisar o el resultado de la tuya. El número rojo indica cuántos avisos no has leído.
+
+![Notificaciones de la campana](images/getting-started/11-notifications.png)
+
+1. Pulsa la campana para ver tus últimos avisos. Los no leídos aparecen resaltados.
+2. Pulsa un aviso para abrir la pantalla relacionada; queda marcado como leído.
+3. **Marcar todas como leídas** limpia el contador.
+
+Algunos avisos importantes (por ejemplo, el resultado de la revisión de tu requisición) también te llegan por **correo**. Los avisos se actualizan cada vez que cambias de pantalla.
 
 ## Tu perfil
 
@@ -80,7 +129,7 @@ En **Perfil** puedes:
 
 En **Seguridad** puedes:
 
-- **Cambiar contraseña:** escribe tu contraseña actual, la nueva y su confirmación, y pulsa **Guardar**.
+- **Cambiar contraseña:** escribe tu contraseña actual, la nueva (debajo verás los requisitos que se marcan a medida que los cumples) y su confirmación, y pulsa **Guardar**.
 - **Verificación en dos pasos:** si la activas, al ingresar el sistema te pide además un código de seis dígitos de una aplicación de autenticación en tu celular.
 - **Llaves de acceso:** te permiten ingresar sin contraseña con la huella, el rostro o el PIN de tu equipo.
 

@@ -51,6 +51,7 @@ new #[Layout('layouts.auth')] #[Title('Actualiza tu contraseña')] class extends
             <form wire:submit="save">
                 <div class="mb-3">
                     <x-forms.input name="password" label="Nueva contraseña" type="password" autocomplete="new-password" />
+                    <x-forms.password-requirements for="password" />
                 </div>
                 <div class="mb-3">
                     <x-forms.input name="password_confirmation" label="Confirmar contraseña" type="password" autocomplete="new-password" />

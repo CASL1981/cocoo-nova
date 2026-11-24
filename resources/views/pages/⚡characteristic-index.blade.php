@@ -18,7 +18,8 @@ new #[Layout('layouts.app')] #[Title('Características')] class extends Componen
 <div>
     <h4 class="mb-3">Características</h4>
     <div class="row g-3">
-        <div class="col-md-6"><livewire:characteristics.characteristic-list /></div>
-        <div class="col-md-6"><livewire:characteristics.characteristic-option-list /></div>
+        {{-- Lado a lado desde pantallas medianas (portátil); en tableta o celular las opciones pasan debajo. --}}
+        <div class="col-lg-6"><livewire:characteristics.characteristic-list /></div>
+        <div class="col-lg-6"><livewire:characteristics.characteristic-option-list /></div>
     </div>
 </div>

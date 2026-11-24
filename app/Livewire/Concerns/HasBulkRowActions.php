@@ -51,7 +51,7 @@ trait HasBulkRowActions
             }
         }
 
-        $this->finishBulkAction($count, 'restaurado(s)', $denied);
+        $this->finishBulkAction($count, 'restaurado(s)', $denied, $this->restoreDeniedMessage());
     }
 
     public function singleActiveSelected(): bool
@@ -105,6 +105,15 @@ trait HasBulkRowActions
         }
 
         $this->finishBulkAction($count, $verb, $denied, $deniedMessage);
+    }
+
+    /**
+     * Motivo que se muestra cuando la Policy no deja restaurar alguna fila (ej. un período que se cruza con
+     * otro). Los componentes lo sobrescriben; null usa el mensaje genérico.
+     */
+    protected function restoreDeniedMessage(): ?string
+    {
+        return null;
     }
 
     private function finishBulkAction(int $count, string $verb, int $denied = 0, ?string $deniedMessage = null): void

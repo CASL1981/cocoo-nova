@@ -40,6 +40,9 @@ final class CompanySettingsForm extends Form
     // Oficial de cumplimiento (revisa a los proveedores PEP).
     public ?int $compliance_officer_id = null;
 
+    // Oficial de cumplimiento suplente (mismas facultades del principal).
+    public ?int $compliance_alternate_officer_id = null;
+
     /**
      * SMMLV por año, como filas editables.
      *
@@ -52,6 +55,11 @@ final class CompanySettingsForm extends Form
 
     // Cómo aprueba la Gerencia a los proveedores PEP (ManagementApprovalMode).
     public string $provider_pep_management_approval = 'physical';
+
+    // Sitio y tiempo de entrega por defecto de las órdenes de compra.
+    public ?string $purchase_delivery_place = null;
+
+    public ?string $purchase_delivery_time = null;
 
     /** @var list<string> Cargos que verifican proveedores administrativos (vacío = cualquiera con permiso). */
     public array $administrative_verifier_positions = [];
@@ -70,8 +78,11 @@ final class CompanySettingsForm extends Form
             'email' => $settings->email,
             'website' => $settings->website,
             'compliance_officer_id' => $settings->compliance_officer_id,
+            'compliance_alternate_officer_id' => $settings->compliance_alternate_officer_id,
             'provider_form_wage_multiplier' => $settings->provider_form_wage_multiplier,
             'provider_pep_management_approval' => $settings->managementApprovalMode()->value,
+            'purchase_delivery_place' => $settings->purchase_delivery_place,
+            'purchase_delivery_time' => $settings->purchase_delivery_time,
             'administrative_verifier_positions' => array_map('strval', $settings->verifierPositions(ProviderScope::Administrative)),
             'commercial_verifier_positions' => array_map('strval', $settings->verifierPositions(ProviderScope::Commercial)),
         ]);
@@ -113,11 +124,15 @@ final class CompanySettingsForm extends Form
             'email' => ['nullable', 'email:rfc', 'max:255'],
             'website' => ['nullable', 'url', 'max:255'],
             'compliance_officer_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')->whereNull('deleted_at')],
+            'compliance_alternate_officer_id' => ['nullable', 'integer', 'different:compliance_officer_id',
+                Rule::exists(User::class, 'id')->whereNull('deleted_at')],
             'minimum_wages' => ['array', 'min:1'],
             'minimum_wages.*.year' => ['required', 'integer', 'between:2000,2100', 'distinct'],
             'minimum_wages.*.amount' => ['required', 'integer', 'min:1', 'max:999999999'],
             'provider_form_wage_multiplier' => ['required', 'integer', 'min:1', 'max:100'],
             'provider_pep_management_approval' => ['required', Rule::enum(ManagementApprovalMode::class)],
+            'purchase_delivery_place' => ['nullable', 'string', 'max:255'],
+            'purchase_delivery_time' => ['nullable', 'string', 'max:100'],
             'administrative_verifier_positions' => ['array'],
             'administrative_verifier_positions.*' => ['integer', $this->positionRule()],
             'commercial_verifier_positions' => ['array'],
@@ -131,6 +146,7 @@ final class CompanySettingsForm extends Form
         return [
             'nit.regex' => 'El NIT debe tener solo dígitos y, si aplica, el dígito de verificación separado por guion (ej. 812001561-1).',
             'minimum_wages.min' => 'Registre al menos el SMMLV del año en curso.',
+            'compliance_alternate_officer_id.different' => 'El suplente debe ser una persona distinta del oficial principal.',
             'minimum_wages.*.year.distinct' => 'El año está repetido.',
         ];
     }
@@ -140,8 +156,10 @@ final class CompanySettingsForm extends Form
     {
         return [
             'minimum_wages.*.year' => 'año', 'minimum_wages.*.amount' => 'SMMLV',
+            'compliance_officer_id' => 'oficial de cumplimiento', 'compliance_alternate_officer_id' => 'oficial de cumplimiento suplente',
             'provider_form_wage_multiplier' => 'múltiplo del SMMLV',
             'provider_pep_management_approval' => 'aprobación de Gerencia',
+            'purchase_delivery_place' => 'sitio de entrega', 'purchase_delivery_time' => 'tiempo de entrega',
             'administrative_verifier_positions.*' => 'cargo verificador', 'commercial_verifier_positions.*' => 'cargo verificador',
         ];
     }

@@ -107,3 +107,17 @@ La ventana muestra quién creó el registro y cuándo, quién lo editó por últ
 - Si un dato no es válido, el campo se marca en rojo con el motivo debajo. Corrígelo y vuelve a guardar.
 - **Guardar** registra los cambios y muestra un aviso verde en la esquina.
 - **Cancelar**, la **X** o la tecla Esc cierran la ventana sin guardar.
+
+### Listas con buscador
+
+Las listas largas, como país, departamento y ciudad, traen un buscador para no tener que recorrerlas.
+
+![Lista con buscador abierta](images/standard-lists/08-searchable-select.png)
+
+1. Haz clic en la lista (o usa la flecha abajo del teclado) para abrirla. Se muestra la opción elegida.
+2. Escribe parte del nombre en **Buscar…**. No importan las tildes ni las mayúsculas: "cor" encuentra Córdoba.
+3. Elige la opción con un clic, o muévete con las flechas y pulsa **Enter**. **Esc** cierra la lista sin cambiar nada.
+
+Algunas listas permiten elegir **varias opciones**, como el grupo de protección del FO-300-01. Ahí cada opción tiene una casilla, la lista queda abierta para seguir eligiendo y lo elegido aparece como etiquetas; la **×** de una etiqueta la quita. Cuando termines, pulsa **Listo** (o **Esc**, o haz clic fuera de la lista) para cerrarla.
+
+> **Consejo:** para dejar vacía una lista de una sola opción que no es obligatoria, ábrela y elige la primera línea («Seleccione»).

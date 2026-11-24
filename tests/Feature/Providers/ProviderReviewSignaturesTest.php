@@ -54,11 +54,11 @@ it('guarda el cargo de quien verifica y de quien aprueba', function (): void {
 
     Livewire::actingAs($verifier)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('verify');
+        ->sign('verify');
 
     Livewire::actingAs(reviewDirector('Comercial', $this->director))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approve')
+        ->sign('approve')
         ->assertSee('Coordinador de Compras')
         ->assertSee('Director Comercial y de Mercadeo');
 
@@ -81,14 +81,14 @@ it('solo verifican los cargos configurados para el tipo de proveedor', function 
 
     Livewire::actingAs($withoutPosition)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('verify')
+        ->sign('verify')
         ->assertForbidden();
 
     $withoutPosition->update(['position_id' => $this->buyer->id]);
 
     Livewire::actingAs($withoutPosition->refresh())
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('verify');
+        ->sign('verify');
 
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Approval);
 });
@@ -100,10 +100,10 @@ it('el oficial de cumplimiento puede observar un proveedor que no es PEP sin cam
 
     Livewire::actingAs($officer)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('addComplianceObservation')
+        ->sign('addComplianceObservation')
         ->assertHasErrors(['reviewNotes'])
         ->set('reviewNotes', 'Revisar referencias comerciales antes de la primera compra.')
-        ->call('addComplianceObservation')
+        ->sign('addComplianceObservation')
         ->assertHasNoErrors();
 
     $version = $linkage->provider->versions()->first();
@@ -113,7 +113,7 @@ it('el oficial de cumplimiento puede observar un proveedor que no es PEP sin cam
 
     Livewire::actingAs(userWith('commercial-providers-read'))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('addComplianceObservation')
+        ->sign('addComplianceObservation')
         ->assertForbidden();
 });
 
@@ -122,7 +122,7 @@ it('registra la firma física de Gerencia de un PEP sin bloquear la aprobación 
 
     Livewire::actingAs(reviewDirector('Comercial'))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approve');
+        ->sign('approve');
 
     $version = $linkage->provider->versions()->first();
     expect($version->status)->toBe(ProviderVersionStatus::Approved);
@@ -162,12 +162,12 @@ it('con Gerencia en el sistema un PEP no queda aprobado hasta que Gerencia firma
     // El director Comercial no aprueba como Gerencia.
     Livewire::actingAs(Process::named('Comercial')->director)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approveAsManagement')
+        ->sign('approveAsManagement')
         ->assertForbidden();
 
     Livewire::actingAs(reviewDirector('Gerencia'))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('approveAsManagement');
+        ->sign('approveAsManagement');
 
     $version->refresh();
 
@@ -194,7 +194,7 @@ it('avisa cuando el proceso que aprueba no tiene director y muestra quién firma
     Livewire::actingAs($viewer)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->assertSee('no tiene director ni reemplazo vigente')
-        ->assertDontSee('wire:click="approve"', false);
+        ->assertDontSee("openSignature('approve')", false);
 
     // Con un reemplazo vigente, se muestra su nombre y el aviso desaparece.
     $substitute = userWith('commercial-providers-read');
@@ -208,5 +208,19 @@ it('avisa cuando el proceso que aprueba no tiene director y muestra quién firma
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->assertDontSee('no tiene director ni reemplazo vigente')
         ->assertSee($substitute->fullName())
-        ->assertSee('wire:click="approve"', false);
+        ->assertSee("openSignature('approve')", false);
+});
+
+it('el oficial de cumplimiento suplente tiene las mismas facultades del principal', function (): void {
+    $linkage = reviewProvider(ProviderVersionStatus::Approval);
+    $alternate = userWith('commercial-providers-read');
+    reviewSettings(['compliance_officer_id' => userWith()->id, 'compliance_alternate_officer_id' => $alternate->id]);
+
+    Livewire::actingAs($alternate)
+        ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->set('reviewNotes', 'Observación del suplente.')
+        ->sign('addComplianceObservation')
+        ->assertHasNoErrors();
+
+    expect($linkage->provider->versions()->first()->compliance_observations)->toBe('Observación del suplente.');
 });

@@ -1,4 +1,4 @@
-**Datos de la empresa** guarda la información general que el sistema usa en formatos, PDF y correos, por ejemplo el FO-300-01 o la orden de compra. También guarda los valores que controlan cuándo se exige el FO-300-01, quién es el oficial de cumplimiento, quién verifica a los proveedores y cómo aprueba la Gerencia a los proveedores PEP. Entra por **Configuración → Datos Generales → Datos de la empresa** en el menú lateral.
+**Datos de la empresa** guarda la información general que el sistema usa en formatos, PDF y correos, por ejemplo el FO-300-01 o la orden de compra. También guarda los valores que controlan cuándo se exige el FO-300-01, quiénes son los oficiales de cumplimiento (principal y suplente), quién verifica a los proveedores y cómo aprueba la Gerencia a los proveedores PEP. Entra por **Configuración → Datos Generales → Datos de la empresa** en el menú lateral.
 
 ## Consultar los datos
 
@@ -8,7 +8,8 @@ La ficha muestra estas secciones:
 
 - **Identificación:** razón social, NIT y logo.
 - **Contacto:** dirección, ciudad, teléfono, correo y sitio web.
-- **Cumplimiento** (2): el oficial de cumplimiento.
+- **Cumplimiento** (2): el oficial de cumplimiento principal y su suplente.
+- **Órdenes de compra:** el sitio y el tiempo de entrega que traen por defecto las órdenes de compra (se pueden cambiar en cada orden). Si el sitio está vacío, se usa la dirección y ciudad de la empresa.
 - **Proveedores (FO-300-01)** (3): el SMMLV del año en curso y el tope calculado.
 - **Revisión del FO-300-01:** cómo aprueba la Gerencia a los PEP y qué cargos verifican cada tipo de proveedor.
 
@@ -27,6 +28,8 @@ El botón **Editar** (1) solo aparece si tu rol tiene el permiso **Editar** en D
 4. **SMMLV por año:** el salario mínimo mensual legal vigente de cada año, en pesos y sin puntos (ej. 1750905).
 5. **Agregar año:** agrega una fila para el SMMLV de un año nuevo. El ícono de papelera de cada fila la quita.
 6. **Oficial de cumplimiento:** busca al usuario por nombre o identificación y elígelo de la lista. **Quitar** deja el cargo vacío.
+
+Debajo, en la misma sección, está el **Oficial de cumplimiento suplente**: se elige igual y debe ser una persona distinta del principal.
 
 La sección **Contacto** (dirección, ciudad, teléfono, correo y sitio web) es opcional.
 
@@ -50,8 +53,8 @@ Con el SMMLV de 2026 ($1.750.905) y el múltiplo 2, el tope es **$3.501.810**. P
 
 > **Importante:** registra el SMMLV de cada año nuevo apenas el Gobierno lo publique. Si el año en curso no tiene SMMLV, la ficha muestra «Sin configurar» y el sistema no puede calcular el tope.
 
-## El oficial de cumplimiento
+## El oficial de cumplimiento y su suplente
 
-El oficial de cumplimiento revisa a los proveedores **PEP** (personas expuestas políticamente) antes de que el director del proceso los apruebe, y puede dejar observaciones a los proveedores que no son PEP. Si el cargo queda vacío, esa revisión no tiene responsable y los proveedores PEP pueden quedar detenidos. Ver [Verificar, aprobar o rechazar](guide:providers-review).
+El oficial de cumplimiento revisa a los proveedores **PEP** (personas expuestas políticamente) antes de que el director del proceso los apruebe, y puede dejar observaciones a los proveedores que no son PEP. El **suplente** tiene las mismas facultades del principal: cualquiera de los dos puede dar el visto bueno o dejar la observación, y la firma queda a nombre de quien la hizo. Si ambos quedan vacíos, esa revisión no tiene responsable y los proveedores PEP pueden quedar detenidos. Ver [Verificar, aprobar o rechazar](guide:providers-review).
 
 > **Consejo:** cuando cambie la persona que ocupa el cargo, actualiza este campo el mismo día.

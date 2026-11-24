@@ -334,6 +334,251 @@ document.addEventListener('mouseover', (event) => {
 
 document.addEventListener('scroll', hideCellTooltip, { capture: true, passive: true });
 
+// Texto para buscadores en memoria: minúsculas y sin tildes ("asignación" coincide con "asignacion").
+const normalizeSearch = (text) => String(text).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+// Select con buscador (components/forms/searchable-select). `value` llega enlazado a Livewire con
+// $wire.$entangle: un texto (simple) o un arreglo de textos (múltiple). Filtra en memoria.
+Alpine.data('searchableSelect', ({ value, options = [], multiple = false }) => {
+    const indexed = options.map((option) => ({ ...option, search: normalizeSearch(option.label) }));
+
+    return {
+        value,
+        open: false,
+        query: '',
+        active: 0,
+
+        init() {
+            // Al escribir, se resalta la primera coincidencia.
+            this.$watch('query', () => { this.active = 0; });
+        },
+
+        selectedValues() {
+            if (multiple) {
+                return Array.isArray(this.value) ? this.value.map(String) : [];
+            }
+
+            return this.value === null || this.value === undefined || this.value === '' ? [] : [String(this.value)];
+        },
+
+        hasValue() {
+            return this.selectedValues().length > 0;
+        },
+
+        isSelected(optionValue) {
+            return this.selectedValues().includes(String(optionValue));
+        },
+
+        selectedOptions() {
+            return this.selectedValues().map((selected) => indexed.find((option) => option.value === selected) ?? { value: selected, label: selected });
+        },
+
+        selectedLabel() {
+            return this.selectedOptions()[0]?.label ?? '';
+        },
+
+        // Todas las palabras escritas deben aparecer en la opción.
+        filtered() {
+            const words = normalizeSearch(this.query).split(/\s+/).filter(Boolean);
+
+            return indexed.filter((option) => words.every((word) => option.search.includes(word)));
+        },
+
+        toggle() {
+            this.open ? this.close() : this.openList();
+        },
+
+        openList() {
+            this.open = true;
+            this.query = '';
+            const selectedIndex = this.filtered().findIndex((option) => this.isSelected(option.value));
+            this.active = Math.max(selectedIndex, 0);
+            this.$nextTick(() => {
+                this.$refs.search?.focus();
+                this.$el.querySelector('.searchable-select-options .active')?.scrollIntoView({ block: 'nearest' });
+            });
+        },
+
+        close(focusToggle = false) {
+            this.open = false;
+            this.query = '';
+
+            if (focusToggle) {
+                this.$refs.toggle?.focus();
+            }
+        },
+
+        move(step) {
+            const total = this.filtered().length;
+
+            if (total === 0) {
+                return;
+            }
+
+            this.active = (this.active + step + total) % total;
+            this.$nextTick(() => this.$el.querySelector('.searchable-select-options .active')?.scrollIntoView({ block: 'nearest' }));
+        },
+
+        choose(index) {
+            const option = this.filtered()[index];
+
+            if (! option) {
+                return;
+            }
+
+            if (multiple) {
+                // Múltiple: marca o desmarca y deja la lista abierta para seguir eligiendo.
+                const current = this.selectedValues();
+                this.value = current.includes(option.value) ? current.filter((item) => item !== option.value) : [...current, option.value];
+
+                return;
+            }
+
+            this.value = option.value;
+            this.close(true);
+        },
+
+        remove(optionValue) {
+            this.value = this.selectedValues().filter((item) => item !== String(optionValue));
+        },
+
+        clear() {
+            this.value = multiple ? [] : null;
+            this.close(true);
+        },
+    };
+});
+
+// Matriz de permisos del modal de Roles (livewire/roles/role-permissions-modal). Filtra módulos por
+// nombre, marca o desmarca una fila completa y cuenta lo marcado. Escribe en $wire.matrix sin
+// petición (live = false): el servidor solo recibe la matriz al pulsar Guardar.
+Alpine.data('permissionMatrix', ({ modules = {}, actions = [] } = {}) => {
+    const names = Object.fromEntries(Object.entries(modules).map(([slug, label]) => [slug, normalizeSearch(label)]));
+
+    return {
+        search: '',
+        actions,
+
+        init() {
+            // El modal conserva el DOM al cerrarse con Cancelar: cada apertura empieza sin filtro.
+            this.$watch('open', (value) => { if (value) this.search = ''; });
+        },
+
+        // Todas las palabras escritas deben aparecer en el nombre del módulo.
+        matches(slug) {
+            const words = normalizeSearch(this.search).split(/\s+/).filter(Boolean);
+
+            return words.every((word) => names[slug]?.includes(word));
+        },
+
+        groupVisible(slugs) {
+            return slugs.some((slug) => this.matches(slug));
+        },
+
+        noResults() {
+            return ! Object.keys(names).some((slug) => this.matches(slug));
+        },
+
+        rowCount(slug) {
+            const row = this.$wire.matrix?.[slug] ?? {};
+
+            return actions.filter((action) => row[action]).length;
+        },
+
+        total() {
+            return Object.keys(names).reduce((sum, slug) => sum + this.rowCount(slug), 0);
+        },
+
+        toggleRow(slug, checked) {
+            actions.forEach((action) => this.$wire.$set(`matrix.${slug}.${action}`, checked, false));
+        },
+    };
+});
+
+// Buscador de menús de la barra superior (navbar). Recibe las pantallas de App\Support\MenuCatalog
+// ya filtradas por permiso en el servidor y filtra en memoria, sin peticiones mientras se escribe.
+// F2 o Ctrl+K lo abren; ↑/↓ mueven la selección y Enter abre la pantalla con navegación SPA.
+Alpine.data('menuSearch', (items = []) => {
+    const normalize = normalizeSearch;
+
+    const indexed = items.map((item) => ({
+        ...item,
+        label_n: normalize(item.label),
+        haystack: normalize([item.label, ...item.path, ...item.keywords].join(' ')),
+    }));
+
+    return {
+        open: false,
+        query: '',
+        active: 0,
+
+        // Todas las palabras deben aparecer (nombre, ruta de menús o sinónimos). Primero las que
+        // empiezan por lo escrito, luego las que lo contienen en el nombre y al final el resto.
+        get results() {
+            const query = normalize(this.query);
+
+            if (query === '') {
+                return indexed;
+            }
+
+            const words = query.split(/\s+/);
+            const rank = (item) => (item.label_n.startsWith(query) ? 0 : item.label_n.includes(query) ? 1 : 2);
+
+            return indexed
+                .filter((item) => words.every((word) => item.haystack.includes(word)))
+                .sort((a, b) => rank(a) - rank(b));
+        },
+
+        onGlobalKeydown(event) {
+            const shortcut = event.key === 'F2' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k');
+
+            if (! shortcut) {
+                return;
+            }
+
+            event.preventDefault();
+            this.show();
+        },
+
+        show() {
+            this.open = true;
+            this.active = 0;
+            this.$nextTick(() => this.$refs.input.select());
+        },
+
+        toggle() {
+            this.open ? this.close() : this.show();
+        },
+
+        close() {
+            this.open = false;
+            this.query = '';
+        },
+
+        move(step) {
+            const total = this.results.length;
+
+            if (total === 0) {
+                return;
+            }
+
+            this.active = (this.active + step + total) % total;
+            this.$nextTick(() => this.$refs.list.querySelector('.menu-search-item.active')?.scrollIntoView({ block: 'nearest' }));
+        },
+
+        go() {
+            const item = this.results[this.active];
+
+            if (! item) {
+                return;
+            }
+
+            this.close();
+            Livewire.navigate(item.url);
+        },
+    };
+});
+
 Livewire.start();
 
 // ========================================

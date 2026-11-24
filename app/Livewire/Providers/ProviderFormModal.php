@@ -214,14 +214,14 @@ final class ProviderFormModal extends Component
 
     public function selectActivity(string $id): void
     {
-        $activity = EconomicActivity::find((int) $id);
+        $activity = EconomicActivity::query()->selectable($this->form->version?->economic_activity_id)->find((int) $id);
         $this->form->economic_activity_id = $activity ? (string) $activity->id : null;
         $this->activitySearch = (string) $activity?->label();
     }
 
     public function selectEmployerActivity(string $id): void
     {
-        $activity = EconomicActivity::find((int) $id);
+        $activity = EconomicActivity::query()->selectable($this->form->version?->employer_economic_activity_id)->find((int) $id);
         $this->form->employer_economic_activity_id = $activity ? (string) $activity->id : null;
         $this->employerActivitySearch = (string) $activity?->label();
     }
@@ -230,14 +230,14 @@ final class ProviderFormModal extends Component
     #[Computed]
     public function activityResults(): array
     {
-        return $this->searchActivities($this->activitySearch);
+        return $this->searchActivities($this->activitySearch, $this->form->version?->economic_activity_id);
     }
 
     /** @return array<int, string> */
     #[Computed]
     public function employerActivityResults(): array
     {
-        return $this->searchActivities($this->employerActivitySearch);
+        return $this->searchActivities($this->employerActivitySearch, $this->form->version?->employer_economic_activity_id);
     }
 
     /** @return array<int, string> */
@@ -267,7 +267,8 @@ final class ProviderFormModal extends Component
     public function countries(): array
     {
         return GeographicLocation::options(GeographicLevel::Country, $this->form->country_id)
-            + GeographicLocation::options(GeographicLevel::Country, $this->form->nationality_country_id);
+            + GeographicLocation::options(GeographicLevel::Country, $this->form->nationality_country_id)
+            + GeographicLocation::options(GeographicLevel::Country, $this->form->foreign_account_country_id);
     }
 
     /**
@@ -346,12 +347,16 @@ final class ProviderFormModal extends Component
             ->where('provider_id', $version->provider_id)->where('scope', $this->scopeEnum())->firstOrFail();
     }
 
-    /** @return array<int, string> */
-    private function searchActivities(string $term): array
+    /**
+     * CIIU que coinciden con el texto: solo activos, más el ya guardado en la versión ($keepId).
+     *
+     * @return array<int, string>
+     */
+    private function searchActivities(string $term, ?int $keepId = null): array
     {
         $term = trim($term);
 
-        return EconomicActivity::query()
+        return EconomicActivity::query()->selectable($keepId)
             ->when($term !== '', fn ($query) => $query->search($term))
             ->orderBy('code')->limit(self::ACTIVITY_RESULTS_LIMIT)->get()
             ->mapWithKeys(fn (EconomicActivity $activity) => [$activity->id => $activity->label()])

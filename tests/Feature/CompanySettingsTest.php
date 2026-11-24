@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\User;
 use App\Settings\CompanySettings;
+use Database\Seeders\CompanySettingsSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -88,4 +90,38 @@ it('valida el NIT, el correo y el tipo de logo', function (): void {
         ->set('logo', UploadedFile::fake()->create('logo.pdf', 10, 'application/pdf'))
         ->call('save')
         ->assertHasErrors(['logo']);
+});
+
+it('guarda el oficial de cumplimiento suplente, distinto del principal', function (): void {
+    $principal = User::factory()->create();
+    $alternate = User::factory()->create(['name' => 'MARIA', 'lastname' => 'SUPLENTE']);
+
+    Livewire::actingAs(userWith(['company-settings-read', 'company-settings-update']))
+        ->test('pages::company-settings')
+        ->call('openEdit')
+        ->call('selectUser', (string) $principal->id)
+        ->call('selectAlternateUser', (string) $principal->id)
+        ->call('save')
+        ->assertHasErrors(['form.compliance_alternate_officer_id' => 'different'])
+        ->call('selectAlternateUser', (string) $alternate->id)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee('MARIA SUPLENTE');
+
+    expect(app(CompanySettings::class)->refresh()->complianceOfficerIds())->toBe([$principal->id, $alternate->id]);
+});
+
+it('siembra el contacto de la empresa y el oficial de cumplimiento principal', function (): void {
+    $officer = User::factory()->create(['identification' => '1067891523']);
+
+    $this->seed(CompanySettingsSeeder::class);
+
+    $settings = app(CompanySettings::class)->refresh();
+    expect($settings->address)->toBe('CALLE 28A # 23 03 BRR SAN JOSE')
+        ->and($settings->city)->toBe('Montería')
+        ->and($settings->phone)->toBe('3146719816')
+        ->and($settings->email)->toBe('secretaria@coodescor.org.co')
+        ->and($settings->website)->toBe('https://coodescor.org.co')
+        ->and($settings->compliance_officer_id)->toBe($officer->id)
+        ->and($settings->compliance_alternate_officer_id)->toBeNull();
 });

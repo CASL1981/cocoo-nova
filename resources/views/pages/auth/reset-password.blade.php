@@ -59,6 +59,7 @@
                                                 </div>
                                             @enderror
 
+                                            <x-forms.password-requirements for="password" />
                                         </div>
 
                                         {{-- Confirmar contraseña --}}

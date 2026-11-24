@@ -9,14 +9,18 @@
  * falla: es la señal para revisar el tema de la guía correspondiente.
  */
 
+use App\Actions\Holidays\GenerateColombianHolidays;
 use App\Enums\ServicePointType;
 use App\Enums\Status;
 use App\Enums\UserStatus;
 use App\Models\Characteristic;
+use App\Models\EconomicActivity;
 use App\Models\GeographicLocation;
+use App\Models\Holiday;
 use App\Models\Process;
 use App\Models\ProcessSubstitution;
 use App\Models\Provider;
+use App\Models\ProviderVersion;
 use App\Models\Role;
 use App\Models\ServicePoint;
 use App\Models\User;
@@ -120,9 +124,11 @@ it('genera la captura del cambio de clave temporal', function (): void {
     $this->actingAs($user);
 
     $page = visit('/dashboard')->resize(1440, 900)->assertSee('Actualiza tu contraseña');
+    // Contraseña de ejemplo a medio escribir: muestra requisitos cumplidos y pendientes.
+    $page->type('#password', 'camila2026');
 
     guideShot($page, 'getting-started/03-force-password-change', [
-        ['#password', '1'], ['#password_confirmation', '2'], ['form button[type="submit"]', '3'],
+        ['#password', '1'], ['#password-requirements', '2'], ['#password_confirmation', '3'], ['form button[type="submit"]', '4'],
     ], '.card');
 });
 
@@ -160,6 +166,51 @@ it('genera las capturas de navegación, perfil y guía', function (): void {
     guideShot($page, 'getting-started/07-guide', [
         ['.guide-nav input[type="search"]', '1'], ['.guide-nav-list', '2'], ['.document-header', '3'],
     ]);
+});
+
+it('genera la captura de la pantalla de Inicio con sus accesos directos', function (): void {
+    $this->actingAs(startGuideAdmin());
+
+    $page = visit('/dashboard')->resize(1440, 900);
+    $page->wait(1);
+
+    guideShot($page, 'getting-started/09-home', [
+        ['#shortcut-supply-articles', '1'],
+        ['#dashboard-customize', '2'],
+    ], '#page_layout');
+
+    $page = visit('/settings/shortcuts')->resize(1440, 1400);
+    $page->wait(1);
+
+    guideShot($page, 'getting-started/10-profile-shortcuts', [
+        ['#settings-shortcuts-tab', '1'],
+        ['#profile-new-shortcut', '2'],
+        ['#profile-shortcuts .profile-shortcuts-list', '3'],
+        ['#profile-save-shortcuts', '4'],
+    ], '#page_layout');
+});
+
+it('genera la captura del buscador de menús y abre la pantalla con el teclado', function (): void {
+    $this->actingAs(startGuideAdmin());
+
+    $page = visit('/processes')->resize(1440, 900);
+
+    // F2 abre el buscador; se filtra al escribir y la flecha mueve la selección.
+    $page->keys('#search-drop', 'F2')->wait(0.5);
+    $page->type('.menu-search input', 'asig')->wait(0.5);
+    $page->keys('.menu-search input', 'ArrowDown')->wait(0.5);
+    $page->assertSeeIn('.menu-search-item.active', 'Asignación de TB');
+
+    // El panel lleva p-0 (!important): el margen para los recuadros numerados también debe serlo.
+    $page->script("document.querySelector('.menu-search-panel').style.setProperty('padding', '16px 12px 12px 22px', 'important')");
+
+    guideShot($page, 'getting-started/08-menu-search', [
+        ['.menu-search input', '1'], ['.menu-search-item.active', '2'], ['.menu-search-help', '3'],
+    ], '.menu-search-panel');
+
+    // Enter abre la pantalla seleccionada.
+    $page->keys('.menu-search input', 'Enter')->wait(2);
+    $page->assertPathIs('/'.trim(parse_url(route('inventory-balances.transfer-documents'), PHP_URL_PATH), '/'));
 });
 
 /** Hace clic con JavaScript en el primer elemento del selector cuyo texto contiene el indicado. */
@@ -392,10 +443,25 @@ it('genera las capturas de roles y permisos', function (): void {
     $page->wait(0.5);
     startGuideDispatch($page, 'open-role-permissions', ['roleId' => $pharmacist->id]);
 
+    // Espacio para que el recuadro numerado no tape el total.
+    $page->script("document.querySelector('.app-modal.show .permission-total').style.setProperty('padding-left', '1.5rem', 'important')");
+
     guideShot($page, 'admin-roles/03-permissions', [
         ['.app-modal.show thead tr', '1'],
-        ['.app-modal.show tbody tr:nth-child(10)', '2'],
+        ['.app-modal.show tr[data-module="pendings"] .permission-module', '2'],
+        ['.app-modal.show tr[data-module="pendings"] .permission-all-cell', '3'],
+        ['.app-modal.show .permission-total', '4'],
     ], '.app-modal.show .modal-content');
+
+    $page->type('.app-modal.show .permission-search input', 'prov')->wait(0.3);
+
+    guideShot($page, 'admin-roles/04-permissions-search', [
+        ['.app-modal.show .permission-search', '1'],
+    ], '.app-modal.show .modal-content');
+
+    // La casilla Todos marca la fila completa sin perder lo marcado en las filas ocultas.
+    $page->click('.app-modal.show tr[data-module="commercial-providers"] .permission-all-cell input')->wait(0.3);
+    expect($page->script("document.querySelectorAll('.app-modal.show tr[data-module=\"commercial-providers\"] input:checked').length"))->toBe(9);
 });
 
 it('genera las capturas de procesos y reemplazos', function (): void {
@@ -446,6 +512,7 @@ it('genera las capturas de procesos y reemplazos', function (): void {
 
     guideShot($page, 'admin-processes/04-substitution-form', [
         ['#substitution-process', '1'], ['#substitution-user', '2'], ['#substitution-starts-on', '3'], ['#substitution-ends-on', '4'],
+        ['#substitution-scope', '5'],
     ], '.app-modal.show .modal-content');
 });
 
@@ -469,12 +536,12 @@ it('genera las capturas de sedes y características', function (): void {
         ['.app-modal.show #form-code', '1'], ['.app-modal.show #form-abbreviation', '2'], ['.app-modal.show #form-type', '3'],
     ], '.app-modal.show .modal-content');
 
-    $page = visit('/characteristics')->resize(1440, 900);
+    $page = visit('/characteristics')->resize(1366, 768);
     startGuideClickText($page, '#page_layout tbody tr', 'Condición de pago');
 
     guideShot($page, 'admin-catalogs/03-characteristics', [
         ['#page_layout tr.table-active', '1'],
-        ['#page_layout .col-md-6:nth-child(2) .card', '2'],
+        ['#page_layout .col-lg-6:nth-child(2) .card', '2'],
     ], '#page_layout');
 
     startGuideDispatch($page, 'open-characteristic-edit', ['characteristicId' => Characteristic::where('name', 'Condición de pago')->value('id')]);
@@ -488,13 +555,14 @@ it('genera las capturas de los datos de la empresa', function (): void {
     $this->actingAs(startGuideAdmin());
 
     $officer = startGuideUser(['name' => 'Diana', 'lastname' => 'Rojas Arango', 'email' => 'diana.rojas@empresa.test', 'identification' => '1064321987']);
+    $alternate = startGuideUser(['name' => 'Jorge', 'lastname' => 'Pineda Salas', 'email' => 'jorge.pineda@empresa.test', 'identification' => '1064555123']);
 
     $settings = app(CompanySettings::class);
     $settings->fill([
         'legal_name' => 'Distribuidora Farmacéutica Ejemplo S.A.S.', 'nit' => '900123456-7',
         'address' => 'Calle 27 # 4-15', 'city' => 'Montería', 'phone' => '6047891234',
         'email' => 'contacto@empresa.test', 'website' => 'https://www.empresa.test',
-        'compliance_officer_id' => $officer->id, 'minimum_wages' => ['2025' => 1423500, '2026' => 1750905],
+        'compliance_officer_id' => $officer->id, 'compliance_alternate_officer_id' => $alternate->id, 'minimum_wages' => ['2025' => 1423500, '2026' => 1750905],
         'provider_form_wage_multiplier' => 2,
     ])->save();
 
@@ -554,7 +622,7 @@ it('genera las capturas de la ubicación geográfica', function (): void {
     startGuideDispatch($page, 'open-geographic-location-create');
     $page->select('#geo-level', 'city');
     $page->wait(1);
-    $page->select('#geo-parent', (string) $cordoba->id);
+    chooseSearchable($page, '#geo-parent', $cordoba->name.' (Colombia)', 0.5);
     $page->type('#geo-code', '23417');
     $page->type('#geo-name', 'Lorica');
 
@@ -568,5 +636,75 @@ it('genera las capturas de la ubicación geográfica', function (): void {
 
     guideShot($page, 'admin-geographic-locations/03-locked', [
         ['.app-modal.show .alert-info', '1'],
+    ], '.app-modal.show .modal-content');
+});
+
+it('genera las capturas de las actividades económicas (CIIU)', function (): void {
+    $this->actingAs(startGuideAdmin());
+
+    $pharmacy = EconomicActivity::factory()->create(['code' => '4645', 'description' => 'Comercio al por mayor de productos farmacéuticos, medicinales, cosméticos y de tocador']);
+    EconomicActivity::factory()->create(['code' => '0010', 'description' => 'Asalariados']);
+    EconomicActivity::factory()->create(['code' => '4761', 'description' => 'Comercio al por menor de libros, periódicos, y materiales y artículos de papelería y escritorio']);
+    EconomicActivity::factory()->create(['code' => '8121', 'description' => 'Limpieza general interior de edificios']);
+    EconomicActivity::factory()->create(['code' => '4664', 'description' => 'Comercio al por mayor de productos químicos básicos', 'status' => Status::Inactive]);
+    EconomicActivity::factory()->create(['code' => '9999', 'description' => 'Actividad de prueba eliminada'])->delete();
+    ProviderVersion::factory()->create(['economic_activity_id' => $pharmacy->id]);
+
+    $page = visit('/economic-activities')->resize(1440, 900);
+    startGuideSpreadToolbar($page);
+
+    guideShot($page, 'admin-economic-activities/01-list', [
+        ['[aria-label="Agregar"]', '1'],
+        ['#data-table-page thead tr:nth-child(2) th:nth-child(2)', '2'],
+        ['#data-table-page thead tr:nth-child(2) th:nth-child(3)', '3'],
+        ['#data-table-page tbody tr.table-warning', '4'],
+        ['#data-table-page tbody tr.table-danger', '5'],
+    ], '#page_layout .card');
+
+    startGuideDispatch($page, 'open-economic-activity-create');
+    $page->type('#ciiu-code', '4773');
+    $page->type('#ciiu-description', 'Comercio al por menor de productos farmacéuticos y medicinales, cosméticos y artículos de tocador en establecimientos especializados');
+
+    guideShot($page, 'admin-economic-activities/02-form', [
+        ['.app-modal.show #ciiu-code', '1'], ['.app-modal.show #ciiu-description', '2'],
+    ], '.app-modal.show .modal-content');
+
+    $page = visit('/economic-activities')->resize(1440, 900);
+    startGuideDispatch($page, 'open-economic-activity-edit', ['activityId' => $pharmacy->id]);
+
+    guideShot($page, 'admin-economic-activities/03-locked', [
+        ['.app-modal.show .alert-info', '1'],
+    ], '.app-modal.show .modal-content');
+});
+
+it('genera las capturas de los festivos', function (): void {
+    $this->actingAs(startGuideAdmin());
+
+    app(GenerateColombianHolidays::class)->execute((int) now()->year);
+    Holiday::query()->ofYear((int) now()->year)->orderBy('date')->firstOrFail()->delete();
+
+    $page = visit('/holidays')->resize(1440, 900);
+    startGuideSpreadToolbar($page);
+
+    guideShot($page, 'admin-holidays/01-list', [
+        ['#holidays-working-days', '1'],
+        ['#holidays-generate', '2'],
+        ['#data-table-page thead tr:nth-child(2) th:nth-child(2)', '3'],
+        ['#data-table-page tbody tr:nth-child(2) td:nth-child(2)', '4'],
+        ['#data-table-page tbody tr.table-danger', '5'],
+    ], '#page_layout .card');
+
+    startGuideClick($page, '#holidays-generate');
+
+    guideShot($page, 'admin-holidays/02-generate', [
+        ['.app-modal.show #holidays-generate-year', '1'], ['.app-modal.show .app-modal-submit', '2'],
+    ], '.app-modal.show .modal-content');
+
+    $page = visit('/holidays')->resize(1440, 900);
+    startGuideDispatch($page, 'open-holiday-create');
+    $page->type('#holiday-name', 'Día cívico');
+
+    guideShot($page, 'admin-holidays/03-form', [
+        ['.app-modal.show #holiday-date', '1'], ['.app-modal.show #holiday-name', '2'],
     ], '.app-modal.show .modal-content');
 });

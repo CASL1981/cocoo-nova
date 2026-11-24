@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Actions\Providers;
 
+use App\Actions\Signatures\RecordElectronicSignature;
 use App\Enums\ProviderContactRole;
 use App\Enums\ProviderLinkageStatus;
 use App\Enums\ProviderRequestType;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
+use App\Enums\SignatureStep;
 use App\Models\Provider;
 use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
@@ -27,7 +29,10 @@ use Illuminate\Validation\ValidationException;
  */
 final class ProviderWorkflow
 {
-    public function __construct(private readonly ProviderApprovalRules $rules) {}
+    public function __construct(
+        private readonly ProviderApprovalRules $rules,
+        private readonly RecordElectronicSignature $signatures,
+    ) {}
 
     /**
      * Nueva versión en Borrador copiada de la vigente (Actualización) o, si el proveedor nunca se
@@ -59,10 +64,11 @@ final class ProviderWorkflow
                 return $this->firstDraftFromBasicData($provider);
             }
 
+            // Se copia el contenido del formato, salvo las cifras financieras (son del año anterior: se
+            // diligencian de nuevo) y las firmas: envío, verificación, cumplimiento, Gerencia, rechazo y aprobación.
             $draft = $current->replicate([
-                'status', 'submitted_by', 'submitted_at', 'verified_by', 'verified_at', 'verification_observations',
-                'compliance_by', 'compliance_at', 'compliance_observations', 'rejected_by', 'rejected_at',
-                'rejection_reason', 'approved_at',
+                'status', ...array_keys(ProviderVersion::REVIEW_RESET), 'rejected_by', 'rejected_at', 'rejection_reason', 'approved_at',
+                ...ProviderVersion::FINANCIAL_FIELDS,
             ]);
             $draft->fill([
                 'number' => (int) $provider->versions()->withTrashed()->max('number') + 1,
@@ -162,8 +168,19 @@ final class ProviderWorkflow
                 throw ValidationException::withMessages(['version' => 'Para enviar la versión deben aceptarse las declaraciones de veracidad, tratamiento de datos, información recibida y origen de fondos.']);
             }
 
+            // Una actualización anual nace sin cifras financieras: no se envía sin las del año.
+            if ($version->missingFinancialData()) {
+                throw ValidationException::withMessages(['version' => 'Diligencie la información financiera del año (ingresos'.($version->isNatural() ? '' : ', activos, pasivos y patrimonio').') antes de enviar.']);
+            }
+
+            // Formato natural: la persona PEP con quien tiene relación se registra en el grupo familiar.
+            if ($version->isNatural() && $version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
+                throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agréguelo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
+            }
+
             $version->fill(['status' => ProviderVersionStatus::Verification, 'submitted_by' => $actor->id, 'submitted_at' => now(),
                 'submitted_position' => $actor->positionName()]);
+            $this->signatures->execute($version, SignatureStep::Submit, $actor);
         });
     }
 
@@ -178,6 +195,7 @@ final class ProviderWorkflow
                 'verified_position' => $actor->positionName(),
                 'verification_observations' => $observations,
             ]);
+            $this->signatures->execute($version, SignatureStep::Verify, $actor);
         });
     }
 
@@ -192,6 +210,7 @@ final class ProviderWorkflow
                 'compliance_position' => $actor->positionName(),
                 'compliance_observations' => $observations,
             ]);
+            $this->signatures->execute($version, SignatureStep::Compliance, $actor);
         });
     }
 
@@ -213,6 +232,7 @@ final class ProviderWorkflow
                     'compliance_position' => $actor->positionName(),
                     'compliance_observations' => $observations,
                 ]);
+                $this->signatures->execute($version, SignatureStep::Compliance, $actor);
             });
     }
 
@@ -230,6 +250,7 @@ final class ProviderWorkflow
             }
 
             $version->fill($this->managementSignature($actor, true, today()->toDateString(), $observations))->save();
+            $this->signatures->execute($version, SignatureStep::Management, $actor);
 
             if ($this->rules->isFullyApproved($version)) {
                 $this->finalize($version, $actor);
@@ -292,6 +313,7 @@ final class ProviderWorkflow
                 $version->approvals()->updateOrCreate(['scope' => $scope], [
                     'user_id' => $actor->id, 'user_position' => $actor->positionName(), 'approved_at' => now(), 'observations' => $observations,
                 ]);
+                $this->signatures->execute($version, SignatureStep::approvalFor($scope), $actor);
             }
 
             if ($version->status === ProviderVersionStatus::Approved) {
@@ -348,6 +370,7 @@ final class ProviderWorkflow
         return $this->transition($version, [ProviderVersionStatus::Verification, ProviderVersionStatus::Compliance, ProviderVersionStatus::Approval],
             function (ProviderVersion $version): void {
                 $version->approvals()->delete();
+                $this->signatures->voidAll($version);
                 $version->fill(['status' => ProviderVersionStatus::Draft, ...ProviderVersion::REVIEW_RESET]);
             });
     }
@@ -367,6 +390,7 @@ final class ProviderWorkflow
             }
 
             $version->approvals()->delete();
+            $this->signatures->voidAll($version);
             $version->fill(['status' => ProviderVersionStatus::Draft, ...ProviderVersion::REVIEW_RESET]);
 
             ProviderLinkage::query()->where('provider_id', $version->provider_id)

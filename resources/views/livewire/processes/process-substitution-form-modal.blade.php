@@ -18,6 +18,11 @@
                                    hint="Vacío: asignación permanente." />
                 </div>
                 <div class="col-12">
+                    <x-forms.select name="form.scope" id="substitution-scope" label="Alcance" required
+                                    :options="\App\Enums\SubstitutionScope::options()"
+                                    hint="Solo requisiciones: revisa las requisiciones del proceso, pero no aprueba proveedores en su nombre." />
+                </div>
+                <div class="col-12">
                     <x-forms.textarea name="form.observations" id="substitution-observations" label="Observaciones" rows="2" />
                 </div>
             </div>

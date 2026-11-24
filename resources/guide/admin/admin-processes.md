@@ -4,7 +4,7 @@ Los **procesos** son las áreas de la organización: Gerencia, Administrativo, F
 
 El sistema usa el director del proceso (o su reemplazo vigente) para decidir **quién aprueba**:
 
-- **Requisiciones de suministros** (aseo, papelería y cafetería): las aprueba el director del proceso de la persona que solicita.
+- **Requisiciones de suministros** (aseo, papelería y cafetería): las revisa el director del proceso de la persona que solicita. Las del director las revisa el director de **Gerencia**, y las del director de Gerencia, su reemplazo con alcance **Solo requisiciones**. Ver [Revisar requisiciones](guide:supplies-reviews).
 - **Proveedores (FO-300-01):**
   - La vinculación administrativa la aprueba el director de **Administrativo**.
   - La vinculación comercial la aprueba el director de **Comercial**.
@@ -45,7 +45,7 @@ Entra por **Configuración → Datos Generales → Reemplazo de director** en el
 1. **Agregar:** registra un reemplazo.
 2. **Desde:** fecha en que empieza el reemplazo. El listado se ordena por esta columna, del más reciente al más antiguo.
 3. **Hasta:** fecha en que termina.
-4. **Permanente:** el reemplazo no tiene fecha de fin. Por ejemplo, Financiero aprueba siempre las requisiciones de Gerencia.
+4. **Permanente:** el reemplazo no tiene fecha de fin. Por ejemplo, el director de Financiero revisa siempre las requisiciones del director de Gerencia.
 
 Para registrar un reemplazo:
 
@@ -54,8 +54,11 @@ Para registrar un reemplazo:
 3. En **Reemplazo** (2), busca a la persona por nombre, identificación o correo. Debe ser un usuario activo y distinto del director del proceso.
 4. Indica **Desde** (3), el primer día en que aprueba.
 5. Indica **Hasta** (4), el último día. Déjalo vacío para una asignación permanente.
-6. Escribe el motivo en **Observaciones**, por ejemplo vacaciones o licencia.
-7. Pulsa **Guardar**.
+6. Elige el **Alcance** (5):
+   - **Todas las funciones:** aprueba todo lo del proceso, también proveedores. Es lo normal en vacaciones o licencias.
+   - **Solo requisiciones:** solo revisa las requisiciones del proceso. Úsalo para el director de Financiero como reemplazo permanente de Gerencia, así no aprueba proveedores en nombre de Gerencia.
+7. Escribe el motivo en **Observaciones**, por ejemplo vacaciones o licencia.
+8. Pulsa **Guardar**.
 
 ![Formulario del reemplazo](images/admin-processes/04-substitution-form.png)
 

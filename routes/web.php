@@ -22,6 +22,9 @@ Route::middleware(['auth', 'ensure.active'])->group(function () {
             ->where('path', '[a-z0-9-]+/[a-z0-9-]+\.png')
             ->name('guide.image');
 
+        // Verificar una firma electrónica por el código impreso en el PDF: abierta a todo usuario autenticado.
+        Route::livewire('/signatures/verify', 'pages::signature-verify')->name('signatures.verify');
+
         Route::middleware('module.permission')->prefix('users')->name('users.')->group(function () {
             Route::livewire('/', 'pages::user-index')->name('index');
         });
@@ -48,6 +51,14 @@ Route::middleware(['auth', 'ensure.active'])->group(function () {
 
         Route::middleware('module.permission')->prefix('geographic-locations')->name('geographic-locations.')->group(function () {
             Route::livewire('/', 'pages::geographic-location-index')->name('index');
+        });
+
+        Route::middleware('module.permission')->prefix('economic-activities')->name('economic-activities.')->group(function () {
+            Route::livewire('/', 'pages::economic-activity-index')->name('index');
+        });
+
+        Route::middleware('module.permission')->prefix('holidays')->name('holidays.')->group(function () {
+            Route::livewire('/', 'pages::holiday-index')->name('index');
         });
 
         Route::middleware('module.permission')->prefix('company-settings')->name('company-settings.')->group(function () {

@@ -59,11 +59,11 @@
 
             <x-forms.section title="Ubicación y contacto" icon="bi-geo-alt">
                 <div class="col-md-6">
-                    <x-forms.select name="form.department_id" id="basic-department" label="Departamento" required
+                    <x-forms.searchable-select name="form.department_id" id="basic-department" label="Departamento" required
                                     :options="$this->departments" placeholder="Seleccione" model-modifier="live" />
                 </div>
                 <div class="col-md-6">
-                    <x-forms.select name="form.municipality_id" id="basic-municipality" label="Municipio" required
+                    <x-forms.searchable-select name="form.municipality_id" id="basic-municipality" label="Municipio" required
                                     :options="$this->municipalities" placeholder="Seleccione" />
                 </div>
                 <div class="col-12">

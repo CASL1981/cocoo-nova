@@ -111,6 +111,7 @@ class RolePermissionsModal extends Component
     {
         return view('livewire.roles.role-permissions-modal', [
             'modules' => PermissionCatalog::MODULES,
+            'groups' => PermissionCatalog::groupedModules(),
             'actions' => PermissionCatalog::ACTIONS,
             'actionIcons' => PermissionCatalog::ACTION_ICONS,
             'moduleIcons' => PermissionCatalog::MODULE_ICONS,

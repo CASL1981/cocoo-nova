@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Factories;
 
+use App\Enums\PersonType;
 use App\Enums\ProviderRequestType;
 use App\Enums\ProviderVersionStatus;
 use App\Enums\RiskLevel;
@@ -37,6 +38,10 @@ final class ProviderVersionFactory extends Factory
             'phone' => fake()->numerify('300#######'),
             'address' => fake()->streetAddress(),
             'monthly_income' => fake()->numberBetween(1000000, 90000000),
+            // Activos, pasivos y patrimonio solo aplican a persona jurídica (obligatorios para enviar).
+            'total_assets' => fn (array $attributes) => self::isLegal($attributes) ? 900000000 : null,
+            'total_liabilities' => fn (array $attributes) => self::isLegal($attributes) ? 300000000 : null,
+            'total_equity' => fn (array $attributes) => self::isLegal($attributes) ? 600000000 : null,
             'accepts_truthfulness' => true,
             'accepts_data_processing' => true,
             'accepts_information_received' => true,
@@ -75,5 +80,13 @@ final class ProviderVersionFactory extends Factory
     private static function provider(array $attributes): Provider
     {
         return Provider::query()->whereKey($attributes['provider_id'])->firstOrFail();
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private static function isLegal(array $attributes): bool
+    {
+        $personType = $attributes['person_type'] ?? null;
+
+        return ($personType instanceof PersonType ? $personType : PersonType::tryFrom((string) $personType)) === PersonType::Legal;
     }
 }

@@ -29,10 +29,20 @@ El rol nace sin permisos. Asígnaselos con el enlace **Permisos** de su tarjeta 
 ## Asignar permisos: la matriz
 
 1. Pulsa **Permisos** en la tarjeta o en la fila del rol.
-2. Marca las casillas que necesita el cargo. Cada fila es un módulo (2) y cada columna es una acción (1). Las ocho acciones se ven a la vez, cada una con su ícono encima del nombre.
-3. Pulsa **Guardar**. El cambio aplica a todos los usuarios con ese rol desde su siguiente pantalla.
+2. Marca las casillas que necesita el cargo. Cada columna es una acción (1) y cada fila es un módulo (2). Los módulos están agrupados por el área del menú (Usuarios, Utilidades, Configuración, Compras, Farmacia, Administrativo, Talento Humano). Junto al nombre de cada módulo ves cuántas de sus acciones tiene marcadas, por ejemplo **3/8**.
+3. Para dar o quitar todas las acciones de un módulo de una vez, usa la casilla de la columna **Todos** (3). Si el módulo tiene solo algunas acciones, esa casilla aparece con una raya (–).
+4. Arriba a la derecha ves el total de permisos marcados del rol (4).
+5. Pulsa **Guardar**. El cambio aplica a todos los usuarios con ese rol desde su siguiente pantalla.
 
 ![Matriz de permisos del rol](images/admin-roles/03-permissions.png)
+
+### Buscar un módulo
+
+Escribe parte del nombre del módulo en **Buscar módulo…** (1). La matriz deja solo los módulos que coinciden, con su área, sin importar tildes ni mayúsculas: por ejemplo, "prov" deja Proveedores administrativos y Proveedores comerciales.
+
+![Matriz filtrada por el buscador](images/admin-roles/04-permissions-search.png)
+
+> **Importante:** el buscador solo oculta filas. Lo que marcaste en los módulos ocultos se conserva y se guarda igual al pulsar **Guardar**.
 
 Los encabezados de la matriz están abreviados: **Elim.** es Eliminar, **Act./Ina.** es Activar/Inactivar, **Proces.** es Procesar, **Rever.** es Reversar e **Impor.** es Importar.
 

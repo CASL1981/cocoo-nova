@@ -64,6 +64,39 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         return app(CompanySettings::class);
     }
 
+    // Segundo buscador del formulario: oficial de cumplimiento suplente.
+    public string $alternateUserSearch = '';
+
+    /** @return array<int, string> */
+    #[Computed]
+    public function alternateUserResults(): array
+    {
+        return $this->activeUserOptions($this->alternateUserSearch);
+    }
+
+    /** Oficial de cumplimiento suplente configurado, para mostrarlo en la ficha. */
+    #[Computed]
+    public function alternateComplianceOfficer(): ?User
+    {
+        $id = $this->settings->compliance_alternate_officer_id;
+
+        return $id ? User::find($id, ['id', 'name', 'lastname', 'identification']) : null;
+    }
+
+    public function selectAlternateUser(string $id): void
+    {
+        $user = User::find((int) $id, ['id', 'name', 'lastname', 'identification']);
+        $this->form->compliance_alternate_officer_id = $user?->id;
+        $this->alternateUserSearch = $user ? self::userLabel($user) : '';
+    }
+
+    /** Quita el oficial de cumplimiento suplente elegido en el formulario. */
+    public function clearAlternateComplianceOfficer(): void
+    {
+        $this->form->compliance_alternate_officer_id = null;
+        $this->alternateUserSearch = '';
+    }
+
     /** Oficial de cumplimiento configurado, para mostrarlo en la ficha. */
     #[Computed]
     public function complianceOfficer(): ?User
@@ -105,12 +138,13 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         $this->openModal();
         $this->form->setSettings($this->settings);
         $this->userSearch = $this->complianceOfficer ? self::userLabel($this->complianceOfficer) : '';
+        $this->alternateUserSearch = $this->alternateComplianceOfficer ? self::userLabel($this->alternateComplianceOfficer) : '';
     }
 
     protected function resetModalState(): void
     {
         $this->form->reset();
-        $this->reset('logo', 'removeLogo', 'userSearch');
+        $this->reset('logo', 'removeLogo', 'userSearch', 'alternateUserSearch');
         $this->resetErrorBag();
     }
 
@@ -130,7 +164,7 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             return;
         }
 
-        unset($this->settings, $this->complianceOfficer);
+        unset($this->settings, $this->complianceOfficer, $this->alternateComplianceOfficer);
         $this->toastSuccess('Datos de la empresa actualizados');
         $this->closeModal();
     }
@@ -170,6 +204,7 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
 
         <x-document.section title="Cumplimiento" icon="bi-shield-check">
             <x-document.field label="Oficial de cumplimiento" :value="$this->complianceOfficer?->fullName()" />
+            <x-document.field label="Suplente" :value="$this->alternateComplianceOfficer?->fullName()" />
         </x-document.section>
 
         <x-document.section title="Revisión del FO-300-01" icon="bi-pen">
@@ -182,6 +217,11 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             $year = (int) now()->year;
             $wage = $this->settings->minimumWage($year);
         @endphp
+        <x-document.section title="Órdenes de compra" icon="bi-truck" id="company-purchase-section">
+            <x-document.field label="Sitio de entrega" :value="$this->settings->purchaseDeliveryPlace()" />
+            <x-document.field label="Tiempo de entrega" :value="$this->settings->purchase_delivery_time" />
+        </x-document.section>
+
         <x-document.section title="Proveedores (FO-300-01)" icon="bi-cash-coin">
             <x-document.field label="SMMLV {{ $year }}" :value="$wage ? '$ '.number_format($wage, 0, ',', '.') : 'Sin configurar'" />
             <x-document.field label="Tope sin FO-300-01"
@@ -214,6 +254,13 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
                 <div class="col-md-4"><x-forms.input name="form.phone" id="company-phone" label="Teléfono" /></div>
                 <div class="col-md-4"><x-forms.input name="form.email" id="company-email" label="Correo" type="email" /></div>
                 <div class="col-md-4"><x-forms.input name="form.website" id="company-website" label="Sitio web" type="url" /></div>
+            </x-forms.section>
+
+            <x-forms.section title="Órdenes de compra" icon="bi-truck"
+                             description="Valores por defecto de cada orden de compra; se pueden cambiar en el borrador. El proveedor entrega en Administrativa.">
+                <div class="col-md-8"><x-forms.input name="form.purchase_delivery_place" id="company-delivery-place" label="Sitio de entrega"
+                                                      hint="Vacío = la dirección y ciudad de la empresa." /></div>
+                <div class="col-md-4"><x-forms.input name="form.purchase_delivery_time" id="company-delivery-time" label="Tiempo de entrega" hint="Ej. 5 días hábiles" /></div>
             </x-forms.section>
 
             <x-forms.section title="Proveedores (FO-300-01)" icon="bi-cash-coin"
@@ -249,7 +296,7 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             </x-forms.section>
 
             <x-forms.section title="Cumplimiento" icon="bi-shield-check"
-                             description="Verifica a los proveedores PEP y puede dejar observaciones a los demás.">
+                             description="Verifican a los proveedores PEP y pueden dejar observaciones a los demás. El suplente tiene las mismas facultades del principal.">
                 <div class="col-md-10">
                     <x-forms.search-select name="form.compliance_officer_id" label="Oficial de cumplimiento" search="userSearch"
                                            select="selectUser" :results="$this->userResults" placeholder="Buscar usuario por nombre o identificación" />
@@ -257,6 +304,16 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
                 <div class="col-md-2 d-flex align-items-end">
                     @if ($form->compliance_officer_id)
                         <button type="button" wire:click="clearComplianceOfficer" class="btn btn-light w-100">Quitar</button>
+                    @endif
+                </div>
+                <div class="col-md-10">
+                    <x-forms.search-select name="form.compliance_alternate_officer_id" id="company-compliance-alternate" label="Oficial de cumplimiento suplente"
+                                           search="alternateUserSearch" select="selectAlternateUser" :results="$this->alternateUserResults"
+                                           placeholder="Buscar usuario por nombre o identificación" />
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    @if ($form->compliance_alternate_officer_id)
+                        <button type="button" wire:click="clearAlternateComplianceOfficer" class="btn btn-light w-100">Quitar</button>
                     @endif
                 </div>
             </x-forms.section>

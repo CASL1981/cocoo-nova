@@ -25,7 +25,7 @@
                 </div>
                 @if ($parentLevel !== null)
                     <div class="col-12">
-                        <x-forms.select name="form.parent_id" id="geo-parent" :label="'Pertenece a ('.mb_strtolower($parentLevel->label()).')'" required
+                        <x-forms.searchable-select name="form.parent_id" id="geo-parent" :label="'Pertenece a ('.mb_strtolower($parentLevel->label()).')'" required
                                         :options="$this->parentOptions" placeholder="Seleccione" :disabled="$locked" />
                     </div>
                 @endif

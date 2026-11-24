@@ -3,6 +3,7 @@
 use App\Support\GuideCatalog;
 use App\Support\PermissionCatalog;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
 
@@ -72,8 +73,9 @@ describe('integridad de la guía', function (): void {
 
         expect(GuideCatalog::SECTIONS)->toHaveKey($topic['section']);
 
+        // Permiso del catálogo o habilidad definida en el Gate (ej. request-supplies = habilitado para pedir).
         foreach ($topic['abilities'] as $ability) {
-            expect($permissions)->toContain($ability);
+            expect($permissions->contains($ability) || Gate::has($ability))->toBeTrue("La habilidad {$ability} del tema {$slug} no existe");
         }
 
         foreach ($topic['routes'] as $route) {

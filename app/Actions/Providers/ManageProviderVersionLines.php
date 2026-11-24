@@ -63,9 +63,18 @@ final class ManageProviderVersionLines
         });
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Agrega un familiar del grupo básico familiar PEP. Es PEP, cargo y fin del cargo solo existen en
+     * el formato natural; en jurídica se descartan. Sin "Es PEP" no se guardan cargo ni fecha.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function addPepRelative(ProviderVersion $version, array $data): ProviderVersionPepRelative
     {
+        if (! $version->isNatural() || empty($data['is_pep'])) {
+            $data = [...$data, 'is_pep' => false, 'public_office' => null, 'pep_ends_on' => null];
+        }
+
         return DB::transaction(fn (): ProviderVersionPepRelative => $this->lockDraft($version)->pepRelatives()->create($data));
     }
 

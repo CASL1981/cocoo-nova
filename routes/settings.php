@@ -6,6 +6,8 @@ Route::middleware(['auth'])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
     Route::livewire('settings/profile', 'pages::settings.profile')->name('profile.edit');
+    // Accesos directos de Inicio: pestaña propia de la configuración del usuario.
+    Route::livewire('settings/shortcuts', 'pages::settings.shortcuts')->name('shortcuts.edit');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

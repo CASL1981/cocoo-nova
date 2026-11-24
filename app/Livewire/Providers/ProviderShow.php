@@ -9,6 +9,7 @@ use App\Actions\Providers\ProviderWorkflow;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
 use App\Livewire\Concerns\Notifies;
+use App\Livewire\Concerns\SignsElectronically;
 use App\Livewire\Forms\ProviderDocumentForm;
 use App\Livewire\Forms\ProviderLinkageTermsForm;
 use App\Livewire\Forms\ProviderPepRelativeForm;
@@ -21,7 +22,7 @@ use App\Models\ProviderVersionDocument;
 use App\Models\User;
 use App\Settings\CompanySettings;
 use App\Support\ProviderApprovalRules;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Support\ProviderVersionPdf;
 use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -54,7 +55,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 abstract class ProviderShow extends Component
 {
-    use Notifies, WithFileUploads;
+    use Notifies, SignsElectronically, WithFileUploads;
 
     #[Locked]
     public ProviderLinkage $linkage;
@@ -144,8 +145,8 @@ abstract class ProviderShow extends Component
             : $this->freshLinkage->provider->versions()->find($this->selectedVersionId);
 
         return $version?->load([
-            'contacts', 'shareholders', 'pepRelatives', 'documents.uploader:id,name,lastname', 'approvals.user:id,name,lastname',
-            'department', 'municipality', 'country', 'nationality', 'birthDepartment', 'birthMunicipality',
+            'contacts', 'shareholders', 'pepRelatives', 'documents.uploader:id,name,lastname', 'approvals.user:id,name,lastname', 'signatures',
+            'department', 'municipality', 'country', 'nationality', 'birthDepartment', 'birthMunicipality', 'foreignAccountCountry',
             'economicActivity', 'employerEconomicActivity', 'submitter:id,name,lastname', 'verifier:id,name,lastname',
             'complianceOfficer:id,name,lastname', 'rejecter:id,name,lastname', 'managementSigner:id,name,lastname',
         ]);
@@ -262,13 +263,20 @@ abstract class ProviderShow extends Component
         return $version !== null && $version->is_pep && ! app(ProviderApprovalRules::class)->requiresManagementInSystem($version);
     }
 
-    /** Oficial de cumplimiento configurado (para informar a quién le corresponde). */
+    /** Oficiales de cumplimiento configurados, principal y suplente (para informar a quién le corresponde). */
     #[Computed]
     public function complianceOfficerName(): ?string
     {
-        $id = app(CompanySettings::class)->compliance_officer_id;
+        $settings = app(CompanySettings::class);
+        $names = User::query()->whereKey($settings->complianceOfficerIds())->get(['id', 'name', 'lastname'])->keyBy('id');
 
-        return $id ? User::find($id, ['id', 'name', 'lastname'])?->fullName() : null;
+        $principal = $settings->compliance_officer_id ? $names->get($settings->compliance_officer_id)?->fullName() : null;
+        $alternate = $settings->compliance_alternate_officer_id ? $names->get($settings->compliance_alternate_officer_id)?->fullName() : null;
+
+        return match (true) {
+            $principal !== null && $alternate !== null => "{$principal} o su suplente {$alternate}",
+            default => $principal ?? $alternate,
+        };
     }
 
     /**
@@ -302,27 +310,48 @@ abstract class ProviderShow extends Component
         $this->dispatch('open-provider-edit', linkageId: $this->linkage->id);
     }
 
+    /**
+     * Pasos del FO-300-01 que se firman con contraseña (SignsElectronically).
+     *
+     * @return array<string, array{label: string, warning?: string}>
+     */
+    protected function signatureActions(): array
+    {
+        return [
+            'submit' => ['label' => 'Envío a verificación', 'warning' => 'El borrador no podrá editarse mientras esté en revisión.'],
+            'verify' => ['label' => 'Verificación de la información'],
+            'certifyCompliance' => ['label' => 'Visto bueno del oficial de cumplimiento'],
+            'addComplianceObservation' => ['label' => 'Observación del oficial de cumplimiento'],
+            'approve' => ['label' => 'Aprobación de la vinculación'],
+            'approveAsManagement' => ['label' => 'Aprobación de Gerencia'],
+        ];
+    }
+
     public function submit(ProviderWorkflow $workflow): void
     {
         Gate::authorize('submit', $this->freshLinkage);
+        $this->ensureSignatureConfirmed();
         $this->runWorkflow(fn () => $workflow->submit($this->openVersion(), $this->actor()), 'Versión enviada a verificación');
     }
 
     public function verify(ProviderWorkflow $workflow): void
     {
         Gate::authorize('verify', $this->freshLinkage);
+        $this->ensureSignatureConfirmed();
         $this->runWorkflow(fn () => $workflow->verify($this->openVersion(), $this->actor(), $this->notes()), 'Información verificada');
     }
 
     public function certifyCompliance(ProviderWorkflow $workflow): void
     {
         Gate::authorize('certifyCompliance', $this->freshLinkage);
+        $this->ensureSignatureConfirmed();
         $this->runWorkflow(fn () => $workflow->certifyCompliance($this->openVersion(), $this->actor(), $this->notes()), 'Revisión de cumplimiento registrada');
     }
 
     public function approve(ProviderWorkflow $workflow): void
     {
         Gate::authorize('approve', $this->freshLinkage);
+        $this->ensureSignatureConfirmed();
         $this->runWorkflow(function () use ($workflow): void {
             $scopes = $workflow->approve($this->reviewVersion(), $this->actor(), $this->notes());
             $this->toastSuccess('Aprobado: '.collect($scopes)->map(fn (ProviderScope $scope) => $scope->label())->join(', '));
@@ -333,6 +362,7 @@ abstract class ProviderShow extends Component
     public function addComplianceObservation(ProviderWorkflow $workflow): void
     {
         Gate::authorize('addComplianceObservation', $this->freshLinkage);
+        $this->ensureSignatureConfirmed();
 
         $this->validate(['reviewNotes' => ['required', 'string', 'min:5', 'max:2000']], [], ['reviewNotes' => 'observación']);
 
@@ -343,6 +373,7 @@ abstract class ProviderShow extends Component
     public function approveAsManagement(ProviderWorkflow $workflow): void
     {
         Gate::authorize('approveAsManagement', $this->freshLinkage);
+        $this->ensureSignatureConfirmed();
         $this->runWorkflow(fn () => $workflow->approveAsManagement($this->openVersion(), $this->actor(), $this->notes()), 'Aprobado por Gerencia');
     }
 
@@ -508,25 +539,15 @@ abstract class ProviderShow extends Component
         return Storage::disk(ProviderVersionDocument::DISK)->download($document->path, $document->original_name);
     }
 
-    /** PDF del formato FO-300-01 de una versión; los datos sensibles solo para quien puede verlos. */
+    /** PDF del formato de una versión (FO-300-01 natural, FO-300-37 jurídica); los datos sensibles solo para quien puede verlos. */
     public function downloadPdf(int $versionId): StreamedResponse
     {
         Gate::authorize('view', $this->freshLinkage);
 
-        $version = $this->freshLinkage->provider->versions()->with([
-            'provider.linkages', 'contacts', 'shareholders', 'pepRelatives', 'documents', 'approvals.user:id,name,lastname',
-            'department', 'municipality', 'country', 'nationality', 'birthDepartment', 'birthMunicipality',
-            'economicActivity', 'employerEconomicActivity', 'verifier:id,name,lastname', 'complianceOfficer:id,name,lastname',
-            'managementSigner:id,name,lastname',
-        ])->findOrFail($versionId);
+        $version = $this->freshLinkage->provider->versions()->with(ProviderVersionPdf::RELATIONS)->findOrFail($versionId);
+        $content = ProviderVersionPdf::render($version, $this->canViewSensitive);
 
-        $pdf = Pdf::loadView('pdf.provider-version', [
-            'version' => $version,
-            'company' => app(CompanySettings::class),
-            'sensitive' => $this->canViewSensitive,
-        ])->setPaper('letter');
-
-        return response()->streamDownload(fn () => print ($pdf->output()), $version->pdfFileName());
+        return response()->streamDownload(fn () => print ($content), $version->pdfFileName());
     }
 
     // ── Apoyo ────────────────────────────────────────────────────────────────────

@@ -37,6 +37,9 @@ final class CompanySettings extends Settings
     // Usuario oficial de cumplimiento: verifica a los proveedores PEP y puede observar a los demás.
     public ?int $compliance_officer_id;
 
+    // Oficial de cumplimiento suplente: mismas facultades del principal (actúa en su ausencia).
+    public ?int $compliance_alternate_officer_id;
+
     /**
      * Salario mínimo mensual legal vigente por año (ej. ['2026' => 1750905]).
      *
@@ -57,9 +60,36 @@ final class CompanySettings extends Settings
      */
     public array $provider_verifier_positions;
 
+    // Sitio de entrega por defecto de las órdenes de compra; null = dirección y ciudad de la empresa.
+    public ?string $purchase_delivery_place;
+
+    // Tiempo de entrega por defecto de las órdenes de compra (ej. "5 días hábiles").
+    public ?string $purchase_delivery_time;
+
+    // Calendario laboral: el sábado cuenta como día hábil (hoy no). Se edita en Configuración → Festivos
+    // (UpdateWorkingDays) y lo usa App\Support\BusinessDays.
+    public bool $saturday_is_business_day;
+
     public static function group(): string
     {
         return 'company';
+    }
+
+    /** Sitio de entrega que traen las órdenes de compra: el configurado o la dirección de la empresa. */
+    public function purchaseDeliveryPlace(): string
+    {
+        return $this->purchase_delivery_place
+            ?? trim(implode(', ', array_filter([$this->address, $this->city])));
+    }
+
+    /**
+     * Usuarios que actúan como oficial de cumplimiento: el principal y el suplente configurados.
+     *
+     * @return list<int>
+     */
+    public function complianceOfficerIds(): array
+    {
+        return array_values(array_filter([$this->compliance_officer_id, $this->compliance_alternate_officer_id]));
     }
 
     /** SMMLV del año indicado, o null si aún no está configurado. */

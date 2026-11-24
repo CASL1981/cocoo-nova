@@ -30,7 +30,18 @@ trait SearchesActiveUsers
     #[Computed]
     public function userResults(): array
     {
-        $term = trim($this->userSearch);
+        return $this->activeUserOptions($this->userSearch);
+    }
+
+    /**
+     * Hasta 15 usuarios activos que coinciden con el texto; sirve para un segundo buscador en el
+     * mismo componente (ej. oficial de cumplimiento suplente).
+     *
+     * @return array<int, string>
+     */
+    protected function activeUserOptions(string $term): array
+    {
+        $term = trim($term);
 
         return User::query()->search($term)
             ->where('status', UserStatus::Active)

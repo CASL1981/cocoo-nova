@@ -7,6 +7,7 @@ use App\Livewire\Concerns\HasColumnFilters;
 use App\Livewire\Concerns\HasColumnVisibility;
 use App\Livewire\Concerns\HasSortableColumns;
 use App\Livewire\Concerns\Notifies;
+use App\Enums\SubstitutionScope;
 use App\Models\Process;
 use App\Models\ProcessSubstitution;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,6 +32,7 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
         HasColumnFilters, HasColumnVisibility, ExportsRows, Notifies;
 
     #[Session(key: 'process-substitutions.index.filterProcessId-{authId}')] public string $filterProcessId = '';
+    #[Session(key: 'process-substitutions.index.filterScope-{authId}')] public string $filterScope = '';
     #[Session(key: 'process-substitutions.index.filterObservations-{authId}')] public string $filterObservations = '';
     #[Session(key: 'process-substitutions.index.perPage-{authId}')] public int $perPage = 10;
     #[Session(key: 'process-substitutions.index.hiddenColumns-{authId}')] public array $hiddenColumns = [];
@@ -71,7 +73,7 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
 
     protected function exportHeadings(): array
     {
-        return ['Proceso', 'Director', 'Reemplazo', 'Desde', 'Hasta', 'Observaciones', 'Creado', 'Eliminado'];
+        return ['Proceso', 'Director', 'Reemplazo', 'Desde', 'Hasta', 'Alcance', 'Observaciones', 'Creado', 'Eliminado'];
     }
 
     /** @param ProcessSubstitution $row */
@@ -79,7 +81,7 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
     {
         return [
             $row->process?->name, $row->process?->director?->fullName(), $row->substitute?->fullName(),
-            $row->starts_on->format('Y-m-d'), $row->ends_on?->format('Y-m-d') ?? 'Permanente', $row->observations,
+            $row->starts_on->format('Y-m-d'), $row->ends_on?->format('Y-m-d') ?? 'Permanente', $row->scope->label(), $row->observations,
             $row->created_at->format('Y-m-d'), $row->trashed() ? 'Sí' : 'No',
         ];
     }
@@ -93,6 +95,7 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
             'substitute_id' => ['label' => 'Reemplazo', 'width' => 'lg', 'filter' => null],
             'starts_on' => ['label' => 'Desde', 'filter' => null],
             'ends_on' => ['label' => 'Hasta', 'filter' => null],
+            'scope' => ['label' => 'Alcance', 'filter' => 'filterScope', 'type' => 'select', 'options' => SubstitutionScope::options()],
             'observations' => ['label' => 'Observaciones', 'width' => 'xl', 'filter' => 'filterObservations'],
             'created_at' => ['label' => 'Creado', 'filter' => null],
         ];
@@ -141,11 +144,12 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
                                 {{ $substitution->ends_on->format('Y/m/d') }}
                             @endif
                         </td>
+                        <td><span class="badge {{ $substitution->scope->badgeClass() }}">{{ $substitution->scope->label() }}</span></td>
                         <td>{{ $substitution->observations ?? '-' }}</td>
                         <td>{{ $substitution->created_at->format('Y/m/d') }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="text-center text-muted py-4">Sin resultados</td></tr>
+                    <tr><td colspan="8" class="text-center text-muted py-4">Sin resultados</td></tr>
                 @endforelse
             </x-data-table>
         </div>

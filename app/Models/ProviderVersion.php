@@ -4,18 +4,22 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Contracts\Signable;
 use App\Enums\IdentityDocumentType;
+use App\Enums\PepType;
 use App\Enums\PersonType;
 use App\Enums\ProviderRequestType;
 use App\Enums\ProviderVersionStatus;
 use App\Enums\ResidenceZone;
 use App\Enums\RiskLevel;
+use App\Enums\SignatureStep;
 use Carbon\CarbonImmutable;
 use Database\Factories\ProviderVersionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Mattiverse\Userstamps\Traits\Userstamps;
 
@@ -50,7 +54,7 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property int|null $birth_municipality_id
  * @property string|null $education_level
  * @property ResidenceZone|null $residence_zone
- * @property string|null $protection_group
+ * @property list<string>|null $protection_groups
  * @property string|null $protection_group_other
  * @property string|null $occupation
  * @property string|null $occupation_other
@@ -60,6 +64,11 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property string|null $minor_representative_name
  * @property string|null $minor_representative_identification
  * @property bool $has_foreign_accounts
+ * @property int|null $foreign_account_country_id
+ * @property string|null $foreign_account_bank
+ * @property string|null $foreign_account_type
+ * @property PepType|null $pep_type
+ * @property string|null $other_activity_income
  * @property bool $accepts_electronic_means
  * @property string|null $tax_regime
  * @property string|null $company_type
@@ -119,7 +128,7 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property CarbonImmutable $created_at
  * @property-read Provider $provider
  */
-final class ProviderVersion extends Model
+final class ProviderVersion extends Model implements Signable
 {
     /** @use HasFactory<ProviderVersionFactory> */
     use HasFactory;
@@ -133,6 +142,9 @@ final class ProviderVersion extends Model
     public const EDUCATION_LEVEL_CHARACTERISTIC_CODE = 'provider_education_level';
 
     public const PROTECTION_GROUP_CHARACTERISTIC_CODE = 'provider_protection_group';
+
+    /** Opción del grupo de protección que indica que no pertenece a ninguno: no se combina con otras. */
+    public const PROTECTION_GROUP_NONE = 'No aplica';
 
     public const RELATIONSHIP_CHARACTERISTIC_CODE = 'provider_relationship';
 
@@ -150,9 +162,10 @@ final class ProviderVersion extends Model
         'person_type', 'document_type', 'identification', 'name', 'email', 'phone', 'address',
         'department_id', 'municipality_id', 'country_id', 'economic_activity_id', 'economic_activity_description',
         'document_issued_on', 'nationality_country_id', 'birth_date', 'birth_department_id', 'birth_municipality_id',
-        'education_level', 'residence_zone', 'protection_group', 'protection_group_other', 'occupation', 'occupation_other',
+        'education_level', 'residence_zone', 'protection_groups', 'protection_group_other', 'occupation', 'occupation_other',
         'employer_name', 'employer_activity', 'employer_economic_activity_id', 'minor_representative_name',
-        'minor_representative_identification', 'has_foreign_accounts', 'accepts_electronic_means',
+        'minor_representative_identification', 'has_foreign_accounts', 'foreign_account_country_id', 'foreign_account_bank',
+        'foreign_account_type', 'accepts_electronic_means', 'pep_type', 'other_activity_income',
         'tax_regime', 'company_type', 'legal_representative_name', 'legal_representative_document_type',
         'legal_representative_identification', 'total_assets', 'total_liabilities', 'total_equity', 'in_insolvency',
         'accepts_risk_bureau', 'monthly_income', 'other_income', 'other_income_activity', 'foreign_currency_operations',
@@ -162,8 +175,9 @@ final class ProviderVersion extends Model
     ];
 
     /**
-     * "¿Tiene relación con PEP?": datos de la persona PEP con quien se relaciona el proveedor
-     * (se limpian si la respuesta es No).
+     * "¿Tiene relación con PEP?": datos de la persona PEP con quien se relaciona una persona jurídica
+     * (se limpian si la respuesta es No). En persona natural esa persona es una fila del grupo
+     * familiar (pepRelatives con is_pep), como en el formato FO-300-01 V10.
      *
      * @var list<string>
      */
@@ -179,9 +193,9 @@ final class ProviderVersion extends Model
      */
     public const NATURAL_FIELDS = [
         'document_issued_on', 'nationality_country_id', 'birth_date', 'birth_department_id', 'birth_municipality_id',
-        'education_level', 'residence_zone', 'protection_group', 'protection_group_other', 'occupation', 'occupation_other',
+        'education_level', 'residence_zone', 'protection_groups', 'protection_group_other', 'occupation', 'occupation_other',
         'employer_name', 'employer_activity', 'employer_economic_activity_id', 'minor_representative_name',
-        'minor_representative_identification', 'accepts_electronic_means',
+        'minor_representative_identification', 'accepts_risk_bureau', 'pep_type',
     ];
 
     /**
@@ -192,7 +206,34 @@ final class ProviderVersion extends Model
     public const LEGAL_FIELDS = [
         'tax_regime', 'company_type', 'legal_representative_name', 'legal_representative_document_type',
         'legal_representative_identification', 'total_assets', 'total_liabilities', 'total_equity', 'in_insolvency',
+        'other_activity_income', ...self::PEP_RELATION_FIELDS,
     ];
+
+    /**
+     * Cuenta en moneda extranjera: se piden con "¿Posee cuentas en moneda extranjera?" = Sí.
+     *
+     * @var list<string>
+     */
+    public const FOREIGN_ACCOUNT_FIELDS = ['foreign_account_country_id', 'foreign_account_bank', 'foreign_account_type'];
+
+    /**
+     * Cifras de la información financiera: cambian cada año, así que la actualización anual las deja
+     * en blanco para que se diligencien con las del año nuevo (ProviderWorkflow::startUpdate).
+     *
+     * @var list<string>
+     */
+    public const FINANCIAL_FIELDS = [
+        'monthly_income', 'other_income', 'other_income_activity', 'other_activity_income',
+        'total_assets', 'total_liabilities', 'total_equity',
+    ];
+
+    /** Cifras obligatorias para enviar a verificación: ingresos siempre; activos, pasivos y patrimonio en jurídica. */
+    public function missingFinancialData(): bool
+    {
+        $required = $this->isNatural() ? ['monthly_income'] : ['monthly_income', 'total_assets', 'total_liabilities', 'total_equity'];
+
+        return collect($required)->contains(fn (string $field): bool => $this->getAttribute($field) === null);
+    }
 
     /** Años tras el fin del cargo en que una persona deja de considerarse PEP (Decreto 830 de 2021). */
     public const PEP_VALIDITY_YEARS = 2;
@@ -233,6 +274,8 @@ final class ProviderVersion extends Model
             'document_type' => IdentityDocumentType::class,
             'legal_representative_document_type' => IdentityDocumentType::class,
             'residence_zone' => ResidenceZone::class,
+            'pep_type' => PepType::class,
+            'protection_groups' => 'array',
             'risk_level' => RiskLevel::class,
             'document_issued_on' => 'date',
             'birth_date' => 'date',
@@ -245,6 +288,7 @@ final class ProviderVersion extends Model
             'total_equity' => 'decimal:2',
             'monthly_income' => 'decimal:2',
             'other_income' => 'decimal:2',
+            'other_activity_income' => 'decimal:2',
             'has_foreign_accounts' => 'boolean',
             'accepts_electronic_means' => 'boolean',
             'in_insolvency' => 'boolean',
@@ -321,6 +365,12 @@ final class ProviderVersion extends Model
     public function country(): BelongsTo
     {
         return $this->belongsTo(GeographicLocation::class)->withTrashed();
+    }
+
+    /** @return BelongsTo<GeographicLocation, $this> */
+    public function foreignAccountCountry(): BelongsTo
+    {
+        return $this->belongsTo(GeographicLocation::class, 'foreign_account_country_id')->withTrashed();
     }
 
     /** @return BelongsTo<GeographicLocation, $this> */
@@ -403,15 +453,89 @@ final class ProviderVersion extends Model
         return $this->person_type === PersonType::Natural;
     }
 
+    /**
+     * Pertenece a algún grupo de protección especial: null sin respuesta, false con "No aplica".
+     */
+    public function belongsToProtectionGroup(): ?bool
+    {
+        if ($this->protection_groups === null || $this->protection_groups === []) {
+            return null;
+        }
+
+        return $this->protection_groups !== [self::PROTECTION_GROUP_NONE];
+    }
+
+    /** Grupos de protección elegidos (sin "No aplica"), separados por coma. */
+    public function protectionGroupsLabel(): string
+    {
+        return collect($this->protection_groups ?? [])->reject(fn (string $group): bool => $group === self::PROTECTION_GROUP_NONE)->join(', ');
+    }
+
     /** Tiene cargo público registrado: administra recursos públicos, se declara PEP o ambas. */
     public function hasPublicOffice(): bool
     {
         return $this->manages_public_resources || $this->declares_pep;
     }
 
+    /**
+     * Firmas electrónicas de la versión (envío, verificación, cumplimiento, aprobaciones y Gerencia).
+     *
+     * @return MorphMany<ElectronicSignature, $this>
+     */
+    public function signatures(): MorphMany
+    {
+        return $this->morphMany(ElectronicSignature::class, 'signable');
+    }
+
+    /** Firma vigente de un paso (usa la relación signatures si ya está cargada). */
+    public function signatureFor(SignatureStep $step): ?ElectronicSignature
+    {
+        return $this->signatures
+            ->filter(fn (ElectronicSignature $signature): bool => $signature->step === $step && ! $signature->isVoided())
+            ->sortByDesc('signed_at')
+            ->first();
+    }
+
+    /**
+     * Contenido del formato que respaldan las firmas: los campos del formulario y sus líneas
+     * (contactos, accionistas, grupo familiar PEP y anexos). No incluye estado ni firmas.
+     *
+     * @return array<string, mixed>
+     */
+    public function signatureContent(): array
+    {
+        $this->loadMissing(['contacts', 'shareholders', 'pepRelatives', 'documents']);
+
+        $normalize = fn (mixed $value): mixed => match (true) {
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \DateTimeInterface => $value->format('Y-m-d'),
+            is_bool($value), is_array($value), $value === null => $value,
+            default => (string) $value,
+        };
+        $rows = fn ($items, array $fields): array => $items
+            ->map(fn (Model $item): array => array_map($normalize, $item->only($fields)))
+            ->sortBy(fn (array $row): string => (string) json_encode($row))
+            ->values()->all();
+
+        return [
+            'provider_id' => $this->provider_id,
+            'number' => $this->number,
+            'fields' => array_map($normalize, $this->only(self::FORM_FIELDS)),
+            'contacts' => $rows($this->contacts, ['role', 'name', 'job_title', 'phone', 'email']),
+            'shareholders' => $rows($this->shareholders, ['document_type', 'identification', 'name', 'legal_representative_name', 'legal_representative_identification', 'ownership_percentage']),
+            'pep_relatives' => $rows($this->pepRelatives, ['document_type', 'identification', 'name', 'relationship', 'is_pep', 'public_office', 'pep_ends_on']),
+            'documents' => $rows($this->documents, ['type', 'path', 'original_name', 'issued_on']),
+        ];
+    }
+
+    public function signatureDescription(): string
+    {
+        return "{$this->person_type->form()['code']} · {$this->name} · versión {$this->number}";
+    }
+
     /** Nombre del archivo PDF del formato de esta versión. */
     public function pdfFileName(): string
     {
-        return "FO-300-01-{$this->identification}-v{$this->number}.pdf";
+        return "{$this->person_type->form()['code']}-{$this->identification}-v{$this->number}.pdf";
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\SubstitutionScope;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\ProcessSubstitutionFactory;
@@ -19,13 +20,15 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  *
  * Reglas de negocio: lo registra el Administrador; durante la vigencia el reemplazo
  * aprueba junto con el director titular, que conserva la aprobación. Sin fecha de fin
- * es una asignación permanente (ej. Financiero aprueba las requisiciones de Gerencia).
+ * es una asignación permanente (ej. Financiero aprueba las requisiciones de Gerencia). El alcance limita
+ * las facultades: "Solo requisiciones" no aprueba proveedores en nombre del proceso (SubstitutionScope).
  *
  * @property int $id
  * @property int $process_id
  * @property int $substitute_id
  * @property CarbonImmutable $starts_on
  * @property CarbonImmutable|null $ends_on
+ * @property SubstitutionScope $scope
  * @property string|null $observations
  */
 final class ProcessSubstitution extends Model
@@ -36,13 +39,14 @@ final class ProcessSubstitution extends Model
     use SoftDeletes;
     use Userstamps;
 
-    protected $fillable = ['process_id', 'substitute_id', 'starts_on', 'ends_on', 'observations'];
+    protected $fillable = ['process_id', 'substitute_id', 'starts_on', 'ends_on', 'scope', 'observations'];
 
     protected function casts(): array
     {
         return [
             'starts_on' => 'date',
             'ends_on' => 'date',
+            'scope' => SubstitutionScope::class,
         ];
     }
 
@@ -70,6 +74,17 @@ final class ProcessSubstitution extends Model
 
         return $query->whereDate('starts_on', '<=', $day)
             ->where(fn (Builder $q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $day));
+    }
+
+    /**
+     * Reemplazos cuyo alcance cubre la función: requisiciones (todas o solo requisiciones) o el resto (solo todas).
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeCovering(Builder $query, bool $forRequisitions): Builder
+    {
+        return $query->whereIn('scope', SubstitutionScope::covering($forRequisitions));
     }
 
     /** Indica si el reemplazo es permanente (sin fecha de fin). */

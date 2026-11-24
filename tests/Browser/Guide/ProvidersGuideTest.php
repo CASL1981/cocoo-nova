@@ -18,6 +18,7 @@ use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
 use App\Enums\RiskLevel;
 use App\Models\EconomicActivity;
+use App\Models\ElectronicSignature;
 use App\Models\GeographicLocation;
 use App\Models\Process;
 use App\Models\Provider;
@@ -252,9 +253,8 @@ it('genera las capturas del proveedor básico', function (): void {
     $page->keys('#basic-identification', ['Tab']);
     $page->type('#basic-name', 'TINTAS Y PAPELES DEL SINÚ S.A.S.');
     $page->type('#basic-contact', 'ANDREA LÓPEZ');
-    $page->select('#basic-department', (string) $catalogs['department']->id);
-    $page->wait(1);
-    $page->select('#basic-municipality', (string) $catalogs['municipality']->id);
+    chooseSearchable($page, '#basic-department', $catalogs['department']->name);
+    chooseSearchable($page, '#basic-municipality', $catalogs['municipality']->name);
     $page->type('#basic-address', 'Calle 31 # 2-45, local 3');
     $page->type('#basic-phone', '3157778899');
     $page->type('#basic-email', 'ventas@tintasdelsinu.test');
@@ -309,6 +309,45 @@ it('genera las capturas del proveedor básico', function (): void {
         ['.provider-years-card', '3'],
         ['.alert-info:has(.bi-eye)', '4'],
     ]);
+});
+
+it('genera las capturas del select con buscador y del grupo de protección múltiple', function (): void {
+    $catalogs = providersGuideCatalogs();
+    $colombia = $catalogs['country'];
+    foreach (['08' => 'Atlántico', '13' => 'Bolívar', '70' => 'Sucre', '25' => 'Cundinamarca'] as $code => $name) {
+        GeographicLocation::factory()->department($colombia)->create(['code' => $code, 'name' => $name]);
+    }
+    $admin = providersGuideAdmin();
+    $linkage = providersGuideWithForm($catalogs, ['identification' => '1067123456', 'name' => 'MARÍA FERNANDA LÓPEZ DÍAZ',
+        'person_type' => PersonType::Natural, 'document_type' => IdentityDocumentType::CitizenshipCard], ProviderVersionStatus::Draft,
+        version: ['birth_date' => '1985-04-12', 'document_issued_on' => '2003-05-20', 'education_level' => 'Universitario (pregrado)',
+            'occupation' => 'Independiente', 'residence_zone' => 'urban', 'protection_groups' => ['Mujer cabeza de familia']]);
+    $this->actingAs($admin);
+
+    $page = providersGuideVisit('/administrative/providers/'.$linkage->id, 1440, 1500);
+    providersGuideClick($page, 'button[wire\\:click="editDraft"]', 1.5);
+    $page->assertSee('Editar proveedor (FO-300-01)');
+
+    // Select con buscador: se abre la lista y se filtra al escribir (sin tildes ni mayúsculas).
+    providersGuideClick($page, '#provider-department', 0.5);
+    $page->type('.searchable-select-menu.show input[type="search"]', 'cor')->wait(0.4);
+    guideShot($page, 'standard-lists/08-searchable-select', [
+        ['#provider-department', '1'],
+        ['.searchable-select-menu.show .searchable-select-search', '2'],
+        ['.searchable-select-menu.show .dropdown-item.active', '3'],
+    ], '.app-modal.show .modal-content');
+    $page->script("document.querySelector('.searchable-select-menu.show input[type=\"search\"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+    $page->wait(0.3);
+
+    // Grupo de protección: selección múltiple con etiquetas que se pueden quitar.
+    providersGuideScrollTo($page, '#provider-protection-groups');
+    providersGuideClick($page, '#provider-protection-groups', 0.5);
+    $page->script("[...document.querySelectorAll('.searchable-select-menu.show .dropdown-item')].find((item) => item.textContent.includes('Población afrocolombiana')).click()");
+    $page->wait(0.8);
+    guideShot($page, 'providers-form/11-protection-groups', [
+        ['#provider-protection-groups', '1'],
+        ['.searchable-select-menu.show .dropdown-item.is-selected', '2'],
+    ], '.app-modal.show .modal-content');
 });
 
 it('genera las capturas del diligenciamiento del FO-300-01', function (): void {
@@ -470,12 +509,37 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     $page->assertSee('Verificar');
     guideShot($page, 'providers-review/01-verify', [
         ['#review-notes', '1'],
-        ['button[wire\\:click="verify"]', '2'],
+        ['button[wire\\:click="openSignature(\'verify\')"]', '2'],
         ['.card:has(.bi-pen) button.btn-outline-danger', '3'],
         ['.card:has(.bi-pen) button.btn-outline-secondary', '4'],
     ], '.card:has(.bi-pen)');
 
-    // 1b. Firma física de Gerencia de un PEP ya aprobado por el director.
+    // 1a. Modal de firma electrónica: se pide la contraseña sin salir de la pantalla.
+    $page->type('#review-notes', 'RUT y cámara de comercio verificados.');
+    providersGuideClick($page, 'button[wire\\:click="openSignature(\'verify\')"]');
+    $page->assertSee('Firmar electrónicamente');
+    $page->type('#signature-password', 'password');
+    guideShot($page, 'providers-review/13-signature-modal', [
+        ['.app-modal.show .signature-summary', '1'],
+        ['#signature-password', '2'],
+        ['.app-modal.show .app-modal-submit', '3'],
+    ], '.app-modal.show .modal-content');
+
+    // 1b. Consulta de una firma por su código (firma hecha sobre otro proveedor de la captura).
+    $signedVersion = providersGuideWithForm($catalogs, ['identification' => '900135790', 'name' => 'TONER Y SUMINISTROS DEL VALLE S.A.S.'],
+        ProviderVersionStatus::Verification, version: ['submitted_by' => $other->id])->provider->versions()->firstOrFail();
+    app(ProviderWorkflow::class)->verify($signedVersion, $admin->refresh(), null);
+    $code = ElectronicSignature::query()->latest('id')->value('verification_code');
+
+    $page = providersGuideVisit('/signatures/verify?code='.$code, 1440, 900);
+    $page->assertSee('Firma válida');
+    guideShot($page, 'providers-review/14-verify-signature', [
+        ['#signature-code', '1'],
+        ['#signature-result .alert-success', '2'],
+        ['#signature-result .signature-summary', '3'],
+    ], '.card');
+
+    // 1c. Firma física de Gerencia de un PEP ya aprobado por el director.
     $pep = providersGuideWithForm($catalogs, ['identification' => '900765432', 'name' => 'DOTACIONES Y UNIFORMES DEL SINÚ S.A.S.', 'risk_level' => RiskLevel::High, 'is_pep' => true],
         ProviderVersionStatus::Approval, version: ['declares_pep' => true, 'public_office' => 'Edil', 'pep_starts_on' => '2024-01-01',
             'is_pep' => true, 'risk_level' => RiskLevel::High, 'submitted_by' => $other->id, 'verified_by' => $other->id, 'verified_at' => now()->subDays(3),
@@ -502,7 +566,7 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     $page->assertSee('Visto bueno de cumplimiento');
     guideShot($page, 'providers-review/02-compliance', [
         ['.card:has(.bi-pen) .list-group-item:nth-child(3)', '1'],
-        ['button[wire\\:click="certifyCompliance"]', '2'],
+        ['button[wire\\:click="openSignature(\'certifyCompliance\')"]', '2'],
     ], '.card:has(.bi-pen)');
 
     // 3. Aprobación por proceso.
@@ -511,7 +575,7 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     guideShot($page, 'providers-review/03-approve', [
         ['.card:has(.bi-pen) .list-group-item:nth-child(3)', '1'],
         ['.card:has(.bi-pen) .list-group-item:nth-child(4)', '2'],
-        ['button[wire\\:click="approve"]', '3'],
+        ['button[wire\\:click="openSignature(\'approve\')"]', '3'],
     ], '.card:has(.bi-pen)');
 
     // 4. Rechazo: confirmación y resultado.
@@ -549,7 +613,7 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     $page->assertSee('pendiente (director de Comercial)');
     guideShot($page, 'providers-review/07-same-year-linkage', [
         ['.card:has(.bi-pen) .card-body .list-group-item.text-body-secondary', '1'],
-        ['button[wire\\:click="approve"]', '2'],
+        ['button[wire\\:click="openSignature(\'approve\')"]', '2'],
     ], '.card:has(.bi-pen)');
 
     // 7. PDF y años del formato: dos versiones y una actualización del sistema anterior.

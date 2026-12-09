@@ -14,15 +14,16 @@ enum RequisitionItemDeliveryStatus: string
 {
     use HasLabelOptions;
 
-    // Falta entregar una parte que sale del inventario.
+    // Hay unidades listas para entregar: del inventario o compradas que ya llegaron (deliverableQuantity() > 0).
     case Pending = 'pending';
-    // Lo que falta se compra: se entrega cuando llegue la orden de compra (paso 10).
+    // Lo que falta se compra: se entrega cuando llegue la orden de compra o la compra por caja menor (paso 10).
     case ToPurchase = 'to_purchase';
     // No falta nada y se entregó algo.
     case Delivered = 'delivered';
     // No falta nada y no se entregó nada (todo quedó "No entregado" con su motivo).
     case NotDelivered = 'not_delivered';
 
+    /** Texto en español del estado de la línea. */
     public function label(): string
     {
         return match ($this) {
@@ -33,6 +34,7 @@ enum RequisitionItemDeliveryStatus: string
         };
     }
 
+    /** Clase Bootstrap de la etiqueta de color del estado de la línea. */
     public function badgeClass(): string
     {
         return match ($this) {

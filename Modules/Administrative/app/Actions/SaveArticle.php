@@ -24,10 +24,20 @@ use RuntimeException;
 final class SaveArticle
 {
     /**
-     * @param  array<string, mixed>  $data
+     * Crea o actualiza un artículo.
+     *
+     * @param  array<string, mixed>  $data  atributos del formulario o de la fila importada (code e image_path se ignoran)
+     * @param  ?Article  $article  artículo a editar; null = crear uno nuevo
+     * @param  ?UploadedFile  $image  foto nueva; null = conservar la actual
+     * @param  bool  $removeImage  true = quitar la foto actual (solo aplica si no llega una foto nueva)
+     * @return Article el artículo guardado
+     *
+     * @throws ValidationException si se intenta quitar "inventario propio" a un artículo con movimientos de kardex
+     * @throws RuntimeException si el disco no pudo guardar la foto
      */
     public function execute(array $data, ?Article $article = null, ?UploadedFile $image = null, bool $removeImage = false): Article
     {
+        // El código y la ruta de la foto solo los asigna esta clase: nunca se toman de los datos recibidos.
         unset($data['code'], $data['image_path']);
 
         if (array_key_exists('name', $data)) {
@@ -35,6 +45,7 @@ final class SaveArticle
         }
 
         $article ??= new Article;
+        // Se recuerda la foto anterior para borrar su archivo después de guardar si cambió o se quitó.
         $previousImage = $article->image_path;
 
         if ($article->exists && $article->is_stocked && array_key_exists('is_stocked', $data) && ! $data['is_stocked']
@@ -46,6 +57,7 @@ final class SaveArticle
             $article->fill($data);
 
             if (! $article->exists) {
+                // Siguiente consecutivo ART-0001, ART-0002… contando también los eliminados (un código no se reutiliza).
                 $article->code = Article::nextCode();
             }
 
@@ -60,6 +72,7 @@ final class SaveArticle
             $article->save();
         });
 
+        // El archivo anterior se borra fuera de la transacción, solo cuando el registro ya quedó guardado.
         if ($previousImage && $previousImage !== $article->image_path) {
             Storage::disk('public')->delete($previousImage);
         }

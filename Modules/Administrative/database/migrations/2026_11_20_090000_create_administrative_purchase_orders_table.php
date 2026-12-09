@@ -74,6 +74,8 @@ return new class extends Migration
             $table->unsignedBigInteger('vat_amount')->default(0)->comment('IVA por unidad × cantidad.');
             $table->unsignedBigInteger('total')->default(0)->comment('Subtotal + IVA.');
             $table->unsignedInteger('received_quantity')->default(0)->comment('Cantidad recibida del proveedor.');
+            $table->unsignedInteger('released_quantity')->default(0)->comment('Faltante liberado: lo que el proveedor no entregará y volvió a Por comprar (por línea o al cerrar con faltantes).');
+            $table->string('release_reason', 1000)->nullable()->comment('Motivo del faltante liberado de la línea.');
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación de la línea.');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación de la línea.');
         });

@@ -23,20 +23,35 @@ final class GeneratePeriods
         private readonly AdministrativeSettings $settings,
     ) {}
 
-    /** @return int períodos creados */
+    /**
+     * Crea, uno tras otro, los períodos del año que faltan (cada uno con SavePeriod, que calcula apertura, corte y
+     * plazo de revisión).
+     *
+     * Ejemplo con frecuencia 2 meses y sin períodos en el año: ENE–FEB, MAR–ABR, …, NOV–DIC (6 períodos).
+     * Si el último existente termina el 30/04, se generan desde MAY–JUN.
+     *
+     * @param  int  $year  año calendario a completar
+     * @return int períodos creados
+     */
     public function execute(int $year): int
     {
+        // Meses que dura cada período (1, 2 o 3), según Parámetros del proceso.
         $months = $this->settings->period_months;
         $firstDay = CarbonImmutable::create($year, 1, 1)->startOfDay();
         $lastEnd = Period::query()->max('ends_on');
 
+        // Inicio del primer período nuevo: el día 1 del mes siguiente al fin del último período, si ese fin cae en el
+        // año pedido o después; si no hay períodos o el último es de un año anterior, el 1 de enero del año.
         $start = $lastEnd !== null && CarbonImmutable::parse($lastEnd)->greaterThanOrEqualTo($firstDay)
             ? CarbonImmutable::parse($lastEnd)->addDay()->startOfMonth()
             : $firstDay;
 
         $created = 0;
 
+        // Todo o nada: si un período falla la validación de SavePeriod no queda el año a medias.
         DB::transaction(function () use (&$start, &$created, $months, $year): void {
+            // Se crean períodos mientras empiecen dentro del año; el último puede terminar en el año siguiente
+            // (ej. frecuencia 3 desde NOV: NOV–ENE). addMonthsNoOverflow evita saltar de mes en fechas como el 31.
             while ($start->year === $year) {
                 $this->savePeriod->execute(['starts_on' => $start->toDateString(), 'months' => $months]);
                 $start = $start->addMonthsNoOverflow($months);

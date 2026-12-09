@@ -15,6 +15,8 @@ La columna **Precio vigente** muestra el valor antes de IVA de la lista vigente 
 
 Los botones de editar, eliminar, activar o inactivar, auditoría, importar y exportar funcionan como en cualquier listado. Ver [Listados: buscar, filtrar y actuar sobre registros](guide:standard-lists).
 
+> **Regla:** un artículo que ya tiene movimientos de kardex o aparece en una requisición o una orden de compra no se elimina: inactívalo para que deje de ofrecerse.
+
 ## Agregar o editar un artículo
 
 1. Pulsa **Agregar**, o selecciona una fila y pulsa **Editar**.

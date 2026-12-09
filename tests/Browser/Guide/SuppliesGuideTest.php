@@ -31,6 +31,7 @@ use Modules\Administrative\App\Actions\RequisitionManagement;
 use Modules\Administrative\App\Actions\RequisitionReview;
 use Modules\Administrative\App\Actions\RequisitionWorkflow;
 use Modules\Administrative\App\Enums\KardexMovementType;
+use Modules\Administrative\App\Enums\RequisitionStatus;
 use Modules\Administrative\App\Models\Article;
 use Modules\Administrative\App\Models\Period;
 use Modules\Administrative\App\Models\PriceList;
@@ -564,11 +565,55 @@ it('genera las capturas de las órdenes de compra', function (): void {
         ['.app-modal.show #po-receive-lines tbody tr:first-child td:last-child', '1'],
         ['.app-modal.show #po-received-on', '2'],
     ], '.app-modal.show .modal-content');
+
+    // El proveedor no entregará la primera línea: se libera su faltante.
+    $page = visit('/administrative/purchase-orders/'.$order->id)->resize(1600, 1000);
+    $page->wait(1);
+    $page->script("document.querySelector('[id^=\"po-release-\"]').click()");
+    $page->wait(1);
+    $page->type('#po-release-reason', 'El proveedor no tiene existencias');
+
+    guideShot($page, 'supplies-purchase-orders/04-release', [
+        ['.app-modal.show #po-release-summary', '1'],
+        ['.app-modal.show #po-release-reason', '2'],
+    ], '.app-modal.show .modal-content');
+
+    // La misma línea de la captura (la primera de la tabla).
+    $line = $order->items()->where('description', 'CINTA TRANSPARENTE ANCHA')->firstOrFail();
+    $workflow->releaseShortage($line, 'El proveedor no tiene existencias');
+
+    // Lo liberado se compra por caja menor desde el consolidado.
+    $page = visit('/administrative/periods/consolidation')->resize(1600, 1000);
+    $page->wait(1);
+    $page->script("[...document.querySelectorAll('.consolidation-category')].find((box) => box.innerText.includes('Papelería'))?.click()");
+    $page->wait(1);
+    $page->script("document.querySelector('#consolidation-petty-cash').click()");
+    $page->wait(1);
+    $page->script("document.querySelector('.app-modal.show #petty-cash-lines tbody tr:first-child .btn-link').click()");
+    $page->wait(1);
+    $page->type('#petty-document', 'RC-0457');
+
+    guideShot($page, 'supplies-deliveries/04-petty-cash', [
+        ['.app-modal.show #petty-cash-lines thead th:nth-child(2)', '1'],
+        ['.app-modal.show #petty-cash-lines tbody tr:first-child td:last-child', '2'],
+        ['.app-modal.show #petty-document', '3'],
+        ['.app-modal.show .app-modal-submit', '4'],
+    ], '.app-modal.show .modal-content');
 });
 
 it('genera las capturas de Revisar requisiciones y de la campana', function (): void {
     ['director' => $director, 'sent' => $sent] = supplyGuideRequisitions();
     test()->actingAs($director);
+
+    // Historial ficticio del empleado (requisiciones Cerradas de los dos bimestres anteriores, 2 rollos de cinta en cada
+    // uno): la cinta pedida queda sobre el consumo y los ganchos, nuevos para el empleado.
+    $tape = Article::query()->where('name', 'CINTA TRANSPARENTE ANCHA')->sole();
+    $previous = Period::query()->whereDate('starts_on', '<', $sent->loadMissing('period')->period->starts_on->toDateString())->orderByDesc('starts_on')->limit(2)->get();
+    foreach ($previous as $period) {
+        $closed = Requisition::factory()->create(['period_id' => $period->id, 'user_id' => $sent->user_id, 'category' => 'Papelería',
+            'status' => RequisitionStatus::Closed, 'service_point_id' => $sent->service_point_id]);
+        $closed->items()->create(['article_id' => $tape->id, 'requested_quantity' => 2, 'approved_quantity' => 2, 'delivered_quantity' => 2]);
+    }
 
     $page = visit('/administrative/reviews')->resize(1600, 900);
     supplyGuideSpreadToolbar($page);
@@ -587,6 +632,8 @@ it('genera las capturas de Revisar requisiciones y de la campana', function (): 
         ['#requisition-adjust', '2'],
         ['#requisition-reject', '3'],
         ['#requisition-review-section', '4'],
+        ['#requisition-consumption-summary', '5'],
+        ['.document-lines-table tbody tr:last-child .badge', '6'],
     ], '#page_layout');
 
     $page->script("document.querySelector('#requisition-adjust').click()");

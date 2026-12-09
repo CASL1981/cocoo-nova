@@ -15,13 +15,16 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 /**
  * Hoja de reporte (consolidado de requisiciones, orden de compra): título en la primera fila, encabezados resaltados en la
- * segunda y los datos debajo.
+ * segunda y los datos debajo. Columnas con ancho automático.
  */
 final class ReportSheet implements FromArray, ShouldAutoSize, WithEvents, WithTitle
 {
+    /** Color de fondo (RGB, azul del tema) de la fila de encabezados; el texto va en blanco y negrita. */
     private const HEADER_FILL = '227ACB';
 
     /**
+     * @param  string  $title  Nombre de la pestaña (se depura en title()).
+     * @param  string  $subtitle  Texto de la primera fila (ej. período y categoría).
      * @param  list<string>  $headings
      * @param  list<list<mixed>>  $rows
      */
@@ -32,19 +35,59 @@ final class ReportSheet implements FromArray, ShouldAutoSize, WithEvents, WithTi
         private readonly array $rows,
     ) {}
 
-    /** @return list<list<mixed>> */
+    /**
+     * Contenido de la hoja: fila 1 = subtítulo, fila 2 = encabezados, desde la fila 3 los datos.
+     *
+     * @return list<list<mixed>>
+     */
     public function array(): array
     {
         return [[$this->subtitle], $this->headings, ...$this->rows];
     }
 
-    /** Excel limita el nombre de la hoja a 31 caracteres y no admite : \ / ? * [ ]. */
+    /**
+     * Excel limita el nombre de la hoja a 31 caracteres y no admite : \ / ? * [ ]: esos caracteres se cambian por
+     * espacio y el nombre se corta a 31 caracteres sin puntos suspensivos.
+     */
     public function title(): string
     {
-        return Str::limit(str_replace([':', '\\', '/', '?', '*', '[', ']'], ' ', $this->title), 31, '');
+        return self::sheetName($this->title);
     }
 
-    /** @return array<class-string, callable> */
+    /** Nombre válido de pestaña de Excel (ver title()); lo usan los libros que deben evitar nombres repetidos. */
+    public static function sheetName(string $title): string
+    {
+        return Str::limit(str_replace([':', '\\', '/', '?', '*', '[', ']'], ' ', $title), 31, '');
+    }
+
+    /**
+     * Nombre de pestaña que no repite ninguno de `$used` (Excel no distingue mayúsculas y falla con nombres repetidos).
+     * Si ya existe, se corta y se agrega un sufijo: "DISTRIBUIDORA DE PAPELES DEL CA (2)". Registra el nombre en `$used`.
+     *
+     * @param  array<string, true>  $used  nombres ya usados, en mayúscula
+     */
+    public static function uniqueSheetName(string $title, array &$used): string
+    {
+        $name = self::sheetName($title);
+        $suffix = 1;
+
+        while (isset($used[mb_strtoupper($name)])) {
+            $suffix++;
+            $tail = " ({$suffix})";
+            $name = rtrim(mb_substr(self::sheetName($title), 0, 31 - mb_strlen($tail))).$tail;
+        }
+
+        $used[mb_strtoupper($name)] = true;
+
+        return $name;
+    }
+
+    /**
+     * Formato al terminar la hoja: subtítulo (A1) en negrita tamaño 12 y encabezados (fila 2, de la columna A hasta la
+     * última con encabezado, mínimo A) en negrita blanca sobre HEADER_FILL.
+     *
+     * @return array<class-string, callable>
+     */
     public function registerEvents(): array
     {
         return [

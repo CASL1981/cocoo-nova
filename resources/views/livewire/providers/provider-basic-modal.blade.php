@@ -55,6 +55,11 @@
                 <div class="col-md-4">
                     <x-forms.input name="form.contact_name" id="basic-contact" label="Contacto" />
                 </div>
+                <div class="col-12">
+                    <x-forms.searchable-select name="form.evaluation_criterion_id" id="basic-criterion" label="Criterio de evaluación (FO-400-37)" required
+                                               :options="$this->criterionOptions" placeholder="Seleccione el bien o servicio que ofrece…"
+                                               hint="Define el impacto del proveedor y su seguimiento. Se administra en Evaluación de proveedores → Criterios de evaluación." />
+                </div>
             </x-forms.section>
 
             <x-forms.section title="Ubicación y contacto" icon="bi-geo-alt">

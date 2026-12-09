@@ -21,7 +21,8 @@ Estados:
 - **En gestión:** Administrativa la está alistando.
 - **Entregada parcial:** ya te enviaron una parte; falta algo (por ejemplo, lo que se compra).
 - **Entregada:** ya no falta nada por enviar; falta que confirmes el recibido.
-- **Recibida** o **Recibida con novedad:** confirmaste el recibido.
+- **Recibida** o **Recibida con novedad:** confirmaste el recibido. También queda **Recibida con novedad** si Administrativa no pudo entregar ninguno de los artículos (cada uno muestra su motivo).
+- **Cerrada:** requisición del sistema anterior, cargada como historial de tu consumo (sirve para comparar lo que pides con lo que has consumido). Solo se consulta: su historial dice el número que tenía, cuándo se pidió y quién la recibió.
 
 ## Llenar y enviar una requisición
 
@@ -34,6 +35,8 @@ Estados:
 5. **Enviar** la manda a revisión. Necesita al menos un artículo.
 
 > **Regla:** cada artículo tiene una **cantidad máxima por mes**. En un período bimestral puedes pedir hasta el doble y en uno trimestral, hasta el triple. Si pides más, la requisición no deja agregar el artículo.
+
+> **Regla:** si la cantidad de un artículo supera lo que sueles consumir, la requisición te pide escribir en **Observación** por qué la necesitas, y sin esa observación no se envía. Tu director verá esa justificación al revisarla.
 
 > **Importante:** después de enviar ya no puedes modificarla. Si encuentras un error, pídele a Administrativa que la **devuelva a borrador**.
 

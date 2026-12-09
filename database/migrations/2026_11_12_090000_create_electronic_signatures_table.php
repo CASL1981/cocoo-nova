@@ -21,7 +21,7 @@ return new class extends Migration
             $table->id()->comment('Identificador de la firma.');
             $table->string('signable_type')->comment('Clase del documento firmado (ej. App\Models\ProviderVersion).');
             $table->unsignedBigInteger('signable_id')->comment('Identificador del documento firmado.');
-            $table->string('step', 40)->comment('Paso firmado: submit, verify, compliance, approval_administrative, approval_commercial o management.');
+            $table->string('step', 40)->comment('Paso firmado: submit, verify, compliance, approval_administrative, approval_commercial, management, purchase_order_review o purchase_order_approval.');
             $table->foreignId('user_id')->nullable()->comment('Usuario que firmó.')->constrained('users')->nullOnDelete();
             $table->string('signer_name', 255)->comment('Nombre completo del firmante al momento de firmar.');
             $table->string('signer_identification', 30)->comment('Identificación del firmante al momento de firmar.');

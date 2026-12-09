@@ -14,7 +14,12 @@ final class UpdateAdministrativeSettings
 {
     public function __construct(private readonly AdministrativeSettings $settings) {}
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Guarda los parámetros recibidos (solo las claves presentes en `$data`; las demás conservan su valor).
+     *
+     * @param  array<string, mixed>  $data
+     * @return AdministrativeSettings los parámetros ya guardados
+     */
     public function execute(array $data): AdministrativeSettings
     {
         $this->settings->fill($data)->save();

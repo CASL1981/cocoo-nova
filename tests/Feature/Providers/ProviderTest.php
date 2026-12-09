@@ -122,6 +122,13 @@ it('registra una persona jurídica en Borrador con su vinculación pendiente', f
         ->call('save')
         ->assertHasErrors(['form.contacts.billing.job_title' => 'required_with'])
         ->set('form.contacts.billing.job_title', 'Auxiliar contable')
+        // El segmento comercial es obligatorio desde Comercial y sale de Características.
+        ->call('save')
+        ->assertHasErrors('commercialSegment')
+        ->set('commercialSegment', 'Inventado')
+        ->call('save')
+        ->assertHasErrors('commercialSegment')
+        ->set('commercialSegment', 'Laboratorio')
         ->call('save')
         ->assertHasNoErrors()
         ->assertRedirect();
@@ -140,7 +147,8 @@ it('registra una persona jurídica en Borrador con su vinculación pendiente', f
         ->and($version->contacts()->count())->toBe(1)
         ->and($version->contacts()->value('job_title'))->toBe('Auxiliar contable')
         ->and($provider->linkages()->first()->status)->toBe(ProviderLinkageStatus::Pending)
-        ->and($provider->linkages()->first()->scope)->toBe(ProviderScope::Commercial);
+        ->and($provider->linkages()->first()->scope)->toBe(ProviderScope::Commercial)
+        ->and($provider->linkages()->first()->commercial_segment)->toBe('Laboratorio');
 });
 
 it('exige los campos de la persona natural', function (): void {
@@ -199,11 +207,15 @@ it('ofrece vincular un proveedor existente y abre una actualización para el nue
         ->set('form.identification', $version->identification)
         ->assertSet('existingProviderId', $version->provider_id)
         ->call('linkExisting')
+        ->assertHasErrors('commercialSegment')
+        ->set('commercialSegment', 'Distribuidor')
+        ->call('linkExisting')
         ->assertRedirect();
 
     $provider = $version->provider->fresh();
 
     expect($provider->linkages()->where('scope', ProviderScope::Commercial)->first()->status)->toBe(ProviderLinkageStatus::Pending)
+        ->and($provider->linkages()->where('scope', ProviderScope::Commercial)->first()->commercial_segment)->toBe('Distribuidor')
         ->and($provider->openVersion()->first()->number)->toBe(2)
         ->and($provider->openVersion()->first()->request_type->value)->toBe('update');
 });
@@ -217,6 +229,33 @@ it('exige las declaraciones para enviar a verificación', function (): void {
         ->sign('submit');
 
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Draft);
+});
+
+it('exige el segmento comercial para enviar y en las condiciones de la vinculación comercial', function (): void {
+    $linkage = providerInStatus(ProviderVersionStatus::Draft);
+    $linkage->update(['commercial_segment' => null]);
+    $user = userWith(['commercial-providers-read', 'commercial-providers-update']);
+
+    Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->sign('submit');
+    expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Draft);
+
+    Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->call('openTerms')
+        ->call('saveTerms')
+        ->assertHasErrors(['termsForm.commercial_segment' => 'required'])
+        ->set('termsForm.commercial_segment', 'Medicamentos')
+        ->call('saveTerms')
+        ->assertHasErrors('termsForm.commercial_segment')
+        ->set('termsForm.commercial_segment', 'Fabricante')
+        ->call('saveTerms')
+        ->assertHasNoErrors();
+
+    expect($linkage->fresh()->commercial_segment)->toBe('Fabricante');
+
+    Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->sign('submit');
+    expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Verification);
 });
 
 it('completa el flujo: enviar, verificar y aprobar por el director Comercial', function (): void {

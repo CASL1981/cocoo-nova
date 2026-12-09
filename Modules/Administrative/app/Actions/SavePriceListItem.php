@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Administrative\App\Actions;
 
 use App\Support\VatRates;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Modules\Administrative\App\Models\PriceList;
 use Modules\Administrative\App\Models\PriceListItem;
@@ -19,7 +20,16 @@ use Modules\Administrative\App\Models\PriceListItem;
 final class SavePriceListItem
 {
     /**
+     * Crea o actualiza el precio de un artículo en la lista.
+     *
+     * @param  PriceList  $list  lista a la que pertenece el precio
      * @param  array<string, mixed>  $data  article_id, unit_price, vat_rate
+     * @param  ?PriceListItem  $item  precio a editar; null = agregar uno nuevo
+     * @return PriceListItem el precio guardado
+     *
+     * @throws ValidationException|QueryException ValidationException si la lista no admite
+     *                                            cambios (inactiva o eliminada), la tarifa de IVA no es válida o el artículo ya está
+     *                                            en la lista; QueryException ante un error de la base de datos
      */
     public function execute(PriceList $list, array $data, ?PriceListItem $item = null): PriceListItem
     {
@@ -37,6 +47,7 @@ final class SavePriceListItem
         $item->fill($data);
         $item->price_list_id = $list->id;
 
+        // El modelo usa SoftDeletes: un artículo cuyo precio se eliminó puede volver a agregarse a la lista.
         $repeated = PriceListItem::query()->where('price_list_id', $list->id)->where('article_id', $item->article_id)
             ->when($item->exists, fn ($query) => $query->whereKeyNot($item->id))->exists();
 

@@ -12,11 +12,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Lo pedido y aún no recibido en órdenes vigentes no se vuelve a pedir; al cerrar con faltantes o anular, `quantity`
  * baja a lo recibido y el resto vuelve a "Por comprar". Excepción a la regla 5 (sin SoftDeletes, Userstamps ni factory).
  *
+ * Tabla administrative_purchase_order_sources. Pendiente de una fuente = quantity − received_quantity.
+ *
  * @property int $id
  * @property int $purchase_order_item_id
  * @property int $requisition_item_id
- * @property int $quantity
- * @property int $received_quantity
+ * @property int $quantity Unidades de la línea de la orden asignadas a esta línea de requisición.
+ * @property int $received_quantity Unidades de lo recibido repartidas a esta línea de requisición.
  * @property-read PurchaseOrderItem|null $purchaseOrderItem
  * @property-read RequisitionItem|null $requisitionItem
  */
@@ -31,13 +33,21 @@ final class PurchaseOrderSource extends Model
         return ['quantity' => 'integer', 'received_quantity' => 'integer'];
     }
 
-    /** @return BelongsTo<PurchaseOrderItem, $this> */
+    /**
+     * Línea de la orden de compra.
+     *
+     * @return BelongsTo<PurchaseOrderItem, $this>
+     */
     public function purchaseOrderItem(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrderItem::class);
     }
 
-    /** @return BelongsTo<RequisitionItem, $this> */
+    /**
+     * Línea de requisición cubierta.
+     *
+     * @return BelongsTo<RequisitionItem, $this>
+     */
     public function requisitionItem(): BelongsTo
     {
         return $this->belongsTo(RequisitionItem::class);

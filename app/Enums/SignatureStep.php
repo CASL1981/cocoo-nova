@@ -7,7 +7,7 @@ namespace App\Enums;
 use App\Enums\Concerns\HasLabelOptions;
 
 /**
- * Paso de un documento que se firma electrónicamente (con reautenticación por contraseña).
+ * Paso de un documento que se firma electrónicamente (con reautenticación por contraseña): FO-300-01 y orden de compra.
  */
 enum SignatureStep: string
 {
@@ -19,6 +19,9 @@ enum SignatureStep: string
     case ApprovalAdministrative = 'approval_administrative';
     case ApprovalCommercial = 'approval_commercial';
     case Management = 'management';
+    // Orden de compra FO-400-28 (solo con la firma electrónica de órdenes activa, AdministrativeSettings).
+    case PurchaseOrderReview = 'purchase_order_review';
+    case PurchaseOrderApproval = 'purchase_order_approval';
 
     public function label(): string
     {
@@ -29,6 +32,8 @@ enum SignatureStep: string
             self::ApprovalAdministrative => 'Aprobación de la vinculación administrativa',
             self::ApprovalCommercial => 'Aprobación de la vinculación comercial',
             self::Management => 'Aprobación de Gerencia',
+            self::PurchaseOrderReview => 'Revisión de la orden de compra',
+            self::PurchaseOrderApproval => 'Aprobación de la orden de compra',
         };
     }
 

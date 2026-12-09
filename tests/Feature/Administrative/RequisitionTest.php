@@ -12,6 +12,7 @@ use Modules\Administrative\App\Actions\GeneratePeriods;
 use Modules\Administrative\App\Actions\ManageRequisitionLines;
 use Modules\Administrative\App\Actions\RequisitionWorkflow;
 use Modules\Administrative\App\Actions\SavePeriod;
+use Modules\Administrative\App\Enums\PeriodStatus;
 use Modules\Administrative\App\Enums\RequisitionStatus;
 use Modules\Administrative\App\Enums\RequisitionType;
 use Modules\Administrative\App\Models\Article;
@@ -298,6 +299,36 @@ it('marca No enviada la ordinaria en borrador al pasar el corte', function (): v
     expect(app(RequisitionWorkflow::class)->markUnsubmitted())->toBe(1)
         ->and($draft->refresh()->status)->toBe(RequisitionStatus::NotSubmitted)
         ->and($extraordinary->refresh()->status)->toBe(RequisitionStatus::Draft);
+});
+
+it('cierra el período con el botón: exige nada por revisar, pasa los borradores a No enviada y se reabre', function (): void {
+    $period = Period::factory()->pastCutoff()->create();
+    $submitted = Requisition::factory()->create(['period_id' => $period->id, 'status' => RequisitionStatus::Submitted]);
+    $extra = Requisition::factory()->create(['period_id' => $period->id, 'type' => RequisitionType::Extraordinary]);
+
+    Livewire::actingAs(userWith(['supply-periods-read']))
+        ->test('administrative::pages.period-index')
+        ->set('selected', [(string) $period->id])
+        ->call('closeSelected')
+        ->assertForbidden();
+
+    $page = Livewire::actingAs(userWith(['supply-periods-read', 'supply-periods-process', 'supply-periods-reverse']))
+        ->test('administrative::pages.period-index')
+        ->set('selected', [(string) $period->id])
+        ->call('closeSelected');
+
+    expect($period->refresh()->isClosed())->toBeFalse();
+
+    $submitted->update(['status' => RequisitionStatus::Rejected]);
+    $page->set('selected', [(string) $period->id])->call('closeSelected');
+
+    expect($period->refresh()->isClosed())->toBeTrue()
+        ->and($extra->refresh()->status)->toBe(RequisitionStatus::NotSubmitted)
+        ->and($extra->load('period')->isEditable())->toBeFalse();
+
+    $page->set('selected', [(string) $period->id])->call('reopenSelected');
+
+    expect($period->refresh()->status)->toBe(PeriodStatus::Open);
 });
 
 it('Administrativa habilita una extraordinaria con justificación para un empleado', function (): void {

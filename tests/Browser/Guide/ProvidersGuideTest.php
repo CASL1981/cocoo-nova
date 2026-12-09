@@ -31,6 +31,9 @@ use App\Settings\CompanySettings;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Illuminate\Support\Str;
+use Modules\Administrative\App\Actions\ReevaluationWorkflow;
+use Modules\Administrative\App\Models\EvaluationCriterion;
+use Modules\Administrative\App\Models\ReevaluationCriterion;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 
@@ -52,6 +55,17 @@ function providersGuideCatalogs(): array
 
     $activity = EconomicActivity::create(['code' => '4761', 'description' => 'Comercio al por menor de libros, periódicos, y materiales y artículos de papelería y escritorio']);
     EconomicActivity::create(['code' => '8121', 'description' => 'Limpieza general interior de edificios']);
+
+    // Criterios de evaluación FO-400-37 (catálogo del formato): todo proveedor administrativo tiene uno.
+    foreach ([
+        ['good', 'Suministro de elementos y útiles de oficina, papelería y cafetería', 'low', 'Evaluación inicial y reevaluación o seguimiento a las órdenes de compra o prestación de servicio, según aplique'],
+        ['good', 'Suministro de dotación', 'low', 'Seguimiento a contratos u órdenes de prestación de servicio, si aplica'],
+        ['service', 'Fumigación', 'high', 'Evaluación inicial y reevaluación'],
+        ['service', 'Litografía', 'medium', 'ANEXO 2. Encuesta de satisfacción de servicios prestados, FO-300-01, datos generales del proveedor'],
+        ['service', 'Vigilancia', 'high', 'Evaluación inicial y reevaluación'],
+    ] as [$type, $description, $impact, $followUp]) {
+        EvaluationCriterion::create(['supply_type' => $type, 'description' => $description, 'impact' => $impact, 'follow_up' => $followUp, 'status' => 'active']);
+    }
 
     return [
         'department' => $department,
@@ -106,6 +120,7 @@ function providersGuideWithForm(array $catalogs, array $provider, ProviderVersio
 
     return ProviderLinkage::factory()->scope($scope)->create([
         'provider_id' => $model->id,
+        'evaluation_criterion_id' => EvaluationCriterion::requiredFor($scope) ? EvaluationCriterion::query()->orderBy('id')->value('id') : null,
         'status' => $status === ProviderVersionStatus::Approved ? ProviderLinkageStatus::Active : ProviderLinkageStatus::Pending,
         'approved_at' => $status === ProviderVersionStatus::Approved ? now() : null,
         'payment_condition' => 'Crédito',
@@ -128,6 +143,7 @@ function providersGuideBasic(array $catalogs, array $attributes): ProviderLinkag
 
     return ProviderLinkage::factory()->scope(ProviderScope::Administrative)->active()->create([
         'provider_id' => $provider->id,
+        'evaluation_criterion_id' => EvaluationCriterion::query()->orderBy('id')->value('id'),
         'payment_condition' => 'Contado',
         'payment_term' => 'Contado',
     ]);
@@ -258,14 +274,16 @@ it('genera las capturas del proveedor básico', function (): void {
     $page->type('#basic-address', 'Calle 31 # 2-45, local 3');
     $page->type('#basic-phone', '3157778899');
     $page->type('#basic-email', 'ventas@tintasdelsinu.test');
+    chooseSearchable($page, '#basic-criterion', 'Suministro de elementos y útiles de oficina, papelería y cafetería (Bien · impacto Bajo)');
     $page->select('#basic-payment-condition', 'Crédito');
     $page->select('#basic-payment-term', '30 días');
     $page->wait(0.5);
     guideShot($page, 'providers-basic/04-filled-form', [
         ['#basic-name', '1'],
-        ['#basic-department', '2'],
-        ['#basic-payment-condition', '3'],
-        ['.app-modal.show .app-modal-submit', '4'],
+        ['#basic-criterion', '2'],
+        ['#basic-department', '3'],
+        ['#basic-payment-condition', '4'],
+        ['.app-modal.show .app-modal-submit', '5'],
     ], '.app-modal.show .modal-content');
 
     // 5. Editar: seleccionar la fila y usar el lápiz.
@@ -699,8 +717,9 @@ it('genera las capturas de la actualización anual, vinculación y estado', func
     providersGuideClick($page, 'button[wire\\:click="openTerms"]');
     $page->assertSee('Condiciones del proceso');
     guideShot($page, 'providers-maintenance/06-terms', [
-        ['#terms-condition', '1'],
-        ['#terms-term', '2'],
+        ['#terms-criterion', '1'],
+        ['#terms-condition', '2'],
+        ['#terms-term', '3'],
     ], '.app-modal.show .modal-content');
 
 });
@@ -715,4 +734,118 @@ it('genera la captura de los datos reservados', function (): void {
     guideShot($page, 'providers-maintenance/07-sensitive-hidden', [
         ['.document-section:has(.bi-lock)', '1'],
     ], '.card:not(.document-header):has(> .card-body > .document-sections)');
+});
+
+it('genera las capturas de los criterios de evaluación', function (): void {
+    $catalogs = providersGuideCatalogs();
+    providersGuideList($catalogs);
+    $this->actingAs(providersGuideAdmin());
+
+    // 1. Listado del FO-400-37 con impacto, seguimiento y proveedores que lo usan.
+    $page = providersGuideVisit('/administrative/provider-evaluation/criteria', 1440, 900);
+    $page->assertSee('Fumigación')->wait(1);
+    guideShot($page, 'providers-evaluation-criteria/01-list', [
+        ['button[aria-label="Agregar"]', '1'],
+        ['table thead th:nth-child(4)', '2'],
+        ['table thead th:nth-child(5)', '3'],
+        ['table thead th:nth-child(6)', '4'],
+    ], '.card');
+
+    // 2. Modal de un criterio.
+    $page = providersGuideVisit('/administrative/provider-evaluation/criteria', 1440, 1200);
+    providersGuideClick($page, 'button[aria-label="Agregar"]');
+    $page->assertSee('Agregar criterio');
+    $page->select('#criterion-supply-type', 'Servicio');
+    $page->type('#criterion-description', 'Mantenimiento de aires acondicionados');
+    $page->select('#criterion-impact', 'Alto (2)');
+    chooseSearchable($page, '#criterion-follow-up', 'Evaluación inicial y reevaluación');
+    $page->wait(0.5);
+    guideShot($page, 'providers-evaluation-criteria/02-form', [
+        ['#criterion-supply-type', '1'],
+        ['#criterion-description', '2'],
+        ['#criterion-impact', '3'],
+        ['#criterion-follow-up', '4'],
+    ], '.app-modal.show .modal-content');
+});
+
+it('genera las capturas de la reevaluación de proveedores', function (): void {
+    $catalogs = providersGuideCatalogs();
+    $this->actingAs(providersGuideAdmin());
+
+    // Criterios del formato FO-400-38 v4.
+    foreach ([
+        ['Tiempo de entrega del producto', 'Entrega en el tiempo pactado', 25, 'Mayor al tiempo pactado', 'Igual al tiempo pactado', 'Menor al tiempo pactado'],
+        ['Precio', 'Sostenimiento del precio ofrecido', 25, 'Incumplimiento del precio pactado', 'Cumplimiento del precio pactado', 'Mejora del precio pactado'],
+        ['Condiciones de pago', 'Cumplimiento de las condiciones de pago pactadas', 5, 'Incumplimiento', 'Cumplimiento', 'Mejora'],
+        ['Calidad del producto', 'Dentro de los requisitos exigidos', 25, 'Devolución por no calidad', 'Dentro de los requisitos exigidos', 'Supera los requisitos exigidos'],
+        ['Garantía', 'Garantía, valor agregado y servicio posventa', 10, 'Incumplimiento de la garantía', 'Cumplimiento de la garantía', 'Mejora de la garantía'],
+        ['Cumplimiento de los requisitos legales del SG-SST', 'Normatividad de SST según la naturaleza del negocio', 10, 'No cumple', 'Cumple parcialmente', 'Cumple satisfactoriamente'],
+    ] as $index => [$name, $description, $weight, $low, $mid, $high]) {
+        ReevaluationCriterion::create(['sort_order' => $index + 1, 'name' => $name, 'description' => $description, 'weight' => $weight,
+            'low_label' => $low, 'low_value' => 1, 'mid_label' => $mid, 'mid_value' => 4, 'high_label' => $high, 'high_value' => 5, 'status' => 'active']);
+    }
+
+    // Proveedores de impacto alto: uno ya reevaluado el año pasado y dos pendientes de este año.
+    $high = EvaluationCriterion::where('description', 'Fumigación')->sole();
+    $vigilance = EvaluationCriterion::where('description', 'Vigilancia')->sole();
+    $fumigation = providersGuideBasic($catalogs, ['identification' => '900246810', 'name' => 'FUMIGACIONES DEL SINÚ S.A.S.']);
+    $fumigation->update(['evaluation_criterion_id' => $high->id]);
+    $security = providersGuideBasic($catalogs, ['identification' => '900135246', 'name' => 'SEGURIDAD CÓRDOBA LTDA.']);
+    $security->update(['evaluation_criterion_id' => $vigilance->id]);
+
+    $workflow = app(ReevaluationWorkflow::class);
+    $previous = $workflow->create($security, now()->subYear()->month(7)->day(15)->toDateString());
+    foreach ($previous->items()->get()->values() as $position => $item) {
+        $workflow->score($previous, $item->id, [4, 4, 5, 4, 4, 3][$position]);
+    }
+    $workflow->finalize($previous, auth()->user());
+
+    // 1. Criterios de reevaluación.
+    $page = providersGuideVisit('/administrative/provider-evaluation/reevaluation-criteria', 1440, 900);
+    $page->assertSee('Calidad del producto')->wait(1);
+    guideShot($page, 'providers-reevaluations/01-criteria', [
+        ['#reevaluation-weight-total', '1'],
+        ['button[aria-label="Agregar"]', '2'],
+        ['table thead th:nth-child(5)', '3'],
+    ], '.card');
+
+    // 2. Listado con los pendientes del año.
+    $page = providersGuideVisit('/administrative/provider-evaluation/reevaluations', 1440, 900);
+    $page->assertSee('SEGURIDAD CÓRDOBA LTDA.')->wait(1);
+    providersGuideClick($page, '#reevaluations-pending button', 0.6);
+    guideShot($page, 'providers-reevaluations/02-list', [
+        ['#reevaluations-pending', '1'],
+        ['button[aria-label="Agregar"]', '2'],
+        ['table thead th:nth-child(6)', '3'],
+    ], '.card');
+
+    // 3. Calificación en Borrador.
+    $draft = $workflow->create($fumigation, now()->toDateString());
+    $items = $draft->items()->get()->values();
+    foreach ([4, 4, 4, 3] as $position => $scale) {
+        $workflow->score($draft, $items[$position]->id, $scale);
+    }
+    $workflow->updateHeader($draft, ['evaluated_on' => now()->toDateString(), 'supply_description' => 'Fumigación de sedes',
+        'conditions' => null, 'observations' => 'Cumple la frecuencia pactada; el informe de la última visita llegó con retraso.']);
+    $page = providersGuideVisit('/administrative/provider-evaluation/reevaluations/'.$draft->id, 1440, 1400);
+    $page->assertSee('Criterios para la calificación de desempeño');
+    providersGuideClick($page, '#reevaluation-item-'.$items[4]->id.'-4', 0.8);
+    providersGuideClick($page, '#reevaluation-item-'.$items[5]->id.'-3', 0.8);
+    guideShot($page, 'providers-reevaluations/03-scoring', [
+        ['#reevaluation-item-'.$items[5]->id.'-3', '1'],
+        ['#reevaluation-items thead th:nth-child(5)', '2'],
+        ['#reevaluation-score', '3'],
+        ['#reevaluation-edit-header', '4'],
+        ['#reevaluation-document-form', '5'],
+    ]);
+
+    // 4. Finalizada.
+    $workflow->finalize($draft->fresh(), auth()->user());
+    $page = providersGuideVisit('/administrative/provider-evaluation/reevaluations/'.$draft->id, 1440, 900);
+    $page->assertSee('Finalizada');
+    guideShot($page, 'providers-reevaluations/04-finalized', [
+        ['#reevaluation-result', '1'],
+        ['#reevaluation-reopen', '2'],
+        ['#reevaluation-pdf', '3'],
+    ], '.document-header');
 });

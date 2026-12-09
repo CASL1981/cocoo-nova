@@ -237,17 +237,17 @@ it('avisa al director al enviar, al empleado al revisar y una sola vez el plazo 
     $manager = userWith(['supply-periods-read', 'supply-periods-process']);
 
     $requisition = sentRequisition($this->employee, $this->period);
-    Notification::assertSentTo($this->director, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Requisición por revisar' && ! $notice->mail);
+    Notification::assertSentTo($this->director, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Requisición por revisar' && $notice->mail === null);
 
     $this->travelTo($this->period->review_deadline_on->addDay());
     expect(app(RequisitionReview::class)->notifyExpired())->toBe(1)
         ->and(app(RequisitionReview::class)->notifyExpired())->toBe(0);
-    Notification::assertSentTo($this->director, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Venció el plazo de revisión' && $notice->mail);
+    Notification::assertSentTo($this->director, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Venció el plazo de revisión' && $notice->mail !== null);
     Notification::assertSentTo($manager, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Requisiciones con la revisión vencida');
 
     $this->actingAs($manager);
     app(RequisitionReview::class)->approveOnExpiry($requisition, 'Permiso', 'Sin revisión del director.');
-    Notification::assertSentTo($this->employee, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Revisión de tu requisición' && $notice->mail);
+    Notification::assertSentTo($this->employee, SystemNotice::class, fn (SystemNotice $notice) => $notice->title === 'Revisión de tu requisición' && $notice->mail !== null);
 });
 
 it('sin director, avisa a los gestores configurados por cargo', function (): void {

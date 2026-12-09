@@ -19,7 +19,11 @@ use Modules\Administrative\App\Livewire\Forms\PriceListForm;
 use Modules\Administrative\App\Models\PriceList;
 
 /**
- * Modal de creación y edición del encabezado de una lista de precios.
+ * Modal de creación y edición del encabezado de una lista de precios (proveedor, nombre y vigencia).
+ *
+ * Escucha `open-price-list-create` y `open-price-list-edit` (del panel de listas) y emite
+ * `price-list-saved` con el id guardado, para que el panel la seleccione. Permisos de la línea
+ * `price-lists` vía PriceListPolicy.
  */
 final class PriceListFormModal extends Component
 {
@@ -27,6 +31,11 @@ final class PriceListFormModal extends Component
 
     public PriceListForm $form;
 
+    /**
+     * Abre el modal para crear una lista. Autoriza `create` (`price-lists-create`).
+     * Propone por defecto la vigencia del año calendario en curso (01/01 a 31/12), porque los
+     * proveedores suelen fijar precios por año.
+     */
     #[On('open-price-list-create')]
     public function openCreate(): void
     {
@@ -36,6 +45,11 @@ final class PriceListFormModal extends Component
         $this->form->valid_to = now()->endOfYear()->toDateString();
     }
 
+    /**
+     * Abre el modal con el encabezado de la lista. Autoriza `update` (`price-lists-update`).
+     *
+     * @param  int  $priceListId  Id de la lista enviada por el panel.
+     */
     #[On('open-price-list-edit')]
     public function openEdit(int $priceListId): void
     {
@@ -46,19 +60,31 @@ final class PriceListFormModal extends Component
         $this->form->setList($list);
     }
 
+    /**
+     * Limpia formulario y errores al abrir o cerrar el modal.
+     */
     protected function resetModalState(): void
     {
         $this->form->reset();
         $this->resetErrorBag();
     }
 
-    /** @return array<int, string> */
+    /**
+     * Proveedores con vinculación administrativa activa, más el ya guardado en la lista.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function providerOptions(): array
     {
         return PriceList::providerOptions($this->form->list?->provider_id);
     }
 
+    /**
+     * Valida y guarda el encabezado. Reautoriza en el servidor; el cruce de vigencias con otra lista
+     * activa del mismo proveedor lo rechaza SavePriceList y se muestra bajo el campo. Solo los
+     * errores de base de datos (QueryException) se registran en el log.
+     */
     public function save(SavePriceList $savePriceList): void
     {
         $list = $this->form->list;
@@ -86,6 +112,9 @@ final class PriceListFormModal extends Component
         $this->closeModal();
     }
 
+    /**
+     * Vista del modal.
+     */
     public function render(): View
     {
         return view('administrative::livewire.price-lists.price-list-form-modal');

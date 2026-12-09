@@ -31,6 +31,8 @@ beforeEach(function (): void {
     }
     app(AdministrativeSettings::class)->fill(['delivery_mode' => 'multiple', 'receipt_alert_business_days' => 5])->save();
 
+    // El período se crea con la fecha que usan las pruebas (pastCutoff() es relativo a hoy).
+    $this->travelTo('2026-11-23 08:00');
     $this->period = Period::factory()->pastCutoff()->create();
     $this->process = Process::factory()->create(['name' => 'Financiero']);
     $this->point = ServicePoint::factory()->create(['code' => '1100', 'name' => 'FARMACIA CENTRO']);

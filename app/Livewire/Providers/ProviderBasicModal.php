@@ -27,6 +27,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 /**
  * Modal del registro básico de proveedores (sin FO-300-01): compras menores a 2 SMMLV.
@@ -135,9 +136,11 @@ final class ProviderBasicModal extends Component
         Gate::authorize('create', [ProviderLinkage::class, $this->scopeEnum()]);
 
         try {
-            $linkage = $workflow->link(Provider::findOrFail($this->existingProviderId), $this->scopeEnum());
+            $linkage = $workflow->link(Provider::findOrFail($this->existingProviderId), $this->scopeEnum(), $this->form->evaluation_criterion_id);
         } catch (ValidationException $exception) {
-            $this->addError('form.identification', collect($exception->errors())->flatten()->first());
+            foreach ($exception->errors() as $field => $messages) {
+                $this->addError($field === 'evaluation_criterion_id' ? 'form.evaluation_criterion_id' : 'form.identification', $messages[0]);
+            }
 
             return;
         }
@@ -172,6 +175,17 @@ final class ProviderBasicModal extends Component
             'condition' => CharacteristicOption::forCharacteristicCode(ProviderLinkage::PAYMENT_CONDITION_CHARACTERISTIC_CODE)->all(),
             'term' => CharacteristicOption::forCharacteristicCode(ProviderLinkage::PAYMENT_TERM_CHARACTERISTIC_CODE)->all(),
         ];
+    }
+
+    /**
+     * Criterios de evaluación FO-400-37 activos, más el ya guardado.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function criterionOptions(): array
+    {
+        return EvaluationCriterion::options($this->form->linkage?->evaluation_criterion_id);
     }
 
     public function save(SaveProviderBasic $action): void

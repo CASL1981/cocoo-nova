@@ -4,6 +4,7 @@
 --}}
 @use('App\Enums\IdentityDocumentType')
 @use('App\Enums\PersonType')
+@use('App\Models\ProviderLinkage')
 @use('App\Models\ProviderVersionDocument')
 @use('App\Enums\ProviderFormStatus')
 @use('App\Enums\ProviderVersionStatus')
@@ -87,6 +88,32 @@
             @endif
             <x-document.field label="Condición de pago" :value="$linkage->payment_condition" />
             <x-document.field label="Plazo de pago" :value="$linkage->payment_term" />
+            @if (\Modules\Administrative\App\Models\EvaluationCriterion::requiredFor($scope))
+                <x-document.field label="Criterio de evaluación">
+                    @if ($linkage->evaluationCriterion)
+                        <span class="badge {{ $linkage->evaluationCriterion->impact->badgeClass() }} me-1">Impacto {{ $linkage->evaluationCriterion->impact->label() }}</span>
+                        {{ $linkage->evaluationCriterion->description }}
+                        <small class="d-block text-body-secondary">{{ $linkage->evaluationCriterion->follow_up }}</small>
+                    @else
+                        <span class="badge bg-warning text-dark" id="provider-criterion-missing">Sin criterio</span>
+                        <small class="d-block text-body-secondary">Asígnalo en Condiciones: es obligatorio para los proveedores administrativos.</small>
+                    @endif
+                </x-document.field>
+                @if ($linkage->evaluationCriterion?->impact === \Modules\Administrative\App\Enums\ProviderImpact::High || $this->latestReevaluation)
+                    <x-document.field label="Última reevaluación">
+                        @if ($reevaluation = $this->latestReevaluation)
+                            @can('view', $reevaluation)
+                                <a href="{{ route('provider-reevaluations.show', $reevaluation) }}" wire:navigate>{{ $reevaluation->year }}</a>
+                            @else
+                                {{ $reevaluation->year }}
+                            @endcan
+                            · @if ($reevaluation->result)<span class="badge {{ $reevaluation->result->badgeClass() }}" id="provider-reevaluation-result">{{ $reevaluation->scoreLabel() }} · {{ $reevaluation->result->label() }}</span>@else <span class="badge bg-secondary">{{ $reevaluation->status->label() }}</span>@endif
+                        @else
+                            <span class="text-body-secondary">Sin reevaluación (impacto alto: se reevalúa una vez al año).</span>
+                        @endif
+                    </x-document.field>
+                @endif
+            @endif
             <x-document.field label="Aprobada el" :value="$date($linkage->approved_at)" />
         </x-document.section>
 
@@ -732,8 +759,14 @@
             <div class="row g-3">
                 @if ($termsForm->commercial)
                     <div class="col-12">
-                        <x-forms.select name="termsForm.commercial_segment" id="terms-segment" label="Segmento comercial"
-                                        :options="$options['commercial_segment']" placeholder="Sin segmento" />
+                        <x-forms.select name="termsForm.commercial_segment" id="terms-segment" label="Segmento comercial" required
+                                        :options="ProviderLinkage::segmentOptions($termsForm->savedSegment)" placeholder="Seleccione" />
+                    </div>
+                @endif
+                @if ($termsForm->requiresCriterion)
+                    <div class="col-12">
+                        <x-forms.searchable-select name="termsForm.evaluation_criterion_id" id="terms-criterion" label="Criterio de evaluación (FO-400-37)" required
+                                                   :options="$this->criterionOptions" placeholder="Seleccione…" />
                     </div>
                 @endif
                 <div class="col-md-6">

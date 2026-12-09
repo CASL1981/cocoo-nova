@@ -30,15 +30,22 @@ final class ArticleForm extends Form
 
     public string $unit = '';
 
+    // int|string porque el select envía el id como texto; payload() lo convierte a entero.
     public int|string|null $preferred_provider_id = null;
 
+    // Por defecto el artículo NO maneja kardex (inventario propio): se compra para entregar.
     public bool $is_stocked = false;
 
     // Stock mínimo del kardex (solo inventario propio); vacío = sin alerta.
     public int|string|null $min_stock = null;
 
+    // Tope de cantidad que un empleado puede pedir POR MES; en la requisición se multiplica por los
+    // meses del período (ej. tope 2 en un período bimestral = máximo 4). Vacío = sin tope.
     public int|string|null $max_request_quantity = null;
 
+    /**
+     * Carga en el formulario los datos del artículo a editar.
+     */
     public function setArticle(Article $article): void
     {
         $this->article = $article;
@@ -55,7 +62,16 @@ final class ArticleForm extends Form
         ]);
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas de validación:
+     * - nombre único entre TODOS los artículos, incluidos los eliminados (la tabla no filtra
+     *   deleted_at), ignorando el propio al editar;
+     * - categoría, unidad y proveedor solo de las listas vigentes (más el valor ya guardado), para
+     *   que no se envíen valores manipulados desde el navegador;
+     * - stock mínimo entre 0 y 10.000.000 y tope mensual entre 1 y 100.000 (vacío = sin valor).
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [
@@ -92,7 +108,10 @@ final class ArticleForm extends Form
     }
 
     /**
-     * Datos validados y limpios listos para persistir; el nombre se valida ya en mayúscula.
+     * Datos validados y limpios listos para persistir; el nombre se valida ya en mayúscula
+     * (normalizeName antes de validar, así la regla unique compara el valor que se guardará).
+     * Convierte el proveedor y el tope a entero y descarta el stock mínimo si el artículo no
+     * maneja kardex.
      *
      * @return array<string, mixed>
      */

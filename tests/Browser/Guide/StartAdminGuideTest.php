@@ -190,6 +190,24 @@ it('genera la captura de la pantalla de Inicio con sus accesos directos', functi
     ], '#page_layout');
 });
 
+it('genera la captura de la pestaña Notificaciones por correo', function (): void {
+    // Solicitante y Administrativa (el administrador tiene supply-periods-process); un aviso apagado.
+    $admin = startGuideAdmin();
+    $admin->forceFill(['can_request_supplies' => true, 'mail_opt_outs' => ['requisition_receipt_issue']])->save();
+    $this->actingAs($admin);
+
+    $page = visit('/settings/notifications')->resize(1440, 900);
+    $page->wait(1);
+
+    guideShot($page, 'getting-started/12-mail-notifications', [
+        ['#settings-notifications-tab', '1'],
+        ['#mail-group-requisition_requester .card-header', '2'],
+        ['#mail-requisition_review_result', '3'],
+        ['#mail-group-requisition_requester .badge', '4'],
+        ['#mail-notifications-enable-all', '5'],
+    ], '#page_layout');
+});
+
 it('genera la captura del buscador de menús y abre la pantalla con el teclado', function (): void {
     $this->actingAs(startGuideAdmin());
 

@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Support\ProviderApprovalRules;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 /**
  * Punto único del flujo de una versión del formato FO-300-01 y de las vinculaciones.
@@ -91,11 +92,15 @@ final class ProviderWorkflow
      * (Administrativo) la vinculación queda activa de inmediato. En los que lo exigen (Comercial),
      * si hay una versión en trámite la nueva vinculación se suma a su aprobación; si el formato de
      * este año ya está aprobado, el director la aprueba sobre la versión vigente; si no, se abre
-     * una actualización (o el primer FO-300-01 de un proveedor básico) en Borrador.
+     * una actualización (o el primer FO-300-01 de un proveedor básico) en Borrador. La vinculación administrativa
+     * exige su criterio de evaluación FO-400-37 ($evaluationCriterionId) y la comercial su segmento ($commercialSegment).
      */
-    public function link(Provider $provider, ProviderScope $scope): ProviderLinkage
+    public function link(Provider $provider, ProviderScope $scope, mixed $evaluationCriterionId = null, mixed $commercialSegment = null): ProviderLinkage
     {
-        return DB::transaction(function () use ($provider, $scope): ProviderLinkage {
+        $criterionId = EvaluationCriterion::ensureFor($scope, $evaluationCriterionId);
+        $segment = ProviderLinkage::ensureSegmentFor($scope, $commercialSegment);
+
+        return DB::transaction(function () use ($provider, $scope, $criterionId, $segment): ProviderLinkage {
             $linkage = ProviderLinkage::withTrashed()->where('provider_id', $provider->id)->where('scope', $scope)->first();
 
             if ($linkage !== null && ! $linkage->trashed() && $linkage->status !== ProviderLinkageStatus::Rejected) {
@@ -103,6 +108,8 @@ final class ProviderWorkflow
             }
 
             $linkage ??= new ProviderLinkage(['provider_id' => $provider->id, 'scope' => $scope]);
+            $linkage->evaluation_criterion_id = $criterionId ?? $linkage->evaluation_criterion_id;
+            $linkage->commercial_segment = $segment ?? $linkage->commercial_segment;
 
             // Un proceso que no exige el formato (Administrativo) vincula de inmediato, sin aprobación.
             if (! $scope->requiresForm()) {
@@ -174,6 +181,14 @@ final class ProviderWorkflow
             }
 
             // Formato natural: la persona PEP con quien tiene relación se registra en el grupo familiar.
+            // Segmento comercial obligatorio (2026-12-09): la vinculación comercial en trámite debe tenerlo.
+            $commercialWithoutSegment = ProviderLinkage::query()->where('provider_id', $version->provider_id)->where('scope', ProviderScope::Commercial)
+                ->where('status', '!=', ProviderLinkageStatus::Rejected)->whereNull('commercial_segment')->exists();
+
+            if ($commercialWithoutSegment) {
+                throw ValidationException::withMessages(['version' => 'Seleccione el segmento comercial del proveedor (Fabricante, Distribuidor o Laboratorio) antes de enviar.']);
+            }
+
             if ($version->isNatural() && $version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
                 throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agréguelo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
             }

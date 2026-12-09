@@ -13,17 +13,23 @@ use Modules\Administrative\App\Models\PurchaseOrderItem;
 
 /**
  * PDF de la orden de compra, copia del formato físico FO-400-28 versión 10 (doc/FO-400-28 Orden de Compra V10.xls):
- * encabezado con los datos de la empresa, líneas agrupadas por C.U. con su subtotal (una factura por C.U.), una línea
+ * encabezado y pie repetidos en cada hoja (2026-11-24), líneas agrupadas por C.U. con su subtotal (una factura por C.U.), una línea
  * de IVA por tarifa (decisión del 2026-11-20), condiciones, sitio y tiempo de entrega y los recuadros Revisado /
- * Aprobado / Aceptado (hoy se firman a mano). Marca "BORRADOR" mientras no esté aprobada.
+ * Aprobado / Aceptado en blanco (se firman a mano) o con el sello de la firma electrónica si está activa; totales solo en la última hoja.
+ * Marca "BORRADOR" mientras la orden esté en Borrador o Revisada (aún sin aprobar).
  */
 final class PurchaseOrderPdf
 {
     /** Datos del formato físico vigente: una versión nueva del formato se actualiza aquí. */
     public const FORM = ['code' => 'FO-400-28', 'version' => '10', 'issued_on' => '23/09/2021'];
 
-    public const RELATIONS = ['items.servicePoint:id,code,name,abbreviation', 'reviewer:id,name,lastname', 'approver:id,name,lastname'];
+    /** Relaciones que usa la vista del PDF (C.U. de cada línea, revisor, aprobador y firmas electrónicas), cargadas de una vez. */
+    public const RELATIONS = ['items.servicePoint:id,code,name,abbreviation', 'reviewer:id,name,lastname', 'approver:id,name,lastname', 'signatures'];
 
+    /**
+     * Genera el PDF de la orden en tamaño carta y devuelve su contenido binario (para descargar o adjuntar al correo).
+     * Renderiza primero el documento para poder escribir "Página X de Y" en cada hoja con el lienzo de DomPDF.
+     */
     public static function render(PurchaseOrder $order): string
     {
         $company = app(CompanySettings::class);
@@ -43,11 +49,16 @@ final class PurchaseOrderPdf
         $dompdf->render();
         $canvas = $dompdf->getCanvas();
         $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans');
-        $canvas->page_text($canvas->get_width() - 98, 43, 'Página: {PAGE_NUM} de {PAGE_COUNT}', $font, 6.4, [0, 0, 0]);
+        // Casilla "Página" de la tabla del proveedor en el encabezado (coordenadas en puntos, hoja carta).
+        $canvas->page_text($canvas->get_width() - 86, 108, 'Página {PAGE_NUM} de {PAGE_COUNT}', $font, 6.8, [0, 0, 0]);
 
         return $dompdf->output();
     }
 
+    /**
+     * Nombre del archivo PDF a partir del número visible de la orden en formato slug: el número asignado o, sin
+     * número, "Borrador #id" (ej. "orden-compra-borrador-15.pdf").
+     */
     public static function fileName(PurchaseOrder $order): string
     {
         return 'orden-compra-'.str($order->displayNumber())->slug().'.pdf';
@@ -55,6 +66,9 @@ final class PurchaseOrderPdf
 
     /**
      * Líneas agrupadas por C.U. con su subtotal.
+     *
+     * Ordena las líneas por código de C.U. y descripción; las líneas sin C.U. forman un grupo con etiqueta "—".
+     * Subtotal del grupo = suma de los subtotales (antes de IVA, en pesos enteros) de sus líneas.
      *
      * @return Collection<int, array{label: string, items: Collection<int, PurchaseOrderItem>, subtotal: int}>
      */
@@ -77,6 +91,9 @@ final class PurchaseOrderPdf
 
     /**
      * IVA total por tarifa (una línea por tarifa con IVA).
+     *
+     * Excluye las líneas sin IVA y suma `vat_amount` de las demás por tarifa. La clave es la tarifa sin ceros
+     * sobrantes (19.00 → "19", 2.50 → "2.5"). Ej.: dos líneas al 19 % con IVA de 1.900 y 3.800 → ['19' => 5700].
      *
      * @return array<string, int>
      */

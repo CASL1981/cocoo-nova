@@ -10,6 +10,26 @@ Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.per
         Route::livewire('/{linkage}', 'administrative::pages.administrative-provider-show')->name('show');
     });
 
+// Evaluación de proveedores → Criterios de evaluación (línea provider-evaluation-criteria): catálogo del FO-400-37.
+Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.permission'])
+    ->prefix('administrative/provider-evaluation/criteria')->name('provider-evaluation-criteria.')->group(function (): void {
+        Route::livewire('/', 'administrative::pages.evaluation-criterion-index')->name('index');
+    });
+
+// Criterios de reevaluación (FO-400-38): misma línea de permisos; "reevaluation" no se mapea en module.permission y la
+// página autoriza en mount() con ReevaluationCriterionPolicy::viewAny (provider-evaluation-criteria-read).
+Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.permission'])
+    ->prefix('administrative/provider-evaluation/reevaluation-criteria')->name('provider-evaluation-criteria.')->group(function (): void {
+        Route::livewire('/', 'administrative::pages.reevaluation-criterion-index')->name('reevaluation');
+    });
+
+// Reevaluaciones de proveedores de impacto alto (línea provider-reevaluations, FO-400-38).
+Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.permission'])
+    ->prefix('administrative/provider-evaluation/reevaluations')->name('provider-reevaluations.')->group(function (): void {
+        Route::livewire('/', 'administrative::pages.reevaluation-index')->name('index');
+        Route::livewire('/{reevaluation}', 'administrative::pages.reevaluation-show')->name('show');
+    });
+
 // Artículos de aseo, papelería y cafetería (línea supply-articles) que piden los empleados.
 Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.permission'])
     ->prefix('administrative/articles')->name('supply-articles.')->group(function (): void {

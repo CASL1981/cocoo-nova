@@ -24,12 +24,14 @@ use Modules\Administrative\Database\Factories\PriceListFactory;
  * Regla: dos listas activas del mismo proveedor no pueden cruzar sus vigencias, así en cada fecha
  * hay una sola lista vigente por proveedor (overlaps()). Se aplica al guardar, activar y restaurar.
  *
+ * Tabla administrative_price_lists. Escritura con SavePriceList; duplicar con DuplicatePriceList.
+ *
  * @property int $id
- * @property int $provider_id
+ * @property int $provider_id Proveedor con vinculación administrativa activa.
  * @property string $name
- * @property CarbonImmutable $valid_from
- * @property CarbonImmutable|null $valid_to
- * @property Status $status
+ * @property CarbonImmutable $valid_from Primer día de vigencia (incluido).
+ * @property CarbonImmutable|null $valid_to Último día de vigencia (incluido); null = sin fin de vigencia.
+ * @property Status $status Solo las listas activas cuentan para el precio vigente y para el cruce de vigencias.
  * @property-read Provider|null $provider
  */
 final class PriceList extends Model implements HasToggleableStatus
@@ -37,6 +39,7 @@ final class PriceList extends Model implements HasToggleableStatus
     /** @use HasFactory<PriceListFactory> */
     use HasFactory, SoftDeletes, Userstamps;
 
+    /** Mensaje único cuando se intenta modificar precios de una lista no editable (pricesEditable() = false). */
     public const LOCKED_MESSAGE = 'La lista está inactiva o eliminada: actívala o restáurala para modificar sus precios.';
 
     protected $table = 'administrative_price_lists';
@@ -57,18 +60,30 @@ final class PriceList extends Model implements HasToggleableStatus
         return PriceListFactory::new();
     }
 
-    /** @return BelongsTo<Provider, $this> */
+    /**
+     * Proveedor de la lista (incluye eliminados).
+     *
+     * @return BelongsTo<Provider, $this>
+     */
     public function provider(): BelongsTo
     {
         return $this->belongsTo(Provider::class)->withTrashed();
     }
 
-    /** @return HasMany<PriceListItem, $this> */
+    /**
+     * Precios de la lista (sin los eliminados).
+     *
+     * @return HasMany<PriceListItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(PriceListItem::class);
     }
 
+    /**
+     * Alterna Activo ↔ Inactivo y guarda. La Policy impide activar una lista que se cruce con otra activa
+     * del mismo proveedor; este método no lo valida.
+     */
     public function toggleStatus(): void
     {
         $this->status = $this->status === Status::Active ? Status::Inactive : Status::Active;
@@ -76,7 +91,8 @@ final class PriceList extends Model implements HasToggleableStatus
     }
 
     /**
-     * Listas activas y no eliminadas cuya vigencia cubre la fecha.
+     * Listas activas y no eliminadas cuya vigencia cubre la fecha: valid_from ≤ fecha y (valid_to vacío o
+     * valid_to ≥ fecha). Ej.: lista 01/01/2026 – 31/12/2026 cubre el 31/12/2026 pero no el 01/01/2027.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -91,7 +107,11 @@ final class PriceList extends Model implements HasToggleableStatus
     }
 
     /**
-     * Otra lista activa del mismo proveedor cuya vigencia se cruza con la indicada (o null).
+     * Otra lista activa (y no eliminada) del mismo proveedor cuya vigencia se cruza con la indicada (o null).
+     *
+     * Dos rangos [A_desde, A_hasta] y [B_desde, B_hasta] se cruzan si A_desde ≤ B_hasta y B_desde ≤ A_hasta,
+     * tratando un "hasta" vacío como infinito. $to vacío o null = la vigencia nueva no tiene fin. $ignoreId excluye
+     * la propia lista al editarla. Ej.: existente 01/01–30/06/2026 y nueva desde 01/06/2026 → se cruzan.
      */
     public static function overlapping(int $providerId, CarbonInterface|string $from, CarbonInterface|string|null $to, ?int $ignoreId = null): ?self
     {
@@ -108,7 +128,7 @@ final class PriceList extends Model implements HasToggleableStatus
             ->first();
     }
 
-    /** Esta lista, si estuviera activa, se cruzaría con otra activa del mismo proveedor. */
+    /** Esta lista, si estuviera activa, se cruzaría con otra activa del mismo proveedor (se usa al activar o restaurar). */
     public function overlaps(): bool
     {
         return self::overlapping($this->provider_id, $this->valid_from, $this->valid_to, $this->id) !== null;
@@ -132,7 +152,8 @@ final class PriceList extends Model implements HasToggleableStatus
     }
 
     /**
-     * Proveedores elegibles: vinculación administrativa activa, más el ya guardado ($keepId).
+     * Proveedores elegibles: vinculación administrativa activa, más el ya guardado ($keepId). Misma regla que los
+     * artículos (delegada en Article::providerOptions()): id => "NOMBRE · NIT".
      *
      * @return array<int, string>
      */

@@ -33,6 +33,12 @@ use Modules\Administrative\App\Models\PriceListItem;
  * Panel derecho de Administrativo → Listas de precios: precios de la lista elegida, con importación
  * de la plantilla propia a esa lista.
  *
+ * Eventos: escucha `price-list-selected` (cambia la lista mostrada), `price-list-changed` (la
+ * lista cambió de estado y puede quedar bloqueada) y `price-list-item-saved`; emite
+ * `price-list-item-saved` tras importar para que el panel izquierdo actualice el conteo.
+ * Permisos de la línea `price-lists` vía PriceListItemPolicy; con la lista inactiva o eliminada
+ * (`pricesLocked`) la vista oculta Agregar, Eliminar, Restaurar e Importar.
+ *
  * @property-read PriceList|null $priceList
  * @property-read bool $pricesLocked
  */
@@ -42,9 +48,12 @@ final class PriceListItemList extends Component
         ImportsRows, Notifies, WithPagination;
 
     // Lista cuyos precios se muestran; solo la asigna el servidor por evento.
+    // null = aún no se ha elegido lista: el panel queda vacío (items() devuelve null).
     #[Locked]
     public ?int $priceListId = null;
 
+    // Filtros, paginación, columnas ocultas y orden persistidos en sesión por usuario.
+    // Orden por defecto: precio antes de IVA de menor a mayor.
     #[Session(key: 'price-lists.items.filterCode-{authId}')]
     public string $filterCode = '';
 
@@ -64,21 +73,32 @@ final class PriceListItemList extends Component
     #[Session(key: 'price-lists.items.sortDirection-{authId}')]
     public string $sortDirection = 'asc';
 
+    /**
+     * Autoriza ver los precios (`price-lists-read`).
+     */
     public function mount(): void
     {
         Gate::authorize('viewAny', PriceListItem::class);
     }
 
+    /** Modelo sobre el que actúan las acciones masivas de HasBulkRowActions. */
     protected function rowModelClass(): string
     {
         return PriceListItem::class;
     }
 
+    /** Propiedad #[Computed] que las acciones masivas refrescan tras actuar. */
     protected function computedRowsProperty(): string
     {
         return 'items';
     }
 
+    /**
+     * Muestra los precios de la lista elegida en el panel izquierdo y limpia los filtros de la
+     * lista anterior.
+     *
+     * @param  int  $priceListId  Id de la lista seleccionada.
+     */
     #[On('price-list-selected')]
     public function setPriceList(int $priceListId): void
     {
@@ -108,7 +128,12 @@ final class PriceListItemList extends Component
         unset($this->priceList, $this->pricesLocked, $this->items);
     }
 
-    /** @return Builder<PriceListItem> */
+    /**
+     * Consulta común de la tabla y la exportación: precios de la lista elegida, incluidos los
+     * eliminados (fila roja), con los datos del artículo.
+     *
+     * @return Builder<PriceListItem>
+     */
     protected function baseQuery(): Builder
     {
         return $this->applyColumnFilters(PriceListItem::query()->withTrashed()
@@ -116,7 +141,11 @@ final class PriceListItemList extends Component
             ->where('price_list_id', $this->priceListId));
     }
 
-    /** @return LengthAwarePaginator<int, PriceListItem>|null */
+    /**
+     * Página actual de precios; null mientras no se haya elegido una lista.
+     *
+     * @return LengthAwarePaginator<int, PriceListItem>|null
+     */
     #[Computed]
     public function items(): ?LengthAwarePaginator
     {
@@ -127,29 +156,46 @@ final class PriceListItemList extends Component
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /**
+     * Refresca la tabla tras guardar un precio en el modal (o tras importar).
+     */
     #[On('price-list-item-saved')]
     public function refreshItems(): void
     {
         unset($this->items);
     }
 
-    /** @param Builder<PriceListItem> $query */
+    /**
+     * Filtro de la columna Código: el código del artículo contiene el texto (en mayúscula, como se
+     * guardan los códigos ART-0001).
+     *
+     * @param  Builder<PriceListItem>  $query
+     */
     public function filterByCode(Builder $query, string $value): void
     {
         $query->whereHas('article', fn (Builder $article) => $article->where('code', 'like', '%'.mb_strtoupper($value).'%'));
     }
 
-    /** @param Builder<PriceListItem> $query */
+    /**
+     * Filtro de la columna Artículo: el nombre del artículo contiene el texto.
+     *
+     * @param  Builder<PriceListItem>  $query
+     */
     public function filterByArticle(Builder $query, string $value): void
     {
         $query->whereHas('article', fn (Builder $article) => $article->where('name', 'like', "%{$value}%"));
     }
 
+    /** Columnas ordenables: solo las propias de la tabla de precios (código y artículo son de otra tabla). */
     protected function sortableColumns(): array
     {
         return ['unit_price', 'vat_rate'];
     }
 
+    /**
+     * Importador de la plantilla propia (article_code, unit_price, vat_rate) para la lista abierta;
+     * sin lista elegida responde 403.
+     */
     protected function importer(): RowImporter
     {
         $list = $this->priceList ?? throw new AuthorizationException('Elige una lista.');
@@ -157,13 +203,16 @@ final class PriceListItemList extends Component
         return new PriceListItemImporter($list);
     }
 
-    /** Importar exige el permiso y una lista elegida activa y no eliminada. */
+    /** Importar exige el permiso (`price-lists-import`) y una lista elegida activa y no eliminada. */
     protected function authorizeImport(): void
     {
         Gate::authorize('import', PriceListItem::class);
         abort_if($this->priceList === null || $this->pricesLocked, 403);
     }
 
+    /**
+     * Tras importar: limpia la selección, refresca la tabla y avisa al panel de listas (conteo).
+     */
     protected function afterImport(): void
     {
         $this->clearSelection();
@@ -171,17 +220,24 @@ final class PriceListItemList extends Component
         $this->dispatch('price-list-item-saved');
     }
 
+    /** Nombre del archivo: "precios-" + nombre de la lista en slug ("lista" si no hay ninguna elegida). */
     protected function exportFileName(): string
     {
         return 'precios-'.str($this->priceList->name ?? 'lista')->slug();
     }
 
+    /** Encabezados de la exportación, en el mismo orden que exportRow(). */
     protected function exportHeadings(): array
     {
         return ['Código', 'Artículo', 'Unidad', 'Valor unitario antes de IVA', 'IVA %', 'Valor con IVA', 'Marca', 'Eliminado'];
     }
 
-    /** @param PriceListItem $row */
+    /**
+     * Fila exportada. Valor con IVA = valor unitario × (1 + IVA / 100), redondeado a 2 decimales
+     * (PriceListItem::priceWithVat). Ej.: 10.000 con IVA 19 = 11.900.
+     *
+     * @param  PriceListItem  $row
+     */
     protected function exportRow(Model $row): array
     {
         return [
@@ -190,6 +246,10 @@ final class PriceListItemList extends Component
         ];
     }
 
+    /**
+     * Columnas de la tabla. Código y Artículo filtran con métodos propios (`query`) porque son datos
+     * del artículo relacionado; la marca es la del artículo (las listas no guardan marca propia).
+     */
     protected function columns(): array
     {
         return [
@@ -202,6 +262,7 @@ final class PriceListItemList extends Component
         ];
     }
 
+    /** Vista del panel de precios. */
     public function render(): View
     {
         return view('administrative::livewire.price-lists.price-list-item-list');

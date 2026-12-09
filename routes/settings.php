@@ -8,6 +8,8 @@ Route::middleware(['auth'])->group(function () {
     Route::livewire('settings/profile', 'pages::settings.profile')->name('profile.edit');
     // Accesos directos de Inicio: pestaña propia de la configuración del usuario.
     Route::livewire('settings/shortcuts', 'pages::settings.shortcuts')->name('shortcuts.edit');
+    // Preferencias de correo: cada usuario enciende o apaga los avisos por correo que le pueden llegar.
+    Route::livewire('settings/notifications', 'pages::settings.notifications')->name('notifications.edit');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

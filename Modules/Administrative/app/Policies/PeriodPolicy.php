@@ -20,11 +20,15 @@ final class PeriodPolicy
         restore as private restorePermission;
     }
 
+    /** Slug de la línea de permisos: las habilidades estándar exigen `supply-periods-{acción}`. */
     protected string $module = 'supply-periods';
 
     /**
-     * Restaurar un período eliminado solo si no se cruza con uno vigente (ej. un mensual borrado al pasar a
-     * trimestral no vuelve encima del trimestre).
+     * Restaurar un período eliminado: permiso `supply-periods-reverse` y que no se cruce con un período
+     * no eliminado (ej. un mensual borrado al pasar a trimestral no vuelve encima del trimestre).
+     *
+     * Hay cruce cuando otro período empieza antes o el mismo día en que este termina y termina después
+     * o el mismo día en que este empieza (otro.inicio ≤ este.fin y otro.fin ≥ este.inicio).
      *
      * @param  Period  $model
      */
@@ -37,7 +41,27 @@ final class PeriodPolicy
                 ->doesntExist();
     }
 
-    /** @param Period $model */
+    /**
+     * Cerrar un período (botón de Administrativa): permiso `supply-periods-process`, período no eliminado y no
+     * cerrado. Las demás condiciones (corte vencido, nada por revisar ni entregar) las valida ClosePeriod::close().
+     */
+    public function close(User $actor, Period $period): bool
+    {
+        return $actor->can('supply-periods-process') && ! $period->trashed() && ! $period->isClosed();
+    }
+
+    /** Reabrir un período cerrado: permiso `supply-periods-reverse` y período no eliminado. */
+    public function reopen(User $actor, Period $period): bool
+    {
+        return $actor->can('supply-periods-reverse') && ! $period->trashed() && $period->isClosed();
+    }
+
+    /**
+     * Eliminar un período: permiso `supply-periods-delete` y que no tenga requisiciones, contando también
+     * las eliminadas (conservan la referencia al período).
+     *
+     * @param  Period  $model
+     */
     public function delete(User $actor, Model $model): bool
     {
         return $this->deletePermission($actor, $model) && $model->requisitions()->withTrashed()->doesntExist();

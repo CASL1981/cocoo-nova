@@ -25,8 +25,19 @@ Como **director de un proceso** (o su reemplazo), revisas las requisiciones de a
 2. **Ajustar:** cambia la cantidad aprobada de uno o varios artículos (ver más abajo).
 3. **Rechazar:** rechaza la requisición completa. El motivo es obligatorio.
 4. **Revisión:** quién revisa y el plazo. Revisa los artículos pedidos en la tabla de abajo.
+5. **Alertas de consumo:** cuántas líneas superan el consumo habitual del empleado y cuántos artículos son nuevos para él.
+6. **Consumo:** la marca de cada línea. Pasa el cursor para ver el detalle (ver más abajo).
 
 Revisas cada requisición por separado: no hay aprobación masiva. Puedes revisarla desde que el empleado la envía, sin esperar la fecha de corte.
+
+## Alertas de consumo
+
+Cada línea se compara con lo que el empleado consumió en los **últimos períodos** (por defecto 3): lo aprobado de ese artículo, incluido el historial del sistema anterior, dividido entre los meses de esos períodos.
+
+- **Sobre el consumo** (naranja): lo pedido supera lo esperado para el período (promedio mensual × meses del período) más la tolerancia (por defecto 50 %). Al pasar el cursor ves el promedio, lo esperado, lo pedido y el porcentaje de más. El empleado tuvo que justificarlo en la **Observación** de la línea.
+- **Nuevo para el empleado** (azul): no lo pidió en esos períodos. Es solo para que lo notes; no exige justificación.
+
+Las alertas son informativas: tú decides si apruebas, ajustas o rechazas. No aparecen si el empleado tiene poco historial (requisiciones de la categoría en menos de 2 de esos períodos). El empleado no ve las alertas, solo la exigencia de justificar.
 
 ## Ajustar cantidades
 

@@ -21,6 +21,7 @@ use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 beforeEach(function (): void {
     $this->seed([ProcessSeeder::class, CharacteristicOptionSeeder::class]);
@@ -28,6 +29,7 @@ beforeEach(function (): void {
     $colombia = GeographicLocation::factory()->create(['code' => 'CO', 'name' => 'Colombia']);
     $department = GeographicLocation::factory()->department($colombia)->create(['code' => '23', 'name' => 'Córdoba']);
     $this->municipality = GeographicLocation::factory()->city($department)->create(['code' => '23001', 'name' => 'Montería']);
+    $this->criterion = EvaluationCriterion::factory()->create(['description' => 'Suministro de elementos y útiles de oficina', 'impact' => 'low']);
 });
 
 /** Proveedor básico con vinculación administrativa activa. */
@@ -51,6 +53,9 @@ it('registra un proveedor básico activo, sin FO-300-01', function (): void {
         ->set('form.municipality_id', (string) $this->municipality->id)
         ->set('form.payment_condition', 'Contado')
         ->call('save')
+        ->assertHasErrors('form.evaluation_criterion_id')
+        ->set('form.evaluation_criterion_id', $this->criterion->id)
+        ->call('save')
         ->assertHasNoErrors()
         ->assertSet('show', false);
 
@@ -61,7 +66,8 @@ it('registra un proveedor básico activo, sin FO-300-01', function (): void {
         ->and($provider->formStatus())->toBe(ProviderFormStatus::None)
         ->and($provider->municipality_id)->toBe($this->municipality->id)
         ->and($linkage->status)->toBe(ProviderLinkageStatus::Active)
-        ->and($linkage->payment_condition)->toBe('Contado');
+        ->and($linkage->payment_condition)->toBe('Contado')
+        ->and($linkage->evaluation_criterion_id)->toBe($this->criterion->id);
 });
 
 it('no permite el registro básico en un proceso que exige el formato', function (): void {
@@ -86,9 +92,13 @@ it('edita en el modal básico a un proveedor sin formato', function (): void {
         ->set('form.municipality_id', (string) $this->municipality->id)
         ->set('form.address', 'Nueva dirección')
         ->call('save')
+        ->assertHasErrors('form.evaluation_criterion_id')
+        ->set('form.evaluation_criterion_id', $this->criterion->id)
+        ->call('save')
         ->assertHasNoErrors();
 
-    expect($linkage->provider->fresh()->phone)->toBe('3209998877');
+    expect($linkage->provider->fresh()->phone)->toBe('3209998877')
+        ->and($linkage->fresh()->evaluation_criterion_id)->toBe($this->criterion->id);
 });
 
 it('diligencia el FO-300-01 de un proveedor básico y al aprobarlo queda vigente', function (): void {
@@ -121,9 +131,13 @@ it('vincula de inmediato a Administrativo un proveedor que ya existe en Compras'
     $version = ProviderVersion::factory()->approved()->create();
     ProviderLinkage::factory()->scope(ProviderScope::Commercial)->active()->create(['provider_id' => $version->provider_id]);
 
-    $linkage = app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Administrative);
+    expect(fn () => app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Administrative))
+        ->toThrow(ValidationException::class, 'Elige el criterio de evaluación del proveedor (FO-400-37).');
+
+    $linkage = app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Administrative, $this->criterion->id);
 
     expect($linkage->status)->toBe(ProviderLinkageStatus::Active)
+        ->and($linkage->evaluation_criterion_id)->toBe($this->criterion->id)
         ->and($version->provider->openVersion()->exists())->toBeFalse();
 });
 

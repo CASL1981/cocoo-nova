@@ -25,5 +25,6 @@ Las demás columnas muestran el cargo, el proceso y el C.U. (los de la requisici
 | Entregada parcial | Se le entregó una parte (todo confirmado); falta lo que se compra |
 | Enviada sin confirmar | Tiene entregas sin recibido: no puede crear otra requisición hasta confirmar |
 | Recibida / Recibida con novedad | Confirmó el recibido de todo lo entregado |
+| Cerrada (sistema anterior) | Requisición cargada del sistema anterior como historial de consumo; no tiene seguimiento aquí |
 
 > **Consejo:** para registrar el recibido de un empleado que no puede hacerlo (vacaciones, incapacidad), abre su requisición y usa **Registrar recibido por el empleado** (ver [Consolidado y entregas](guide:supplies-deliveries)).

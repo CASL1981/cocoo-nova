@@ -256,7 +256,7 @@
                                         @endcan
                                     </ul>
                                 </li>
-                                @if (auth()->user()?->canany(['administrative-providers-read', 'supply-articles-read', 'kardex-read', 'price-lists-read', 'supply-periods-read', 'review-requisitions']) || auth()->user()?->can('createOwn', \Modules\Administrative\App\Models\Requisition::class))
+                                @if (auth()->user()?->canany(['administrative-providers-read', 'provider-evaluation-criteria-read', 'provider-reevaluations-read', 'supply-articles-read', 'kardex-read', 'price-lists-read', 'supply-periods-read', 'review-requisitions']) || auth()->user()?->can('createOwn', \Modules\Administrative\App\Models\Requisition::class))
                                     <li class="nav-item">
                                         <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#administrativeModule"
                                             role="button" aria-expanded="false" aria-controls="administrativeModule">
@@ -279,6 +279,45 @@
                                                     </a>
                                                 </li>
                                             @endcan
+                                            {{-- Evaluación de proveedores (tercer nivel): criterios del FO-400-37; luego evaluaciones y reevaluaciones. --}}
+                                            @if (auth()->user()?->canany(['provider-evaluation-criteria-read', 'provider-reevaluations-read']))
+                                                <li class="nav-item">
+                                                    <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#administrativeProviderEvaluation"
+                                                        role="button" aria-expanded="false" aria-controls="administrativeProviderEvaluation">
+                                                        Evaluación de proveedores
+                                                        <i class="right-icon">
+                                                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
+                                                                xmlns="http://www.w3.org/2000/svg">
+                                                                <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
+                                                                    stroke-width="1.5" stroke-linecap="round"
+                                                                    stroke-linejoin="round"></path>
+                                                            </svg>
+                                                        </i>
+                                                    </a>
+                                                    <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
+                                                        id="administrativeProviderEvaluation">
+                                                        @can('provider-evaluation-criteria-read')
+                                                            <li class="nav-item">
+                                                                <a class="nav-link" href="{{ route('provider-evaluation-criteria.index') }}" wire:navigate>
+                                                                    <span class="item-name">Criterios de evaluación</span>
+                                                                </a>
+                                                            </li>
+                                                            <li class="nav-item">
+                                                                <a class="nav-link" href="{{ route('provider-evaluation-criteria.reevaluation') }}" wire:navigate>
+                                                                    <span class="item-name">Criterios de reevaluación</span>
+                                                                </a>
+                                                            </li>
+                                                        @endcan
+                                                        @can('provider-reevaluations-read')
+                                                            <li class="nav-item">
+                                                                <a class="nav-link" href="{{ route('provider-reevaluations.index') }}" wire:navigate>
+                                                                    <span class="item-name">Reevaluaciones</span>
+                                                                </a>
+                                                            </li>
+                                                        @endcan
+                                                    </ul>
+                                                </li>
+                                            @endif
                                             @can('supply-articles-read')
                                                 <li class="nav-item">
                                                     <a class="nav-link" href="{{ route('supply-articles.index') }}" wire:navigate>
@@ -680,6 +719,9 @@
                         </li>
                         <li>
                             <a class="dropdown-item" href="{{ route('security.edit') }}" wire:navigate>Seguridad</a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="{{ route('notifications.edit') }}" wire:navigate id="profile-menu-notifications">Notificaciones por correo</a>
                         </li>
                         <li>
                             <a class="dropdown-item" href="{{ route('guide.index') }}" wire:navigate>Guía de usuario</a>

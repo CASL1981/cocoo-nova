@@ -25,14 +25,16 @@ use Modules\Administrative\Database\Factories\DeliveryFactory;
  *   empleado tenga una entrega sin confirmar (`received_at` vacío) no puede crear ni enviar otra requisición.
  * - El empleado confirma (con o sin novedad); Administrativa puede registrar el recibido por él, con observación.
  *
+ * Tabla administrative_deliveries. Escritura con RequisitionDeliveries (deliver, confirmReceipt).
+ *
  * @property int $id
  * @property int $requisition_id
- * @property CarbonImmutable $delivered_on
+ * @property CarbonImmutable $delivered_on Fecha de la entrega.
  * @property string|null $observations
- * @property CarbonImmutable|null $received_at
- * @property int|null $received_by
- * @property bool $received_on_behalf
- * @property string|null $receipt_issue
+ * @property CarbonImmutable|null $received_at Fecha y hora del recibido; null = sin confirmar (bloquea nuevas requisiciones).
+ * @property int|null $received_by Usuario que confirmó el recibido.
+ * @property bool $received_on_behalf true = lo registró Administrativa en nombre del empleado.
+ * @property string|null $receipt_issue Novedad del recibido (opción de requisition_receipt_issue); null = sin novedad.
  * @property string|null $receipt_observations
  * @property int|null $created_by
  * @property-read Requisition|null $requisition
@@ -68,37 +70,55 @@ final class Delivery extends Model
         return DeliveryFactory::new();
     }
 
-    /** @return BelongsTo<Requisition, $this> */
+    /**
+     * Requisición entregada (incluye eliminadas).
+     *
+     * @return BelongsTo<Requisition, $this>
+     */
     public function requisition(): BelongsTo
     {
         return $this->belongsTo(Requisition::class)->withTrashed();
     }
 
-    /** @return HasMany<DeliveryItem, $this> */
+    /**
+     * Artículos y cantidades de esta entrega.
+     *
+     * @return HasMany<DeliveryItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(DeliveryItem::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que confirmó el recibido (el empleado o Administrativa por él).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by')->withTrashed();
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que registró la entrega (userstamp created_by).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
+    /** Tiene recibido confirmado (received_at con valor). */
     public function isReceived(): bool
     {
         return $this->received_at !== null;
     }
 
     /**
-     * Entregas sin confirmar de un empleado.
+     * Entregas sin confirmar de un empleado (solicitante de la requisición). Si existe alguna, el empleado no puede
+     * crear ni enviar otra requisición.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -109,7 +129,8 @@ final class Delivery extends Model
     }
 
     /**
-     * Opciones de novedad del recibido (activas, más la ya guardada).
+     * Opciones de novedad del recibido (activas, más la ya guardada aunque se haya inactivado). Texto => texto,
+     * en el orden en que las entrega la característica (sin ordenar).
      *
      * @return array<string, string>
      */

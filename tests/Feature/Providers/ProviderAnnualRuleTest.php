@@ -92,7 +92,7 @@ it('vincula otro proceso en el mismo año sobre el formato vigente, sin abrir ot
     ProviderLinkage::factory()->scope(ProviderScope::Administrative)->active()->create(['provider_id' => $version->provider_id]);
     $nextUpdate = $version->provider->fresh()->next_update_on;
 
-    $commercial = app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Commercial);
+    $commercial = app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Commercial, commercialSegment: 'Fabricante');
 
     expect($commercial->status)->toBe(ProviderLinkageStatus::Pending)
         ->and($version->provider->versions()->count())->toBe(1);

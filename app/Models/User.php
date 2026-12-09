@@ -35,6 +35,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int|null $position_id
  * @property bool $can_request_supplies
  * @property list<string>|null $dashboard_shortcuts
+ * @property list<string>|null $mail_opt_outs
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -69,6 +70,8 @@ class User extends Authenticatable implements PasskeyUser
             'must_change_password' => 'boolean',
             'can_request_supplies' => 'boolean',
             'dashboard_shortcuts' => 'array',
+            // Solo lo escribe App\Support\MailPreferences (forceFill): no va en $fillable.
+            'mail_opt_outs' => 'array',
         ];
     }
 

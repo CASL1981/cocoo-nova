@@ -5,14 +5,17 @@ namespace Modules\Administrative\Providers;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
 
+/**
+ * Carga las rutas del módulo Administrativo (routes/web.php y routes/api.php). Los middleware de autenticación y
+ * permisos (auth, ensure.active, module.permission…) se aplican dentro de cada archivo de rutas.
+ */
 class RouteServiceProvider extends ServiceProvider
 {
+    /** Nombre del módulo para resolver la ruta de sus archivos con module_path(). */
     protected string $name = 'Administrative';
 
     /**
-     * Called before routes are registered.
-     *
-     * Register any model bindings or pattern based filters.
+     * Se ejecuta antes de registrar las rutas: aquí irían enlaces de modelos o patrones de parámetros (hoy ninguno).
      */
     public function boot(): void
     {
@@ -20,7 +23,7 @@ class RouteServiceProvider extends ServiceProvider
     }
 
     /**
-     * Define the routes for the application.
+     * Registra las rutas del módulo: primero las de API y luego las web.
      */
     public function map(): void
     {
@@ -29,9 +32,7 @@ class RouteServiceProvider extends ServiceProvider
     }
 
     /**
-     * Define the "web" routes for the application.
-     *
-     * These routes all receive session state, CSRF protection, etc.
+     * Rutas web: grupo de middleware "web" (sesión, protección CSRF, cookies cifradas).
      */
     protected function mapWebRoutes(): void
     {
@@ -39,9 +40,7 @@ class RouteServiceProvider extends ServiceProvider
     }
 
     /**
-     * Define the "api" routes for the application.
-     *
-     * These routes are typically stateless.
+     * Rutas de API: middleware "api" (sin estado), URL con prefijo /api y nombres con prefijo "api.".
      */
     protected function mapApiRoutes(): void
     {

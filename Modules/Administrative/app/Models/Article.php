@@ -30,21 +30,23 @@ use Modules\Administrative\Database\Factories\ArticleFactory;
  * El nombre se guarda en mayúscula y es único. Los artículos de inventario propio (is_stocked) se
  * entregan desde el kardex; los demás se compran al proveedor del artículo.
  *
+ * Tabla administrative_articles. Escritura con SaveArticle (asigna el código y valida el nombre único).
+ *
  * @property int $id
- * @property string $code
- * @property string $name
+ * @property string $code Consecutivo ART-0001 asignado al crear; nunca cambia.
+ * @property string $name Nombre en MAYÚSCULA, único incluidos los eliminados (normalizeName()).
  * @property string|null $brand
  * @property string|null $description
- * @property string $category
- * @property string $unit
- * @property int $preferred_provider_id
- * @property bool $is_stocked
- * @property int|null $max_request_quantity
- * @property int $stock_quantity
- * @property int|null $min_stock
- * @property string|null $image_path
- * @property list<int>|null $legacy_ids
- * @property Status $status
+ * @property string $category Texto de la opción de supply_article_category (no es llave foránea).
+ * @property string $unit Texto de la opción de supply_article_unit, ej. "CAJA X 20".
+ * @property int $preferred_provider_id Proveedor al que se compra (vinculación administrativa activa).
+ * @property bool $is_stocked true = inventario propio: se entrega desde el kardex y lleva saldo.
+ * @property int|null $max_request_quantity Tope POR MES por requisición; en la requisición se multiplica por los meses del período. null = sin tope.
+ * @property int $stock_quantity Saldo actual del kardex (lo mantiene RegisterKardexMovement; no está en $fillable).
+ * @property int|null $min_stock Saldo mínimo para la alerta de reposición; null = sin alerta.
+ * @property string|null $image_path Ruta de la foto en el disco public (IMAGE_DIRECTORY).
+ * @property list<int>|null $legacy_ids Ids del sistema anterior (solo para cargar el historial de requisiciones).
+ * @property Status $status Activo = se ofrece en las requisiciones.
  * @property-read Provider|null $preferredProvider
  */
 final class Article extends Model implements Duplicable, HasToggleableStatus
@@ -90,24 +92,48 @@ final class Article extends Model implements Duplicable, HasToggleableStatus
         return ArticleFactory::new();
     }
 
-    /** @return BelongsTo<Provider, $this> */
+    /**
+     * Proveedor al que se compra el artículo (incluye eliminados para no perder el dato histórico).
+     *
+     * @return BelongsTo<Provider, $this>
+     */
     public function preferredProvider(): BelongsTo
     {
         return $this->belongsTo(Provider::class, 'preferred_provider_id')->withTrashed();
     }
 
-    /** @return HasMany<KardexMovement, $this> */
+    /**
+     * Movimientos del kardex del artículo (solo tienen los de inventario propio).
+     *
+     * @return HasMany<KardexMovement, $this>
+     */
     public function kardexMovements(): HasMany
     {
         return $this->hasMany(KardexMovement::class);
     }
 
-    /** Saldo en el mínimo o por debajo: hay que reponer (solo si tiene mínimo). */
+    /**
+     * En uso = tiene movimientos de kardex o aparece en una requisición o en una orden de compra. Un artículo en uso
+     * no se elimina (ArticlePolicy::delete): solo se inactiva, para no dejar documentos con un artículo eliminado.
+     * Las listas de precios no cuentan: el precio de un artículo eliminado simplemente deja de usarse.
+     */
+    public function isInUse(): bool
+    {
+        return $this->kardexMovements()->exists()
+            || RequisitionItem::query()->where('article_id', $this->id)->exists()
+            || PurchaseOrderItem::query()->where('article_id', $this->id)->exists();
+    }
+
+    /**
+     * Saldo en el mínimo o por debajo: hay que reponer (solo si tiene mínimo).
+     * Ej.: mínimo 10 → saldo 10 o menos = true; sin mínimo (null) siempre false.
+     */
     public function needsRestock(): bool
     {
         return $this->min_stock !== null && $this->stock_quantity <= $this->min_stock;
     }
 
+    /** Alterna Activo ↔ Inactivo y guarda (botón de estado del listado, HasToggleableStatus). */
     public function toggleStatus(): void
     {
         $this->status = $this->status === Status::Active ? Status::Inactive : Status::Active;
@@ -148,7 +174,8 @@ final class Article extends Model implements Duplicable, HasToggleableStatus
     }
 
     /**
-     * Categorías activas de la característica, más la ya guardada ($keep) aunque se haya inactivado.
+     * Categorías activas de la característica, más la ya guardada ($keep) aunque se haya inactivado, ordenadas
+     * alfabéticamente. Llave y valor son el mismo texto (lo que se guarda en category).
      *
      * @return array<string, string>
      */
@@ -183,7 +210,8 @@ final class Article extends Model implements Duplicable, HasToggleableStatus
     }
 
     /**
-     * Unidades activas de la característica, más la ya guardada ($keep) aunque se haya inactivado.
+     * Unidades activas de la característica, más la ya guardada ($keep) aunque se haya inactivado, ordenadas
+     * alfabéticamente. Llave y valor son el mismo texto (lo que se guarda en unit).
      *
      * @return array<string, string>
      */
@@ -203,6 +231,9 @@ final class Article extends Model implements Duplicable, HasToggleableStatus
     /**
      * Siguiente consecutivo ART-0001 (cuenta los eliminados). Dentro de una transacción bloquea las filas
      * para que dos creaciones simultáneas no repitan código; la llave única de code es la última defensa.
+     *
+     * Cálculo: toma la parte numérica de todos los códigos ART-…, su máximo (0 si no hay) y le suma 1, con
+     * ceros a la izquierda hasta 4 dígitos. Ej.: último ART-0187 → ART-0188; pasado ART-9999 sigue ART-10000.
      */
     public static function nextCode(): string
     {
@@ -235,7 +266,7 @@ final class Article extends Model implements Duplicable, HasToggleableStatus
         }
     }
 
-    /** Nombre normalizado como se guarda: mayúscula y espacios simples. */
+    /** Nombre normalizado como se guarda: mayúscula y espacios simples. Ej.: "  resma   carta " → "RESMA CARTA". */
     public static function normalizeName(string $name): string
     {
         return mb_strtoupper(trim((string) preg_replace('/\s+/u', ' ', $name)));

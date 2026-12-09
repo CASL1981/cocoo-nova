@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\Status;
+use App\Enums\SignatureStep;
 use App\Livewire\Concerns\Notifies;
+use App\Livewire\Concerns\SignsElectronically;
 use App\Models\ServicePoint;
 use App\Support\VatRates;
 use Illuminate\Support\Collection;
@@ -29,11 +31,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Detalle de una orden de compra (FO-400-28, paso 10): encabezado, líneas por C.U., totales y el historial.
  * Borrador: editar encabezado, precios y líneas (purchase-orders-update). Revisar, enviar, recibir y cerrar con
  * faltantes (purchase-orders-process). Aprobar: director del proceso Administrativo. Devolver y anular
- * (purchase-orders-reverse). PDF y Excel con el formato.
+ * (purchase-orders-reverse). PDF y Excel con el formato. Con la firma electrónica de órdenes activa (Parámetros del
+ * proceso), Revisar y Aprobar piden la contraseña (SignsElectronically) y quedan con su código de verificación.
  */
 new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
 {
-    use Notifies;
+    use Notifies, SignsElectronically;
 
     #[Locked]
     public int $orderId;
@@ -60,6 +63,10 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
     /** @var array<string, mixed> */
     public array $line = [];
 
+    // Línea cuyo faltante se libera.
+    #[Locked]
+    public ?int $releaseItemId = null;
+
     public string $email = '';
 
     /** @var array<int|string, int|string|null> */
@@ -80,7 +87,7 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
     #[Computed]
     public function order(): PurchaseOrder
     {
-        return PurchaseOrder::query()->with(['period:id,name', 'reviewer:id,name,lastname', 'approver:id,name,lastname', 'creator:id,name,lastname'])
+        return PurchaseOrder::query()->with(['period:id,name', 'reviewer:id,name,lastname', 'approver:id,name,lastname', 'creator:id,name,lastname', 'signatures'])
             ->findOrFail($this->orderId);
     }
 
@@ -202,15 +209,43 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
 
     // ---- Ciclo de la orden ----
 
+    /** Revisar y aprobar se firman con contraseña (AdministrativeSettings::purchase_order_electronic_signature). */
+    #[Computed]
+    public function signs(): bool
+    {
+        return app(PurchaseOrderWorkflow::class)->signsElectronically();
+    }
+
+    /**
+     * Pasos de la orden que se firman con contraseña.
+     *
+     * @return array<string, array{label: string, warning?: string}>
+     */
+    protected function signatureActions(): array
+    {
+        return $this->signs ? [
+            'review' => ['label' => SignatureStep::PurchaseOrderReview->label(), 'warning' => 'Queda lista para que la apruebe el director del proceso Administrativo.'],
+            'approve' => ['label' => SignatureStep::PurchaseOrderApproval->label(), 'warning' => 'Después se envía al proveedor.'],
+        ] : [];
+    }
+
     public function review(PurchaseOrderWorkflow $workflow): void
     {
         Gate::authorize('review', $this->order);
+
+        if ($this->signs) {
+            $this->ensureSignatureConfirmed();
+        }
         $this->run(fn () => $workflow->review($this->order), 'Orden revisada: quedó lista para aprobar.');
     }
 
     public function approve(PurchaseOrderWorkflow $workflow): void
     {
         Gate::authorize('approve', $this->order);
+
+        if ($this->signs) {
+            $this->ensureSignatureConfirmed();
+        }
 
         try {
             $check = $workflow->approve($this->order);
@@ -248,6 +283,26 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
             'void' => 'Orden anulada: lo que cubría vuelve a Por comprar.',
             default => 'Orden cerrada con faltantes: lo no recibido vuelve a Por comprar.',
         }, ['comment' => 'reason', 'reason' => 'reason']);
+    }
+
+    /** Liberar el faltante de una línea (el proveedor no la entregará): vuelve a Por comprar. */
+    public function openRelease(int $itemId): void
+    {
+        Gate::authorize('handleGoods', $this->order);
+        $item = $this->items->firstWhere('id', $itemId) ?? abort(404);
+        abort_if($item->pendingQuantity() === 0, 404);
+        $this->releaseItemId = $item->id;
+        $this->reason = '';
+        $this->openModal('release');
+    }
+
+    public function saveRelease(PurchaseOrderWorkflow $workflow): void
+    {
+        Gate::authorize('handleGoods', $this->order);
+        $item = $this->items->firstWhere('id', $this->releaseItemId) ?? abort(404);
+        $this->validate(['reason' => ['required', 'string', 'max:1000']], [], ['reason' => 'motivo']);
+
+        $this->run(fn () => $workflow->releaseShortage($item, $this->reason), 'Faltante liberado: vuelve a Por comprar en las requisiciones.', ['reason' => 'reason']);
     }
 
     public function openSend(PurchaseOrderRules $rules): void
@@ -376,14 +431,14 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
             @endcan
             @can('review', $order)
                 <button type="button" class="btn btn-primary btn-sm" id="purchase-order-review"
-                        x-on:click="confirmAction({ title: 'Revisar orden', text: 'Queda lista para que la apruebe el director del proceso Administrativo.', icon: 'question', confirmButtonText: 'Sí, revisada' }).then(() => $wire.review()).catch(() => {})">
-                    <i class="bi bi-clipboard-check"></i> Revisar
+                        @if ($this->signs) wire:click="openSignature('review')" @else x-on:click="confirmAction({ title: 'Revisar orden', text: 'Queda lista para que la apruebe el director del proceso Administrativo.', icon: 'question', confirmButtonText: 'Sí, revisada' }).then(() => $wire.review()).catch(() => {})" @endif>
+                    <i class="bi {{ $this->signs ? 'bi-pen' : 'bi-clipboard-check' }}"></i> {{ $this->signs ? 'Revisar y firmar' : 'Revisar' }}
                 </button>
             @endcan
             @can('approve', $order)
                 <button type="button" class="btn btn-primary btn-sm" id="purchase-order-approve"
-                        x-on:click="confirmAction({ title: 'Aprobar orden', text: 'Total {{ $money($order->total) }}. Después se envía al proveedor.', icon: 'question', confirmButtonText: 'Sí, aprobar' }).then(() => $wire.approve()).catch(() => {})">
-                    <i class="bi bi-check2-circle"></i> Aprobar
+                        @if ($this->signs) wire:click="openSignature('approve')" @else x-on:click="confirmAction({ title: 'Aprobar orden', text: 'Total {{ $money($order->total) }}. Después se envía al proveedor.', icon: 'question', confirmButtonText: 'Sí, aprobar' }).then(() => $wire.approve()).catch(() => {})" @endif>
+                    <i class="bi {{ $this->signs ? 'bi-pen' : 'bi-check2-circle' }}"></i> {{ $this->signs ? 'Aprobar y firmar' : 'Aprobar' }}
                 </button>
             @endcan
             @can('handleGoods', $order)
@@ -407,8 +462,9 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
             @endif
         </x-document.section>
         <x-document.section title="Trámite" icon="bi-clipboard-check" id="purchase-order-flow-section">
-            <x-document.field label="Revisó" :value="$order->reviewer ? $order->reviewer->fullName().' · '.$order->reviewed_at?->format('d/m/Y H:i') : null" />
-            <x-document.field label="Aprobó" :value="$order->approver ? $order->approver->fullName().' · '.$order->approved_at?->format('d/m/Y H:i') : null" />
+            @php $reviewSignature = $order->signatureFor(SignatureStep::PurchaseOrderReview); $approvalSignature = $order->signatureFor(SignatureStep::PurchaseOrderApproval); @endphp
+            <x-document.field label="Revisó" :value="$order->reviewer ? $order->reviewer->fullName().' · '.$order->reviewed_at?->format('d/m/Y H:i').($reviewSignature ? ' · firmó ('.$reviewSignature->verification_code.')' : '') : null" />
+            <x-document.field label="Aprobó" :value="$order->approver ? $order->approver->fullName().' · '.$order->approved_at?->format('d/m/Y H:i').($approvalSignature ? ' · firmó ('.$approvalSignature->verification_code.')' : '') : null" />
             <x-document.field label="Enviada a" :value="$order->sent_to ? $order->sent_to.' · '.$order->sent_at?->format('d/m/Y H:i') : null" />
             @if ($order->closing_reason)<x-document.field label="Motivo de cierre" :value="$order->closing_reason" />@endif
         </x-document.section>
@@ -457,8 +513,20 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
                             </td>
                             <td class="text-end text-nowrap" title="{{ number_format((float) $item->vat_rate, 0) }} % · {{ $money($item->unit_vat) }} por unidad">{{ $money($item->vat_amount) }}</td>
                             <td class="text-end text-nowrap fw-semibold">{{ $money($item->total) }}</td>
-                            <td class="text-end">{{ number_format($item->received_quantity) }}</td>
+                            <td class="text-end">{{ number_format($item->received_quantity) }}
+                                @if ($item->released_quantity > 0)
+                                    <div class="small text-danger text-nowrap" title="{{ $item->release_reason }}">Liberado: {{ number_format($item->released_quantity) }}</div>
+                                @endif
+                            </td>
                             <td class="text-end text-nowrap">
+                                @if ($item->pendingQuantity() > 0)
+                                    @can('handleGoods', $order)
+                                        <x-tooltip text="Liberar faltante (el proveedor no lo entregará)">
+                                            <button type="button" class="btn btn-sm btn-outline-warning btn-table-icon" wire:click="openRelease({{ $item->id }})"
+                                                    id="po-release-{{ $item->id }}" aria-label="Liberar faltante de {{ $item->description }}"><i class="bi bi-box-arrow-up-right"></i></button>
+                                        </x-tooltip>
+                                    @endcan
+                                @endif
                                 @if ($this->canEdit)
                                     <x-tooltip text="Cambiar precio">
                                         <button type="button" class="btn btn-sm btn-outline-primary btn-table-icon" wire:click="openPrice({{ $item->id }})" aria-label="Cambiar precio de {{ $item->description }}"><i class="bi bi-currency-dollar"></i></button>
@@ -505,7 +573,7 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
     {{-- Modales: uno a la vez según $modal. --}}
     <x-modal wire-model="modal" :title="match ($modal) {
                 'header' => 'Editar encabezado', 'price' => 'Cambiar precio', 'line' => 'Agregar línea',
-                'send' => 'Enviar al proveedor', 'receive' => 'Registrar recepción',
+                'send' => 'Enviar al proveedor', 'receive' => 'Registrar recepción', 'release' => 'Liberar faltante',
                 default => match ($reasonMode) { 'return' => 'Devolver a borrador', 'void' => 'Anular orden', default => 'Cerrar con faltantes' },
             }" :subtitle="'Orden '.$order->displayNumber()" icon="bi-receipt" :size="match ($modal) { 'receive' => 'xl', 'line' => 'lg', default => 'md' }">
         <div class="modal-body">
@@ -565,6 +633,17 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
                     <div class="col-md-4"><x-forms.input name="receiptObservations" id="po-receipt-observations" label="Observación" /></div>
                 </div>
                 <p class="small text-body-secondary mt-2 mb-0">Los artículos de kardex entran al inventario. Lo recibido queda listo para entregar en las requisiciones.</p>
+            @elseif ($modal === 'release')
+                @php $releaseItem = $this->items->firstWhere('id', $releaseItemId); @endphp
+                @if ($releaseItem)
+                    <p class="small mb-3" id="po-release-summary">
+                        <strong>{{ $releaseItem->description }}</strong> · C.U. {{ $releaseItem->servicePoint?->code ?? '—' }}<br>
+                        Pedido {{ number_format($releaseItem->quantity) }} · recibido {{ number_format($releaseItem->received_quantity) }} ·
+                        <span class="text-danger fw-semibold">se liberan {{ number_format($releaseItem->pendingQuantity()) }}</span>
+                    </p>
+                @endif
+                <x-forms.textarea name="reason" id="po-release-reason" rows="3" required label="Motivo"
+                                  hint="Lo no recibido vuelve a Por comprar: cómpralo por caja menor desde el consolidado o en otra orden. La orden sigue abierta para las demás líneas." />
             @else
                 <x-forms.textarea name="reason" id="po-reason" rows="3" required
                                   :label="match ($reasonMode) { 'return' => 'Comentario', 'void' => 'Motivo de la anulación', default => 'Motivo del cierre' }"
@@ -572,8 +651,12 @@ new #[Layout('layouts.app')] #[Title('Orden de compra')] class extends Component
             @endif
         </div>
         <x-slot:footer>
-            <x-forms.modal-actions :submit="match ($modal) { 'header' => 'saveHeader', 'price' => 'savePrice', 'line' => 'saveLine', 'send' => 'send', 'receive' => 'saveReceive', default => 'saveReason' }"
-                                   :submit-label="match ($modal) { 'send' => 'Enviar', 'receive' => 'Registrar recepción', 'line' => 'Agregar', default => 'Guardar' }" />
+            <x-forms.modal-actions :submit="match ($modal) { 'header' => 'saveHeader', 'price' => 'savePrice', 'line' => 'saveLine', 'send' => 'send', 'receive' => 'saveReceive', 'release' => 'saveRelease', default => 'saveReason' }"
+                                   :submit-label="match ($modal) { 'send' => 'Enviar', 'receive' => 'Registrar recepción', 'line' => 'Agregar', 'release' => 'Liberar faltante', default => 'Guardar' }" />
         </x-slot:footer>
     </x-modal>
+
+    @if ($this->signs)
+        <x-signature-modal :step="$this->signatureLabel()" :warning="$this->signatureWarning()" :document="$order->signatureDescription()" />
+    @endif
 </div>

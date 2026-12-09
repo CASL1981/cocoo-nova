@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\Administrative\Database\Seeders\AdministrativeDatabaseSeeder;
+use Modules\Administrative\Database\Seeders\EvaluationCriterionSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
 
@@ -41,6 +42,9 @@ class DatabaseSeeder extends Seeder
         if (ProviderHistorySeeder::sourcesExist()) {
             $this->call(ProviderHistorySeeder::class);
         }
+
+        // Criterios de evaluación de proveedores (FO-400-37): antes de los proveedores, que pueden traer el suyo.
+        $this->call(EvaluationCriterionSeeder::class);
 
         // Proveedores (básicos y FO-300-01 2026 vigentes), con COODESCOR.
         $this->call(ProviderSeeder::class);

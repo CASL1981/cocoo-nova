@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Administrative\App\Support;
 
+use App\Enums\MailNotification;
 use App\Models\User;
 use App\Notifications\SystemNotice;
 use App\Support\Notifier;
@@ -16,14 +17,19 @@ use Modules\Administrative\App\Models\Requisition;
 /**
  * Avisos del ciclo de las requisiciones (especificación, sección 9.2, ampliada el 2026-11-19 y el 2026-11-20): a
  * quién, con qué texto y por qué canal. Campana siempre; correo en la extraordinaria enviada, el fin de la
- * revisión, el plazo vencido, la entrega y el recibido con novedad. Se llaman después de guardar, fuera de las
- * transacciones.
+ * revisión, el plazo vencido, la entrega y el recibido con novedad, cada uno con su aviso del catálogo
+ * App\Enums\MailNotification (el usuario puede apagar los opcionales en Mi cuenta → Notificaciones). Se llaman
+ * después de guardar, fuera de las transacciones.
  */
 final class RequisitionNotices
 {
     public function __construct(private readonly RequisitionReviewRules $rules) {}
 
-    /** Enviada: al director (correo si es extraordinaria); sin aprobador configurado, a Administrativa. */
+    /**
+     * Enviada: a los aprobadores del proceso revisor con el plazo de revisión (correo solo si es extraordinaria; la
+     * ordinaria solo va a la campana). Si nadie puede revisarla (proceso sin director ni reemplazos), avisa a
+     * Administrativa (campana + correo obligatorio) para que asigne el director.
+     */
     public function submitted(Requisition $requisition): void
     {
         $employee = $this->employee($requisition);
@@ -35,7 +41,7 @@ final class RequisitionNotices
             Notifier::send($this->rules->managers(), new SystemNotice(
                 'Requisición sin aprobador',
                 "{$label} de {$employee?->fullName()} no tiene director que la revise. Asigna el director del proceso en Procesos.",
-                route('my-requisitions.show', $requisition), 'bi-exclamation-triangle', true,
+                route('my-requisitions.show', $requisition), 'bi-exclamation-triangle', MailNotification::RequisitionWithoutApprover,
             ));
 
             return;
@@ -44,11 +50,11 @@ final class RequisitionNotices
         Notifier::send($approvers, new SystemNotice(
             $extraordinary ? 'Requisición extraordinaria por revisar' : 'Requisición por revisar',
             "{$employee?->fullName()} envió {$label}. Plazo de revisión: {$requisition->review_deadline_on?->format('d/m/Y')}.",
-            route('requisition-reviews.show', $requisition), 'bi-inbox', $extraordinary,
+            route('requisition-reviews.show', $requisition), 'bi-inbox', $extraordinary ? MailNotification::RequisitionExtraordinarySubmitted : null,
         ));
     }
 
-    /** Administrativa habilitó una extraordinaria: al empleado. */
+    /** Administrativa habilitó una extraordinaria: al empleado (solo campana). */
     public function extraordinaryEnabled(Requisition $requisition): void
     {
         Notifier::send([$this->employee($requisition)], new SystemNotice(
@@ -58,7 +64,7 @@ final class RequisitionNotices
         ));
     }
 
-    /** Devuelta a borrador: al empleado, con el comentario. */
+    /** Devuelta a borrador: al empleado (solo campana), con el comentario si lo hay (antes del corte es opcional). */
     public function reverted(Requisition $requisition, ?string $comment): void
     {
         Notifier::send([$this->employee($requisition)], new SystemNotice(
@@ -68,7 +74,11 @@ final class RequisitionNotices
         ));
     }
 
-    /** Fin de la revisión (aprobada, ajustada, rechazada o aprobada por vencimiento): al empleado, con correo. */
+    /**
+     * Fin de la revisión (aprobada, ajustada, rechazada o aprobada por vencimiento): al empleado, con correo
+     * (opcional en sus preferencias). Cualquier estado distinto de Rechazada o Aprobada con ajustes se informa como
+     * aprobada; si fue por vencimiento del plazo, lo aclara. Incluye el motivo del revisor si lo hay.
+     */
     public function reviewed(Requisition $requisition): void
     {
         $result = match ($requisition->status) {
@@ -80,22 +90,28 @@ final class RequisitionNotices
         Notifier::send([$this->employee($requisition)], new SystemNotice(
             'Revisión de tu requisición',
             "{$this->label($requisition)} {$result}.".(filled($requisition->review_comment) ? " Motivo: {$requisition->review_comment}" : ''),
-            route('my-requisitions.show', $requisition), $requisition->status === RequisitionStatus::Rejected ? 'bi-x-circle' : 'bi-check2-circle', true,
+            route('my-requisitions.show', $requisition), $requisition->status === RequisitionStatus::Rejected ? 'bi-x-circle' : 'bi-check2-circle',
+            MailNotification::RequisitionReviewResult,
         ));
     }
 
-    /** Entrega registrada: al empleado, con correo, para que confirme el recibido. */
+    /**
+     * Entrega registrada: al empleado, con correo (obligatorio), para que confirme el recibido; le recuerda que una
+     * entrega sin confirmar le impide hacer otra requisición.
+     */
     public function delivered(Requisition $requisition, Delivery $delivery): void
     {
         Notifier::send([$this->employee($requisition)], new SystemNotice(
             'Entrega de tu requisición',
             "Administrativa despachó {$this->label($requisition)} el {$delivery->delivered_on->format('d/m/Y')}. Cuando la recibas, confirma el recibido: mientras no lo hagas no podrás hacer otra requisición.",
-            route('my-requisitions.show', $requisition), 'bi-truck', true,
+            route('my-requisitions.show', $requisition), 'bi-truck', MailNotification::RequisitionDelivered,
         ));
     }
 
     /**
      * Recibido confirmado: con novedad, a Administrativa (con correo); registrado por Administrativa, al empleado.
+     * Los dos avisos son independientes: un recibido con novedad registrado por Administrativa envía ambos; uno
+     * confirmado por el empleado sin novedad no envía ninguno.
      */
     public function received(Requisition $requisition, Delivery $delivery): void
     {
@@ -103,7 +119,7 @@ final class RequisitionNotices
             Notifier::send($this->rules->managers(), new SystemNotice(
                 'Recibido con novedad',
                 "{$this->employee($requisition)?->fullName()} recibió {$this->label($requisition)} con novedad: {$delivery->receipt_issue}. {$delivery->receipt_observations}",
-                route('my-requisitions.show', $requisition), 'bi-exclamation-triangle', true,
+                route('my-requisitions.show', $requisition), 'bi-exclamation-triangle', MailNotification::RequisitionReceiptIssue,
             ));
         }
 
@@ -117,7 +133,10 @@ final class RequisitionNotices
     }
 
     /**
-     * Prórroga otorgada: a los aprobadores de las requisiciones cubiertas.
+     * Prórroga otorgada: a los aprobadores de las requisiciones cubiertas (solo campana).
+     *
+     * Toma los aprobadores de la PRIMERA requisición: se asume que todas las cubiertas comparten proceso revisor
+     * (la prórroga es por período + proceso revisor, o de una sola requisición). $endsOn llega ya formateado (d/m/Y).
      *
      * @param  Collection<int, Requisition>  $requisitions
      */
@@ -140,6 +159,7 @@ final class RequisitionNotices
 
     /**
      * Plazo de revisión vencido: un aviso por aprobador con sus requisiciones y uno a Administrativa con todas.
+     * Ambos con correo (el de Administrativa es obligatorio). Quien llama asegura que se avise una sola vez por plazo.
      *
      * @param  Collection<int, Requisition>  $requisitions
      */
@@ -162,7 +182,7 @@ final class RequisitionNotices
             Notifier::send([$approver], new SystemNotice(
                 'Venció el plazo de revisión',
                 'Ya no puedes revisar: '.implode(', ', $byApprover[$approver->id]).'. Administrativa puede darte una prórroga.',
-                route('requisition-reviews.index'), 'bi-alarm', true,
+                route('requisition-reviews.index'), 'bi-alarm', MailNotification::RequisitionReviewExpired,
             ));
         }
 
@@ -171,7 +191,7 @@ final class RequisitionNotices
             'Venció el plazo de revisión de '.$requisitions->count().' requisición(es): '
                 .$requisitions->map(fn (Requisition $requisition): string => $requisition->number())->implode(', ')
                 .'. Da una prórroga o apruébalas tal como se pidieron.',
-            route('supply-periods.requisitions'), 'bi-alarm', true,
+            route('supply-periods.requisitions'), 'bi-alarm', MailNotification::RequisitionsReviewExpiredSummary,
         ));
     }
 
@@ -181,6 +201,7 @@ final class RequisitionNotices
         return User::query()->find($requisition->user_id);
     }
 
+    /** Texto con que los avisos nombran la requisición (ej. "la requisición REQ-00012 de Papelería (NOV–DIC 2026)"). */
     private function label(Requisition $requisition): string
     {
         $requisition->loadMissing('period:id,name');

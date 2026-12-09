@@ -28,6 +28,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 /**
  * Modal del formato FO-300-01: registra un proveedor nuevo o edita el Borrador abierto.
@@ -58,10 +59,28 @@ final class ProviderFormModal extends Component
     #[Locked]
     public ?int $updateLinkageId = null;
 
+    // Criterio de evaluación FO-400-37 de la vinculación: solo al registrar (o vincular) un proveedor administrativo.
+    // Después se cambia en "Condiciones" del detalle.
+    public int|string|null $evaluationCriterionId = null;
+
+    // Segmento comercial de la vinculación (obligatorio desde Comercial, al registrar, vincular o editar el Borrador;
+    // decisión del 2026-12-09). También se cambia en "Condiciones" del detalle.
+    public ?string $commercialSegment = null;
+
+    // Segmento ya guardado: se acepta aunque su opción se haya inactivado.
+    #[Locked]
+    public ?string $savedSegment = null;
+
     // Textos de los buscadores CIIU; el id elegido vive en el formulario.
     public string $activitySearch = '';
 
     public string $employerActivitySearch = '';
+
+    /** Errores de la vinculación que se muestran en los campos propios del modal (fuera del formulario). */
+    private const LINKAGE_ERROR_FIELDS = [
+        'evaluation_criterion_id' => 'evaluationCriterionId',
+        'commercial_segment' => 'commercialSegment',
+    ];
 
     public function mount(string $scope): void
     {
@@ -132,6 +151,12 @@ final class ProviderFormModal extends Component
         $version = $linkage->provider->openVersion()
             ->with(['provider', 'contacts', 'economicActivity', 'employerEconomicActivity'])->firstOrFail();
         $this->form->setVersion($version);
+
+        if ($this->asksSegment()) {
+            $this->savedSegment = $this->commercialSegment = $linkage->provider->linkages()
+                ->where('scope', ProviderScope::Commercial)->value('commercial_segment');
+        }
+
         $this->activitySearch = (string) $version->economicActivity?->label();
         $this->employerActivitySearch = (string) $version->employerEconomicActivity?->label();
     }
@@ -139,7 +164,7 @@ final class ProviderFormModal extends Component
     protected function resetModalState(): void
     {
         $this->form->reset();
-        $this->reset('existingProviderId', 'updateLinkageId', 'activitySearch', 'employerActivitySearch');
+        $this->reset('existingProviderId', 'updateLinkageId', 'activitySearch', 'employerActivitySearch', 'evaluationCriterionId', 'commercialSegment', 'savedSegment');
         $this->resetErrorBag();
     }
 
@@ -201,9 +226,11 @@ final class ProviderFormModal extends Component
         $provider = Provider::findOrFail($this->existingProviderId);
 
         try {
-            $linkage = $workflow->link($provider, $this->scopeEnum());
+            $linkage = $workflow->link($provider, $this->scopeEnum(), $this->evaluationCriterionId, $this->commercialSegment);
         } catch (ValidationException $exception) {
-            $this->addError('form.identification', collect($exception->errors())->flatten()->first());
+            foreach ($exception->errors() as $field => $messages) {
+                $this->addError(self::LINKAGE_ERROR_FIELDS[$field] ?? 'form.identification', $messages[0]);
+            }
 
             return;
         }
@@ -238,6 +265,34 @@ final class ProviderFormModal extends Component
     public function employerActivityResults(): array
     {
         return $this->searchActivities($this->employerActivitySearch, $this->form->version?->employer_economic_activity_id);
+    }
+
+    /** El registro de este proceso pide el criterio de evaluación FO-400-37 (solo al crear). */
+    #[Computed]
+    public function asksCriterion(): bool
+    {
+        return $this->form->version === null && EvaluationCriterion::requiredFor($this->scopeEnum());
+    }
+
+    /** @return array<int, string> */
+    #[Computed]
+    public function criterionOptions(): array
+    {
+        return $this->asksCriterion() ? EvaluationCriterion::options() : [];
+    }
+
+    /** Desde Comercial se pide el segmento comercial (registrar, vincular y editar el Borrador). */
+    #[Computed]
+    public function asksSegment(): bool
+    {
+        return $this->scopeEnum() === ProviderScope::Commercial;
+    }
+
+    /** @return array<string, string> */
+    #[Computed]
+    public function segmentOptions(): array
+    {
+        return $this->asksSegment() ? ProviderLinkage::segmentOptions($this->savedSegment) : [];
     }
 
     /** @return array<int, string> */
@@ -298,10 +353,10 @@ final class ProviderFormModal extends Component
         $payload = $this->form->payload();
 
         try {
-            $saved = $action->execute($payload['data'], $payload['contacts'], $this->scopeEnum(), $version);
+            $saved = $action->execute($payload['data'], $payload['contacts'], $this->scopeEnum(), $version, $this->evaluationCriterionId, $this->commercialSegment);
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $field => $messages) {
-                $this->addError("form.{$field}", $messages[0]);
+                $this->addError(self::LINKAGE_ERROR_FIELDS[$field] ?? "form.{$field}", $messages[0]);
             }
 
             return;

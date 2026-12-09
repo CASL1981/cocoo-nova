@@ -35,6 +35,8 @@ return new class extends Migration
                 ->comment('Preferencia de visualización de pendientes: vacío muestra todas las sedes; con valor, solo esa sede destino.');
             $table->json('dashboard_shortcuts')->nullable()
                 ->comment('Accesos directos de Inicio elegidos en el perfil (claves del buscador de menús, en orden); null = selección predeterminada.');
+            $table->json('mail_opt_outs')->nullable()
+                ->comment('Avisos por correo apagados en Mi cuenta → Notificaciones (claves de MailNotification); null = todos activos.');
             $table->string('profile_photo_path', 2048)->nullable()->comment('Ruta de la foto de perfil en el disco público.');
             $table->timestamp('email_verified_at')->nullable()->comment('Fecha de verificación del correo.');
             $table->string('password')->comment('Contraseña cifrada.');

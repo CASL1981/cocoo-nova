@@ -30,7 +30,7 @@ Si la identificación ya está registrada, por ejemplo como proveedor de Compras
 ![Aviso de proveedor ya registrado con el botón Vincular a mi proceso](images/providers-basic/03-existing-provider.png)
 
 1. El aviso indica el proveedor encontrado y en qué procesos está, por ejemplo "Comercial: Activa".
-2. Haz clic en **Vincular a mi proceso**. El proveedor queda vinculado a Administrativo, **Activo** de inmediato, y se abre su detalle. No tienes que volver a digitar sus datos.
+2. Elige antes el **Criterio de evaluación (FO-400-37)** (obligatorio) y haz clic en **Vincular a mi proceso**. El proveedor queda vinculado a Administrativo, **Activo** de inmediato, y se abre su detalle. No tienes que volver a digitar sus datos.
 
 Si el proveedor ya está vinculado a tu proceso, el botón no aparece: búscalo en el listado.
 
@@ -43,9 +43,10 @@ Si la identificación es nueva, completa el resto de la ventana:
 ![Registro básico diligenciado](images/providers-basic/04-filled-form.png)
 
 1. **Nombre o razón social** (obligatorio) y **Contacto**, la persona con quien se trata.
-2. **Ubicación y contacto:** Departamento, Municipio, Dirección, Teléfono / celular y Correo electrónico. Todos son obligatorios. Elige primero el departamento para que se carguen sus municipios.
-3. **Condiciones de pago:** Condición de pago y Plazo de pago. Son opcionales y se pueden definir después.
-4. Haz clic en **Guardar**. Verás el mensaje "Proveedor registrado y activo" y el proveedor aparecerá en el listado con la vinculación **Activa** y el FO-300-01 en **Sin FO-300-01**.
+2. **Criterio de evaluación (FO-400-37)** (obligatorio): el bien o servicio que ofrece el proveedor. Define su impacto y el seguimiento que se le hace (ver [Criterios de evaluación (FO-400-37)](guide:providers-evaluation-criteria)). Escribe parte del nombre para buscarlo.
+3. **Ubicación y contacto:** Departamento, Municipio, Dirección, Teléfono / celular y Correo electrónico. Todos son obligatorios. Elige primero el departamento para que se carguen sus municipios.
+4. **Condiciones de pago:** Condición de pago y Plazo de pago. Son opcionales y se pueden definir después.
+5. Haz clic en **Guardar**. Verás el mensaje "Proveedor registrado y activo" y el proveedor aparecerá en el listado con la vinculación **Activa** y el FO-300-01 en **Sin FO-300-01**.
 
 > **Consejo:** las listas de condición y plazo de pago salen de **Características**. Si falta una opción, pídele a un administrador que la agregue allí.
 
@@ -59,7 +60,7 @@ Necesitas el permiso de editar en la línea de proveedores administrativos.
 2. Haz clic en el ícono del lápiz (tooltip "Editar seleccionado"). Se abre la ventana **Editar proveedor** con sus datos.
 3. El ícono del ojo (tooltip "Ver detalle") abre su ficha. También puedes hacer clic en su nombre.
 
-En la edición, el tipo de persona, el tipo de documento y la identificación aparecen bloqueados: la identificación de un proveedor en uso no se modifica. Corrige los demás datos y haz clic en **Guardar**.
+En la edición, el tipo de persona, el tipo de documento y la identificación aparecen bloqueados: la identificación de un proveedor en uso no se modifica. Corrige los demás datos y haz clic en **Guardar**. Si el proveedor aún no tiene criterio de evaluación (por ejemplo, uno cargado del sistema anterior), debes elegirlo para poder guardar.
 
 > **Regla:** un proveedor básico no se elimina, porque su vinculación ya está activa. Si dejas de comprarle, **inactívalo** (ver [Actualización anual, vinculación y estado](guide:providers-maintenance)).
 
@@ -69,7 +70,7 @@ Al abrir el detalle de un proveedor básico verás sus datos, su vinculación co
 
 ![Ficha de un proveedor básico](images/providers-basic/06-basic-detail.png)
 
-1. **Condiciones:** cambia la condición y el plazo de pago de tu proceso.
+1. **Condiciones:** cambia el criterio de evaluación y la condición y el plazo de pago de tu proceso.
 2. **Editar datos básicos:** abre la misma ventana de edición del paso anterior.
 3. **Diligenciar FO-300-01:** inicia el formato completo cuando el proveedor supera el tope.
 4. El aviso azul recuerda que es un proveedor básico, sin FO-300-01, con compras hasta 2 SMMLV por orden y por mes.

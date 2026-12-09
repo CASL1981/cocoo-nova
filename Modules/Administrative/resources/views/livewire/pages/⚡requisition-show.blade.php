@@ -17,7 +17,10 @@ use Modules\Administrative\App\Actions\RequisitionReview;
 use Modules\Administrative\App\Actions\RequisitionWorkflow;
 use Modules\Administrative\App\Models\Article;
 use Modules\Administrative\App\Models\Requisition;
+use Modules\Administrative\App\Enums\RequisitionStatus;
 use Modules\Administrative\App\Models\RequisitionItem;
+use Modules\Administrative\App\Support\ConsumptionCheck;
+use Modules\Administrative\App\Support\RequisitionConsumption;
 use Modules\Administrative\App\Support\RequisitionReviewRules;
 
 /**
@@ -25,6 +28,7 @@ use Modules\Administrative\App\Support\RequisitionReviewRules;
  * y la envía; el director del proceso revisor la aprueba, ajusta o rechaza (rutas my-requisitions.show y
  * requisition-reviews.show); Administrativa la consulta y, con permiso, la devuelve a borrador (comentario
  * obligatorio después del corte). En gestión muestra el panel de entrega y recibido (RequisitionDeliveryPanel).
+ * El director y Administrativa ven por línea las alertas de consumo histórico (paso 11); el empleado no.
  */
 new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
 {
@@ -102,6 +106,30 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
         return Gate::allows('review', $this->requisition);
     }
 
+    /**
+     * Alertas de consumo por línea (id => resultado). Solo para quien no es el solicitante (director y Administrativa)
+     * y nunca en las requisiciones Cerradas del sistema anterior.
+     *
+     * @return array<int, ConsumptionCheck>
+     */
+    #[Computed]
+    public function consumptionChecks(): array
+    {
+        $requisition = $this->requisition;
+
+        if ($requisition->user_id === auth()->id() || $requisition->status === RequisitionStatus::Closed) {
+            return [];
+        }
+
+        return app(RequisitionConsumption::class)->check([(clone $requisition)->setRelation('items', $this->items)]);
+    }
+
+    #[Computed]
+    public function showsConsumption(): bool
+    {
+        return $this->requisition->user_id !== auth()->id() && $this->requisition->status !== RequisitionStatus::Closed;
+    }
+
     /** Nombres de quienes revisan hoy (para el encabezado). */
     #[Computed]
     public function approverNames(): string
@@ -173,7 +201,7 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
                 'observations' => $data['observations'],
             ], $item);
         } catch (ValidationException $e) {
-            $this->mapErrors($e, ['article_id' => 'articleId', 'requested_quantity' => 'quantity']);
+            $this->mapErrors($e, ['article_id' => 'articleId', 'requested_quantity' => 'quantity', 'observations' => 'observations']);
 
             return;
         }
@@ -324,7 +352,7 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
     #[On('requisition-updated')]
     public function refreshRequisition(): void
     {
-        unset($this->requisition, $this->items, $this->canEdit, $this->canReview, $this->articleOptions);
+        unset($this->requisition, $this->items, $this->canEdit, $this->canReview, $this->articleOptions, $this->consumptionChecks, $this->showsConsumption);
     }
 };
 ?>
@@ -423,6 +451,16 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
                     </div>
                 </div>
             </x-slot:entry>
+        @elseif ($this->consumptionChecks !== [])
+            @php $checks = collect($this->consumptionChecks); $over = $checks->filter->isOver()->count(); $new = $checks->count() - $over; @endphp
+            <x-slot:notice>
+                <div class="alert alert-warning py-2 small" id="requisition-consumption-summary">
+                    <i class="bi bi-graph-up-arrow"></i>
+                    @if ($over > 0){{ $over }} línea(s) sobre el consumo habitual del empleado.@endif
+                    @if ($new > 0){{ $new }} artículo(s) nuevo(s) para el empleado.@endif
+                    Pasa el cursor sobre la marca de cada línea para ver el detalle.
+                </div>
+            </x-slot:notice>
         @elseif ($requisition->status === \Modules\Administrative\App\Enums\RequisitionStatus::Draft && $requisition->user_id === auth()->id())
             <x-slot:notice>
                 <div class="alert alert-warning py-2 small">Ya pasó la fecha de corte: esta requisición no se puede modificar ni enviar.</div>
@@ -439,6 +477,9 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
                         <th class="col-fit text-end">Cantidad</th>
                         @if ($requisition->status->isReviewed())
                             <th class="col-fit text-end">Aprobada</th>
+                        @endif
+                        @if ($this->showsConsumption)
+                            <th class="col-fit">Consumo</th>
                         @endif
                         <th>Observación</th>
                         <th class="col-fit text-end">Acciones</th>
@@ -459,6 +500,15 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
                             @if ($requisition->status->isReviewed())
                                 <td @class(['text-end fw-semibold', 'text-danger' => $item->approved_quantity !== $item->requested_quantity])>{{ $item->approved_quantity }}</td>
                             @endif
+                            @if ($this->showsConsumption)
+                                <td class="text-nowrap">
+                                    @if ($check = $this->consumptionChecks[$item->id] ?? null)
+                                        <x-tooltip :text="$check->detail()" wide>
+                                            <span class="badge {{ $check->badgeClass() }}" id="consumption-{{ $item->id }}">{{ $check->label() }}</span>
+                                        </x-tooltip>
+                                    @endif
+                                </td>
+                            @endif
                             <td>{{ $item->observations }}</td>
                             <td class="text-end text-nowrap">
                                 @if ($this->canEdit)
@@ -474,7 +524,7 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
                             </td>
                         </tr>
                     @empty
-                        <x-document.empty-row :colspan="$requisition->status->isReviewed() ? 7 : 6" text="La requisición aún no tiene artículos"
+                        <x-document.empty-row :colspan="6 + (int) $requisition->status->isReviewed() + (int) $this->showsConsumption" text="La requisición aún no tiene artículos"
                                               :hint="$this->canEdit ? 'Agrégalos con el formulario o copia tu requisición anterior.' : null" />
                     @endforelse
                 </tbody>
@@ -517,7 +567,12 @@ new #[Layout('layouts.app')] #[Title('Requisición')] class extends Component
                         <tbody>
                             @foreach ($this->items as $item)
                                 <tr wire:key="review-item-{{ $item->id }}">
-                                    <td>{{ $item->article?->name }} <span class="small text-body-secondary">· {{ $item->article?->unit }}</span></td>
+                                    <td>
+                                        {{ $item->article?->name }} <span class="small text-body-secondary">· {{ $item->article?->unit }}</span>
+                                        @if ($check = $this->consumptionChecks[$item->id] ?? null)
+                                            <x-tooltip :text="$check->detail()" wide><span class="badge {{ $check->badgeClass() }}">{{ $check->label() }}</span></x-tooltip>
+                                        @endif
+                                    </td>
                                     <td class="text-end">{{ $item->requested_quantity }}</td>
                                     <td style="width: 9rem">
                                         <input type="number" min="0" max="{{ $item->requested_quantity }}" wire:model="reviewQuantities.{{ $item->id }}"

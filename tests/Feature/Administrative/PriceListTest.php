@@ -191,6 +191,18 @@ it('importa precios a la lista abierta y actualiza los existentes', function ():
         ->and(implode(' ', $result->errors))->toContain('Fila 2')->toContain('Fila 3')->toContain('Fila 4')->toContain('Fila 5');
 });
 
+it('interpreta el IVA como fracción y el punto de miles del precio al importar', function (): void {
+    $list = PriceList::factory()->create();
+    $importer = new PriceListItemImporter($list);
+
+    expect($importer->prepare(['article_code' => 'a', 'unit_price' => '1.234', 'vat_rate' => 0.19]))
+        ->toMatchArray(['unit_price' => '1234', 'vat_rate' => '19'])
+        ->and($importer->prepare(['article_code' => 'a', 'unit_price' => '1234.5', 'vat_rate' => '0']))
+        ->toMatchArray(['unit_price' => '1234.5', 'vat_rate' => '0'])
+        ->and($importer->prepare(['article_code' => 'a', 'unit_price' => '$ 1.234.567,8', 'vat_rate' => 5]))
+        ->toMatchArray(['unit_price' => '1234567.8', 'vat_rate' => '5']);
+});
+
 it('muestra en Artículos el precio vigente o Sin precio', function (): void {
     $provider = priceProvider();
     $priced = Article::factory()->create(['name' => 'CLIPS', 'preferred_provider_id' => $provider->id]);

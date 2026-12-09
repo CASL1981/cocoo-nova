@@ -32,6 +32,16 @@ Selecciona el período y pulsa **Editar**. Puedes cambiar el mes de inicio, la d
 
 > **Consejo:** para cambiar la frecuencia de un año ya generado (por ejemplo, de mensual a trimestral), elimina esos períodos, que todavía no deben tener requisiciones, cambia la frecuencia en los parámetros y vuelve a generar el año. Un período eliminado no se puede restaurar si se cruza con uno vigente.
 
+## Cerrar y reabrir un período
+
+Cuando termines las entregas de un período, selecciónalo y pulsa **Cerrar período** (ícono de candado). Se necesita el permiso **Procesar** en Períodos y requisiciones.
+
+- Solo se cierra después del corte y sin requisiciones por revisar o por entregar (enviadas, aprobadas, en gestión o entregadas parcialmente).
+- Un período **Cerrado** queda para consulta: no admite requisiciones extraordinarias, devoluciones a borrador ni prórrogas. Los borradores que queden pasan a **No enviada**.
+- Las entregas ya registradas se pueden seguir confirmando.
+
+Para corregir algo, **Reabrir período** (candado abierto, permiso **Reversar**) lo devuelve a **Abierto** o **En gestión**. Las requisiciones que quedaron No enviada siguen así.
+
 ## Parámetros del proceso
 
 Con el permiso **Editar** en Períodos y requisiciones, pulsa **Parámetros del proceso**.
@@ -43,7 +53,7 @@ Con el permiso **Editar** en Períodos y requisiciones, pulsa **Parámetros del 
 3. **Días hábiles de revisión** del director después del corte.
 4. **Cargos que gestionan las requisiciones:** las personas con estos cargos (y con el permiso **Procesar** en Períodos y requisiciones) reciben los avisos de Administrativa: plazos de revisión vencidos y requisiciones de un proceso sin director. Si lo dejas vacío, los reciben todos los que tengan el permiso. El cargo de cada persona se asigna en [Usuarios](guide:admin-users).
 
-También están el **modo de entrega** (ver [Consolidado y entregas](guide:supplies-deliveries)), **Alertar recibido después de** (días hábiles desde la entrega a partir de los cuales el reporte [Entregas de requisiciones por período](guide:reports-requisition-deliveries) pone en rojo una entrega sin confirmar; solo alerta, no cambia el bloqueo), la **numeración de las órdenes de compra** (prefijo, siguiente número, que continúa el del sistema anterior y no se reinicia cada año, y si el número se asigna al crear o al aprobar la orden; ver [Órdenes de compra](guide:supplies-purchase-orders)) y las reglas de las alertas de consumo.
+También están el **modo de entrega** (ver [Consolidado y entregas](guide:supplies-deliveries)), **Alertar recibido después de** (días hábiles desde la entrega a partir de los cuales el reporte [Entregas de requisiciones por período](guide:reports-requisition-deliveries) pone en rojo una entrega sin confirmar; solo alerta, no cambia el bloqueo), la **numeración de las órdenes de compra** (prefijo, siguiente número, que continúa el del sistema anterior y no se reinicia cada año, si el número se asigna al crear o al aprobar la orden y si Revisar y Aprobar se **firman electrónicamente** con la contraseña, apagado por defecto; ver [Órdenes de compra](guide:supplies-purchase-orders)) y las reglas de las alertas de consumo: **Períodos para el promedio** (cuántos períodos anteriores se promedian) y **Tolerancia sobre el promedio** (el porcentaje de más que se acepta sin alerta; ver [Revisar requisiciones](guide:supplies-reviews)).
 
 > **Importante:** cambiar la frecuencia o el día de corte **solo afecta a los períodos que se generen después**. Los períodos ya creados conservan sus fechas, y sus requisiciones, su historial.
 

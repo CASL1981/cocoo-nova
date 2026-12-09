@@ -58,6 +58,25 @@
                     @endif
                 </div>
 
+                {{-- Criterio de evaluación FO-400-37: obligatorio al registrar o vincular un proveedor administrativo. --}}
+                @if ($this->asksCriterion)
+                    <div class="col-12">
+                        <x-forms.searchable-select name="evaluationCriterionId" id="provider-criterion" label="Criterio de evaluación (FO-400-37)" required
+                                                   :options="$this->criterionOptions" placeholder="Seleccione el bien o servicio que ofrece…"
+                                                   hint="Define el impacto del proveedor y su seguimiento. Después se cambia en Condiciones del detalle." />
+                    </div>
+                @endif
+
+                {{-- Segmento comercial (casilla "Segmento Comercial" del formato): obligatorio desde Comercial; arriba para
+                     pedirlo también al usar "Vincular a mi proceso". --}}
+                @if ($this->asksSegment)
+                    <div class="col-md-6">
+                        <x-forms.select name="commercialSegment" id="provider-commercial-segment" label="Segmento comercial" required
+                                        :options="$this->segmentOptions" placeholder="Seleccione"
+                                        hint="Fabricante, distribuidor o laboratorio. Después se cambia en Condiciones del detalle." />
+                    </div>
+                @endif
+
                 {{-- Identificación ya registrada: se vincula el tercero existente en lugar de duplicarlo. --}}
                 @if ($this->existingProvider)
                     <div class="col-12">

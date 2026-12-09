@@ -23,16 +23,26 @@ final class PriceListPolicy
         restore as private restorePermission;
     }
 
+    /** Slug de la línea de permisos: las habilidades estándar exigen `price-lists-{acción}`. */
     protected string $module = 'price-lists';
 
-    /** @param PriceList $model */
+    /**
+     * Activar o inactivar una lista: permiso `price-lists-toggle`.
+     *
+     * @param  PriceList  $model
+     */
     public function toggle(User $actor, Model $model): bool
     {
         // Inactivar siempre se permite; activar, solo sin cruce de vigencias.
         return $this->togglePermission($actor, $model) && ($model->status === Status::Active || ! $model->overlaps());
     }
 
-    /** @param PriceList $model */
+    /**
+     * Restaurar una lista eliminada: permiso `price-lists-reverse`. Si la lista está activa, además no
+     * debe cruzar vigencias con otra lista activa del mismo proveedor; una inactiva se restaura siempre.
+     *
+     * @param  PriceList  $model
+     */
     public function restore(User $actor, Model $model): bool
     {
         return $this->restorePermission($actor, $model) && ($model->status !== Status::Active || ! $model->overlaps());

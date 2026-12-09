@@ -14,10 +14,12 @@ use App\Models\Provider;
 use App\Models\ProviderLinkage;
 use Illuminate\Validation\Rule;
 use Livewire\Form;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 /**
  * Registro básico de un proveedor sin FO-300-01 (compras menores a 2 SMMLV): identificación,
- * contacto y ubicación, más la condición y el plazo de pago del proceso.
+ * contacto y ubicación, más la condición y el plazo de pago del proceso y su criterio de evaluación FO-400-37
+ * (el registro básico solo existe en Administrativo, que lo exige).
  */
 final class ProviderBasicForm extends Form
 {
@@ -56,6 +58,8 @@ final class ProviderBasicForm extends Form
 
     public ?string $payment_term = null;
 
+    public int|string|null $evaluation_criterion_id = null;
+
     public function setProvider(Provider $provider, ProviderLinkage $linkage): void
     {
         $provider->loadMissing('municipality');
@@ -75,6 +79,7 @@ final class ProviderBasicForm extends Form
             'contact_name' => $provider->contact_name,
             'payment_condition' => $linkage->payment_condition,
             'payment_term' => $linkage->payment_term,
+            'evaluation_criterion_id' => $linkage->evaluation_criterion_id,
         ]);
     }
 
@@ -102,6 +107,7 @@ final class ProviderBasicForm extends Form
             'contact_name' => ['nullable', 'string', 'max:150'],
             'payment_condition' => ['nullable', Rule::in($this->options(ProviderLinkage::PAYMENT_CONDITION_CHARACTERISTIC_CODE))],
             'payment_term' => ['nullable', Rule::in($this->options(ProviderLinkage::PAYMENT_TERM_CHARACTERISTIC_CODE))],
+            'evaluation_criterion_id' => ['required', 'integer', EvaluationCriterion::selectableRule($this->linkage?->evaluation_criterion_id)],
         ];
     }
 
@@ -122,20 +128,21 @@ final class ProviderBasicForm extends Form
             'person_type' => 'tipo de persona', 'document_type' => 'tipo de documento', 'identification' => 'identificación',
             'name' => 'nombre o razón social', 'email' => 'correo electrónico', 'phone' => 'teléfono', 'address' => 'dirección',
             'department_id' => 'departamento', 'municipality_id' => 'municipio', 'contact_name' => 'contacto',
-            'payment_condition' => 'condición de pago', 'payment_term' => 'plazo de pago',
+            'payment_condition' => 'condición de pago', 'payment_term' => 'plazo de pago', 'evaluation_criterion_id' => 'criterio de evaluación',
         ];
     }
 
     /**
      * Datos del proveedor y condiciones de la vinculación, validados y por separado.
      *
-     * @return array{provider: array<string, mixed>, terms: array{payment_condition: ?string, payment_term: ?string}}
+     * @return array{provider: array<string, mixed>, terms: array{payment_condition: ?string, payment_term: ?string, evaluation_criterion_id: int}}
      */
     public function payload(): array
     {
         $data = $this->sanitize($this->validate());
-        $terms = ['payment_condition' => $data['payment_condition'] ?? null, 'payment_term' => $data['payment_term'] ?? null];
-        unset($data['payment_condition'], $data['payment_term'], $data['department_id']);
+        $terms = ['payment_condition' => $data['payment_condition'] ?? null, 'payment_term' => $data['payment_term'] ?? null,
+            'evaluation_criterion_id' => (int) $data['evaluation_criterion_id']];
+        unset($data['payment_condition'], $data['payment_term'], $data['evaluation_criterion_id'], $data['department_id']);
 
         return ['provider' => $data, 'terms' => $terms];
     }

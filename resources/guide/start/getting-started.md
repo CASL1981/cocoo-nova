@@ -106,12 +106,29 @@ La **campana** de la barra superior te avisa lo que necesita tu atención, por e
 
 Algunos avisos importantes (por ejemplo, el resultado de la revisión de tu requisición) también te llegan por **correo**. Los avisos se actualizan cada vez que cambias de pantalla.
 
+### Elegir qué avisos te llegan por correo
+
+Entra por el menú de tu perfil → **Notificaciones por correo**, o por la pestaña **Notificaciones** de tu configuración. También la encuentras con **F2** buscando «correo».
+
+![Pestaña Notificaciones por correo](images/getting-started/12-mail-notifications.png)
+
+1. **Notificaciones:** la pestaña, junto a Perfil, Accesos directos y Seguridad.
+2. Los avisos están agrupados según tu trabajo: como **solicitante** de requisiciones, como **revisor** (director o reemplazo) o como **Administrativa**. Solo ves los grupos que te aplican: si no haces requisiciones, no ves los avisos del solicitante.
+3. Desliza el **interruptor** para activar o desactivar el correo de cada aviso. El cambio se guarda al instante.
+4. Los avisos marcados como **Obligatorio** no se pueden apagar: si no actúas a tiempo, bloquean a otra persona o al proceso. Pasa el mouse sobre la etiqueta para ver el motivo.
+5. **Activar todos** vuelve a encender todos los avisos, que es el valor inicial.
+
+> **Importante:** desactivar el correo no apaga la **campana**: el aviso te sigue llegando allí. Si vuelves a activar un aviso, el correo llega desde ese momento; los correos del tiempo en que estuvo apagado no se reenvían, pero los encuentras en la campana.
+
+> **Regla:** los correos de acceso (tu contraseña temporal y el restablecimiento de contraseña) siempre se envían y no aparecen en esta pantalla.
+
 ## Tu perfil
 
 Pulsa tu nombre en la esquina superior derecha para abrir el menú del perfil:
 
 - **Perfil** abre tus datos y preferencias.
 - **Seguridad** abre el cambio de contraseña y las opciones de acceso.
+- **Notificaciones por correo** abre la elección de los avisos que te llegan por correo.
 - **Guía de usuario** abre esta guía.
 - **Cerrar sesión** termina tu sesión. Úsalo siempre en equipos compartidos.
 

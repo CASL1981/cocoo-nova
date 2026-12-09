@@ -26,6 +26,14 @@
                     </li>
 
                     <li class="nav-item">
+                        <a href="{{ route('notifications.edit') }}" wire:navigate id="settings-notifications-tab"
+                            class="nav-link {{ request()->routeIs('notifications.edit') ? 'active' : '' }}">
+                            <i class="bi bi-envelope me-2" aria-hidden="true"></i>
+                            Notificaciones
+                        </a>
+                    </li>
+
+                    <li class="nav-item">
                         <a href="{{ route('security.edit') }}"
                             class="nav-link {{ request()->routeIs('security.edit') ? 'active' : '' }}">
                             <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>

@@ -25,11 +25,16 @@ final class PriceListItemForm extends Form
 
     public int|string|null $article_id = null;
 
+    // Valor unitario ANTES de IVA, en pesos.
     public int|float|string|null $unit_price = null;
 
-    // Tarifa de IVA (clave de VatRates::options(), ej. "19").
+    // Tarifa de IVA (clave de VatRates::options(), ej. "19"). Las tarifas viven en la característica
+    // `vat_rates`, nunca fijas en código.
     public string $vat_rate = '';
 
+    /**
+     * Carga el precio a editar; la tarifa guardada (decimal) se convierte a la clave del select.
+     */
     public function setItem(PriceListItem $item): void
     {
         $this->item = $item;
@@ -39,8 +44,10 @@ final class PriceListItemForm extends Form
     }
 
     /**
-     * Artículos activos (más el ya guardado), como "ART-0001 · NOMBRE".
+     * Artículos activos (más el ya guardado), como "ART-0001 · NOMBRE", ordenados por nombre.
+     * El artículo ya guardado se incluye aunque esté inactivo para no perderlo al editar.
      *
+     * @param  int|null  $keepId  Id del artículo del precio en edición (null al agregar).
      * @return array<int, string>
      */
     public static function articleOptions(?int $keepId = null): array
@@ -53,7 +60,12 @@ final class PriceListItemForm extends Form
             ->all();
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas: artículo activo (o el ya guardado), precio mayor que cero y hasta 999.999.999.999,
+     * y tarifa de IVA de la lista de Características (o la ya guardada).
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [
@@ -76,7 +88,7 @@ final class PriceListItemForm extends Form
     }
 
     /**
-     * Datos validados listos para SavePriceListItem.
+     * Datos validados listos para SavePriceListItem (artículo entero y tarifa como número).
      *
      * @return array<string, mixed>
      */

@@ -17,6 +17,7 @@ use App\Models\ProviderVersion;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 /**
  * Punto único de escritura de los datos del formato FO-300-01 (versión en Borrador).
@@ -31,15 +32,30 @@ final class SaveProviderVersion
     /**
      * @param  array<string, mixed>  $data  Campos de ProviderVersion::FORM_FIELDS ya validados.
      * @param  array<string, array{name: ?string, job_title: ?string, phone: ?string, email: ?string}>  $contacts  Por valor de ProviderContactRole.
+     * @param  mixed  $evaluationCriterionId  Criterio FO-400-37 de la vinculación (solo al registrar un proveedor administrativo).
+     * @param  mixed  $commercialSegment  Segmento comercial (obligatorio al registrar o editar desde Comercial).
      */
-    public function execute(array $data, array $contacts, ProviderScope $scope, ?ProviderVersion $version = null): ProviderVersion
+    public function execute(array $data, array $contacts, ProviderScope $scope, ?ProviderVersion $version = null, mixed $evaluationCriterionId = null, mixed $commercialSegment = null): ProviderVersion
     {
-        return DB::transaction(function () use ($data, $contacts, $scope, $version): ProviderVersion {
+        $criterionId = $version === null ? EvaluationCriterion::ensureFor($scope, $evaluationCriterionId) : null;
+        $commercialLinkage = $version === null ? null
+            : ProviderLinkage::query()->where('provider_id', $version->provider_id)->where('scope', ProviderScope::Commercial)->first();
+        // Al registrar desde Comercial es obligatorio; al editar, solo si existe la vinculación comercial (vacío conserva el guardado).
+        $segment = $version === null || $commercialLinkage !== null
+            ? ProviderLinkage::ensureSegmentFor($scope, filled($commercialSegment) ? $commercialSegment : $commercialLinkage?->commercial_segment, $commercialLinkage?->commercial_segment)
+            : null;
+
+        return DB::transaction(function () use ($data, $contacts, $scope, $version, $criterionId, $segment, $commercialLinkage): ProviderVersion {
             $version = $version === null
-                ? $this->createProvider($data, $scope)
+                ? $this->createProvider($data, $scope, $criterionId, $segment)
                 : $this->lockDraft($version);
 
             $provider = $version->provider;
+
+            // El segmento comercial se edita junto con el formato desde Comercial (también en Condiciones).
+            if ($segment !== null && $commercialLinkage !== null) {
+                $commercialLinkage->update(['commercial_segment' => $segment]);
+            }
 
             // Un proveedor aprobado o ya en uso (básico activo) conserva su identificación.
             $identityLocked = $provider->isIdentityLocked();
@@ -106,7 +122,7 @@ final class SaveProviderVersion
     }
 
     /** @param array<string, mixed> $data */
-    private function createProvider(array $data, ProviderScope $scope): ProviderVersion
+    private function createProvider(array $data, ProviderScope $scope, ?int $criterionId, ?string $segment): ProviderVersion
     {
         $provider = Provider::create([
             'person_type' => $data['person_type'],
@@ -119,6 +135,8 @@ final class SaveProviderVersion
             'provider_id' => $provider->id,
             'scope' => $scope,
             'status' => ProviderLinkageStatus::Pending,
+            'evaluation_criterion_id' => $criterionId,
+            'commercial_segment' => $segment,
         ]);
 
         $version = new ProviderVersion([

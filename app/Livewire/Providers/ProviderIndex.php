@@ -27,6 +27,7 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Session;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Modules\Administrative\App\Models\EvaluationCriterion;
 
 /**
  * Listado de proveedores de un proceso: sus vinculaciones con los terceros.
@@ -60,6 +61,10 @@ abstract class ProviderIndex extends Component
 
     #[Session(key: 'providers.index.filterFormStatus-{scopeKey}-{authId}')]
     public string $filterFormStatus = '';
+
+    // Solo se usa en Administrativo (columna Criterio de evaluación).
+    #[Session(key: 'providers.index.filterCriterion-{scopeKey}-{authId}')]
+    public string $filterCriterion = '';
 
     #[Session(key: 'providers.index.perPage-{scopeKey}-{authId}')]
     public int $perPage = 10;
@@ -109,7 +114,7 @@ abstract class ProviderIndex extends Component
             ->join('providers', 'providers.id', '=', 'provider_linkages.provider_id')
             ->select('provider_linkages.*')
             ->where('provider_linkages.scope', $this->scope())
-            ->with(['provider.openVersion', 'provider.latestVersion']);
+            ->with(['provider.openVersion', 'provider.latestVersion', 'evaluationCriterion']);
 
         return $this->applyColumnFilters($query);
     }
@@ -200,6 +205,7 @@ abstract class ProviderIndex extends Component
             'Tipo de persona', 'Tipo de documento', 'Identificación', 'Nombre o razón social', 'Riesgo', 'PEP',
             'Vinculación', 'Segmento', 'Condición de pago', 'Plazo de pago', 'FO-300-01',
             'Próxima actualización', 'Aprobada', 'Eliminada',
+            ...(EvaluationCriterion::requiredFor($this->scope()) ? ['Criterio de evaluación', 'Impacto'] : []),
         ];
     }
 
@@ -219,13 +225,17 @@ abstract class ProviderIndex extends Component
             $row->payment_condition, $row->payment_term,
             $provider->formStatus()->label().($open ? " (V{$open->number} · {$open->status->label()})" : ''),
             $provider->next_update_on?->format('Y-m-d'), $row->approved_at?->format('Y-m-d'), $row->trashed() ? 'Sí' : 'No',
+            ...(EvaluationCriterion::requiredFor($this->scope())
+                ? [$row->evaluationCriterion->description ?? 'Sin criterio', $row->evaluationCriterion?->impact->label()]
+                : []),
         ];
     }
 
     /** @return list<string> */
     protected function sortableColumns(): array
     {
-        return array_keys($this->columns());
+        // El criterio es una relación: no se ordena por esa columna.
+        return array_values(array_diff(array_keys($this->columns()), ['evaluation_criterion']));
     }
 
     /**
@@ -308,7 +318,22 @@ abstract class ProviderIndex extends Component
                 'options' => ProviderFormStatus::options(), 'query' => 'filterByFormStatus'],
             'provider_linkages.payment_condition' => ['label' => 'Condición de pago', 'width' => 'sm', 'filter' => null],
             'providers.next_update_on' => ['label' => 'Próx. actualización', 'filter' => null],
+            ...(EvaluationCriterion::requiredFor($this->scope()) ? [
+                'evaluation_criterion' => ['label' => 'Criterio de evaluación', 'width' => 'lg', 'filter' => 'filterCriterion', 'query' => 'filterByCriterion'],
+            ] : []),
         ];
+    }
+
+    /**
+     * Filtro de la columna Criterio de evaluación: descripción del FO-400-37, o "sin" para los que no lo tienen.
+     *
+     * @param  Builder<ProviderLinkage>  $query
+     */
+    public function filterByCriterion(Builder $query, string $value): void
+    {
+        mb_strtolower(trim($value)) === 'sin'
+            ? $query->whereNull('provider_linkages.evaluation_criterion_id')
+            : $query->whereHas('evaluationCriterion', fn (Builder $criterion) => $criterion->where('description', 'like', "%{$value}%"));
     }
 
     /** Tipo de proveedor para la vista común. */

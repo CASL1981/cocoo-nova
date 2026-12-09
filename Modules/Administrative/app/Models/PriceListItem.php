@@ -21,11 +21,13 @@ use Modules\Administrative\Database\Factories\PriceListItemFactory;
  * Un artículo aparece una sola vez por lista entre los ítems no eliminados (SavePriceListItem y la
  * Policy al restaurar).
  *
+ * Tabla administrative_price_list_items. Escritura con SavePriceListItem (solo en listas con pricesEditable()).
+ *
  * @property int $id
  * @property int $price_list_id
  * @property int $article_id
- * @property string $unit_price
- * @property string $vat_rate
+ * @property string $unit_price Valor unitario ANTES de IVA, en pesos con 2 decimales (cast decimal:2 → texto).
+ * @property string $vat_rate Tarifa de IVA en porcentaje, ej. "19.00" (no fracción: 19 = 19 %).
  * @property-read PriceList|null $priceList
  * @property-read Article|null $article
  */
@@ -51,19 +53,30 @@ final class PriceListItem extends Model
         return PriceListItemFactory::new();
     }
 
-    /** @return BelongsTo<PriceList, $this> */
+    /**
+     * Lista a la que pertenece el precio (incluye eliminadas).
+     *
+     * @return BelongsTo<PriceList, $this>
+     */
     public function priceList(): BelongsTo
     {
         return $this->belongsTo(PriceList::class)->withTrashed();
     }
 
-    /** @return BelongsTo<Article, $this> */
+    /**
+     * Artículo del precio (incluye eliminados).
+     *
+     * @return BelongsTo<Article, $this>
+     */
     public function article(): BelongsTo
     {
         return $this->belongsTo(Article::class)->withTrashed();
     }
 
-    /** Valor unitario con IVA (solo informativo). */
+    /**
+     * Valor unitario con IVA (solo informativo): precio × (1 + tarifa / 100), redondeado a 2 decimales.
+     * Ej.: 10.000 con IVA 19 → 10.000 × 1,19 = 11.900.
+     */
     public function priceWithVat(): float
     {
         return round((float) $this->unit_price * (1 + (float) $this->vat_rate / 100), 2);
@@ -72,6 +85,10 @@ final class PriceListItem extends Model
     /**
      * Precio vigente de cada artículo en la fecha: el de la lista activa de su proveedor cuya vigencia
      * la cubre. Los artículos sin precio no aparecen ("Sin precio").
+     *
+     * Agrupa los artículos por proveedor preferido y hace una consulta de lista + una de precios por proveedor
+     * (no por artículo). Si el artículo no está en la lista vigente de su proveedor, no tiene precio aunque
+     * esté en la lista de otro proveedor.
      *
      * @param  iterable<Article>  $articles
      * @return Collection<int, self> artículo => ítem

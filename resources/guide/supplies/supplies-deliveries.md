@@ -8,13 +8,13 @@ El consolidado se arma **por período y categoría**: suma lo aprobado (Aprobada
 
 1. **Período** que consultas.
 2. **Categoría:** pulsa su caja. Cada caja muestra cuántas requisiciones aprobadas tiene, si ya está **En gestión** y cuántas siguen **sin revisar**.
-3. **Resumen:** requisiciones aprobadas por iniciar, las que ya están en gestión o entregadas, y las **enviadas sin revisar**. Cuando ya se inició la gestión, también verás quién la inició y cuándo.
+3. **Resumen:** requisiciones aprobadas por iniciar, las que ya están en gestión o entregadas, y las **enviadas sin revisar**. Cuando ya se inició la gestión, también verás quién la inició y cuándo. Si hay líneas sobre el consumo habitual de los empleados o artículos nuevos para ellos, aparece **N alerta(s) de consumo**: ábrelo para ver la lista por C.U. con lo pedido, lo aprobado, lo esperado y la justificación del empleado (ver [Revisar requisiciones](guide:supplies-reviews)). El Excel la incluye en la hoja **ALERTAS DE CONSUMO**.
 4. **De inventario:** lo que sale del kardex. En los artículos de inventario propio se cubre con el saldo disponible, en orden de número de requisición.
 5. **A comprar:** lo que no alcanza el inventario, más todo lo de los artículos que no se manejan en kardex. Al lado verás el proveedor del artículo, el precio vigente de su lista (antes de IVA), el **IVA** y el **valor a comprar**, en pesos enteros: el subtotal se redondea al peso y el IVA se calcula **por unidad**, redondeado siempre al peso siguiente, y se multiplica por la cantidad (como en la factura). Pasa el cursor sobre el IVA para ver la tarifa y el IVA por unidad.
 6. **Excel:** una hoja con el consolidado y una hoja por proveedor con lo que hay que comprarle, base de las órdenes de compra.
 7. **Iniciar gestión** (ver más abajo).
 8. **Estado** de cada artículo, ya iniciada la gestión:
-   - **Por comprar:** falta pedirlo; no está en una orden de compra vigente (por ejemplo, si quitaste la línea de la orden porque se compra por caja menor).
+   - **Por comprar:** falta pedirlo; no está en una orden de compra vigente (por ejemplo, si lo desmarcaste al generar las órdenes o liberaste su faltante porque se compra por caja menor).
    - **En orden de compra:** pedido y aún no recibido; muestra el número de la orden.
    - **Por entregar:** ya está disponible (inventario o compra recibida) y falta entregarlo.
    - **Entregado:** ya se entregó todo, pero algún empleado no ha confirmado el recibido; el detalle dice cuántas unidades faltan por confirmar.
@@ -49,6 +49,8 @@ Abre la requisición desde **Requisiciones para entregar** (o desde **Módulos �
 2. **Por comprar:** lo que aún no llega; se entrega cuando se reciba.
 3. **Entregar:** la cantidad que despachas. En los artículos de kardex cada cantidad descuenta el inventario con una salida a nombre del empleado.
 4. **Motivo de no entrega:** si eliges un motivo, todo lo que falte de esa línea queda **No entregado**. Los motivos se administran en Características (**Motivos de no entrega de requisiciones**).
+
+> **Regla:** si todas las líneas quedan **No entregado** sin entregar ninguna unidad, no hay nada que el empleado deba confirmar: la requisición se cierra sola como **Recibida con novedad**.
 5. **Fecha de entrega** y una observación (por ejemplo, el transportador o la guía).
 
 Con el modo de entrega **Una sola entrega** (Parámetros del proceso, en [Períodos y requisiciones](guide:supplies-periods)), lo disponible que no entregues exige su motivo. Con **Varias entregas parciales**, lo pendiente espera la siguiente entrega.
@@ -72,9 +74,22 @@ Se registra **una entrega por requisición**, igual que si la hicieras una por u
 
 ## Comprar lo que falta
 
-Después de iniciar la gestión, en el consolidado pulsa **Generar órdenes de compra**: se crea un borrador por proveedor para Oficina Principal y otro para Farmacias. El botón solo aparece mientras quede algo por pedir que no esté ya en una orden vigente; si anulas una orden o la cierras con faltantes, vuelve a aparecer. El resto del trámite está en [Órdenes de compra](guide:supplies-purchase-orders).
+Después de iniciar la gestión, en el consolidado pulsa **Generar órdenes de compra**. Se abre la lista de artículos por comprar con su proveedor y cantidad, todos marcados: **desmarca los que vas a comprar por caja menor** (por ejemplo, bolsas de basura) y pulsa **Generar órdenes**. Se crea un borrador por proveedor para Oficina Principal y otro para Farmacias; lo desmarcado queda **Por comprar**. El botón solo aparece mientras quede algo por pedir que no esté ya en una orden vigente; si anulas una orden o liberas un faltante, vuelve a aparecer. El resto del trámite está en [Órdenes de compra](guide:supplies-purchase-orders).
 
-Si algo se compra sin orden, por **caja menor** (por ejemplo, un faltante de poco valor), abre la requisición y pulsa **Compra por caja menor** (permiso **Procesar** de Órdenes de compra): indica la cantidad, la fecha, la factura o el recibo, el **valor pagado** y una observación. Queda listo para entregar.
+### Compra por caja menor
+
+Lo que se compra sin orden, en efectivo, se registra en el consolidado con **Compra por caja menor** (permiso **Procesar** de Órdenes de compra). El botón aparece mientras haya algo **Por comprar** que no esté en una orden vigente.
+
+![Compra por caja menor](images/supplies-deliveries/04-petty-cash.png)
+
+1. **Por comprar:** el total de todas las requisiciones que no está en una orden vigente. **Todo** copia esa cantidad.
+2. **Comprado:** lo que compraste de cada artículo; deja en 0 lo que no.
+3. **Fecha**, **factura o recibo** y **valor pagado** (el total de la compra), obligatorios, y una observación.
+4. Pulsa **Registrar compra**.
+
+Queda **una sola recepción de caja menor**. La cantidad de cada artículo se reparte entre las requisiciones **en orden de número**, los artículos de kardex entran al inventario y todo queda **disponible** para **Entregar disponible**. Cada requisición anota la compra en su historial.
+
+> **Consejo:** si el proveedor de una orden no entregó un artículo, primero libera ese faltante en la orden (ver [Órdenes de compra](guide:supplies-purchase-orders)); así vuelve a Por comprar y aparece aquí. Para un caso puntual, también puedes registrar la compra desde la requisición con **Compra por caja menor**.
 
 ## Seguimiento del recibido
 

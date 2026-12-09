@@ -20,6 +20,7 @@ use Livewire\Attributes\Session;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Modules\Administrative\App\Actions\ClosePeriod;
 use Modules\Administrative\App\Actions\GeneratePeriods;
 use Modules\Administrative\App\Actions\UpdateAdministrativeSettings;
 use Modules\Administrative\App\Models\Period;
@@ -119,6 +120,47 @@ new #[Layout('layouts.app')] #[Title('Períodos')] class extends Component
         return 'se cruzan con un período vigente (elimina o ajusta ese período antes de restaurar) o no tienes permiso.';
     }
 
+    // ---- Cerrar y reabrir (decisión del 2026-12-09) ----
+
+    /** Período seleccionado (uno solo, incluido eliminado) para los botones Cerrar y Reabrir; null si no hay uno. */
+    #[Computed]
+    public function selectedPeriod(): ?Period
+    {
+        return count($this->selected) === 1 ? Period::withTrashed()->find((int) $this->selected[0]) : null;
+    }
+
+    /** Cierra el período seleccionado con ClosePeriod (autoriza `close` = permiso process). */
+    public function closeSelected(ClosePeriod $closePeriod): void
+    {
+        $period = $this->selectedPeriod ?? abort(404);
+        Gate::authorize('close', $period);
+
+        try {
+            $drafts = $closePeriod->close($period);
+        } catch (ValidationException $e) {
+            $this->toastError((string) collect($e->errors())->flatten()->first());
+
+            return;
+        }
+
+        $this->clearSelection();
+        unset($this->periods, $this->selectedPeriod);
+        $this->toastSuccess("Período {$period->name} cerrado.".($drafts > 0 ? " {$drafts} borrador(es) quedaron No enviada." : ''));
+    }
+
+    /** Reabre el período seleccionado (autoriza `reopen` = permiso reverse). */
+    public function reopenSelected(ClosePeriod $closePeriod): void
+    {
+        $period = $this->selectedPeriod ?? abort(404);
+        Gate::authorize('reopen', $period);
+
+        $closePeriod->reopen($period);
+
+        $this->clearSelection();
+        unset($this->periods, $this->selectedPeriod);
+        $this->toastSuccess("Período {$period->name} reabierto.");
+    }
+
     // ---- Generar períodos del año ----
 
     public function openGenerate(): void
@@ -171,6 +213,7 @@ new #[Layout('layouts.app')] #[Title('Períodos')] class extends Component
             'purchase_order_prefix' => $settings->purchase_order_prefix,
             'purchase_order_next_number' => $settings->purchase_order_next_number,
             'purchase_order_number_on' => $settings->purchase_order_number_on,
+            'purchase_order_electronic_signature' => $settings->purchase_order_electronic_signature,
         ];
         $this->resetErrorBag();
         $this->showSettings = true;
@@ -193,6 +236,7 @@ new #[Layout('layouts.app')] #[Title('Períodos')] class extends Component
             'settingsForm.purchase_order_prefix' => ['nullable', 'string', 'max:10', 'regex:/^[A-Za-z0-9-]*$/'],
             'settingsForm.purchase_order_next_number' => ['required', 'integer', 'min:1', 'max:99999999'],
             'settingsForm.purchase_order_number_on' => ['required', Rule::in(array_keys(AdministrativeSettings::PURCHASE_ORDER_NUMBER_ON))],
+            'settingsForm.purchase_order_electronic_signature' => ['boolean'],
         ], [], [
             'settingsForm.purchase_order_prefix' => 'prefijo', 'settingsForm.purchase_order_next_number' => 'siguiente número',
             'settingsForm.purchase_order_number_on' => 'momento del número',
@@ -212,6 +256,7 @@ new #[Layout('layouts.app')] #[Title('Períodos')] class extends Component
             ...array_map(fn ($value) => is_numeric($value) ? (int) $value : $value, $data),
             'manager_positions' => $positions,
             'purchase_order_prefix' => $prefix,
+            'purchase_order_electronic_signature' => (bool) ($data['purchase_order_electronic_signature'] ?? false),
         ]);
 
         $this->showSettings = false;
@@ -286,6 +331,26 @@ new #[Layout('layouts.app')] #[Title('Períodos')] class extends Component
                             <x-tooltip text="Generar períodos del año">
                                 <button type="button" id="periods-generate" wire:click="openGenerate" class="btn btn-sm btn-outline-primary btn-table-icon"
                                         aria-label="Generar períodos del año"><i class="bi bi-calendar-plus"></i></button>
+                            </x-tooltip>
+                        @endcan
+                        @can('supply-periods-process')
+                            @php($canClose = $this->selectedPeriod !== null && auth()->user()->can('close', $this->selectedPeriod))
+                            <x-tooltip text="Cerrar período (selecciona uno)">
+                                <button type="button" id="periods-close" class="btn btn-sm btn-outline-dark btn-table-icon" aria-label="Cerrar período"
+                                        @disabled(! $canClose)
+                                        x-on:click="confirmAction({ title: '¿Cerrar el período?', text: 'Queda solo para consulta: sin extraordinarias, devoluciones ni prórrogas. Los borradores pasan a No enviada.', confirmButtonText: 'Cerrar período' }).then(() => $wire.closeSelected()).catch(() => {})">
+                                    <i class="bi bi-lock"></i>
+                                </button>
+                            </x-tooltip>
+                        @endcan
+                        @can('supply-periods-reverse')
+                            @php($canReopen = $this->selectedPeriod !== null && auth()->user()->can('reopen', $this->selectedPeriod))
+                            <x-tooltip text="Reabrir período cerrado">
+                                <button type="button" id="periods-reopen" class="btn btn-sm btn-outline-dark btn-table-icon" aria-label="Reabrir período"
+                                        @disabled(! $canReopen)
+                                        x-on:click="confirmAction({ title: '¿Reabrir el período?', text: 'Vuelve a su etapa anterior (Abierto o En gestión).', confirmButtonText: 'Reabrir' }).then(() => $wire.reopenSelected()).catch(() => {})">
+                                    <i class="bi bi-unlock"></i>
+                                </button>
                             </x-tooltip>
                         @endcan
                         @can('supply-periods-update')
@@ -394,6 +459,11 @@ new #[Layout('layouts.app')] #[Title('Períodos')] class extends Component
                 <div class="col-md-5">
                     <x-forms.select name="settingsForm.purchase_order_number_on" id="settings-po-number-on" label="Asignar el número" required
                                     :options="\Modules\Administrative\App\Settings\AdministrativeSettings::PURCHASE_ORDER_NUMBER_ON" />
+                </div>
+                <div class="col-12">
+                    <x-forms.checkbox name="settingsForm.purchase_order_electronic_signature" id="settings-po-signature"
+                                      label="Firmar electrónicamente las órdenes de compra"
+                                      hint="Revisar y Aprobar piden la contraseña y el PDF lleva el sello con el código de verificación. Apagado, las firmas se hacen a mano en el PDF." />
                 </div>
             </x-forms.section>
             <x-forms.section title="Alertas de consumo" icon="bi-graph-up"

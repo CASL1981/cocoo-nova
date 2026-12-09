@@ -238,6 +238,8 @@ return new class extends Migration
             $table->string('commercial_segment', 100)->nullable()->comment('Segmento comercial, desde Características (si aplica).');
             $table->string('payment_condition', 100)->nullable()->comment('Condición de pago negociada por el proceso, desde Características.');
             $table->string('payment_term', 100)->nullable()->comment('Plazo de pago negociado por el proceso, desde Características.');
+            $table->unsignedBigInteger('evaluation_criterion_id')->nullable()->index()
+                ->comment('Criterio de evaluación FO-400-37 (solo administrativa, obligatorio); FK en la migración del módulo Administrativo.');
             $table->timestamp('form_required_at')->nullable()
                 ->comment('Fecha en que una orden de compra superó el tope (2 SMMLV) sin formato de vinculación vigente.');
             $table->string('form_required_reason', 255)->nullable()->comment('Orden o acumulado mensual que hizo exigible el formato de vinculación.');

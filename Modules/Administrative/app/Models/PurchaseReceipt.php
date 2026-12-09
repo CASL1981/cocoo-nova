@@ -17,12 +17,14 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * (`petty_cash`, con el valor pagado). Los artículos de kardex generan su entrada; lo recibido queda listo para
  * entregar en las requisiciones. La escribe solo ReceivePurchases (sin factory).
  *
+ * Tabla administrative_purchase_receipts.
+ *
  * @property int $id
- * @property int|null $purchase_order_id
- * @property bool $petty_cash
- * @property CarbonImmutable $received_on
- * @property string|null $document_number
- * @property int|null $amount_paid
+ * @property int|null $purchase_order_id null = compra por caja menor (sin orden).
+ * @property bool $petty_cash true = compra por caja menor.
+ * @property CarbonImmutable $received_on Fecha en que llegó la mercancía.
+ * @property string|null $document_number Factura, remisión o soporte de la compra.
+ * @property int|null $amount_paid Caja menor: valor total pagado en pesos enteros (un soporte para varios artículos).
  * @property string|null $observations
  * @property int|null $created_by
  * @property-read PurchaseOrder|null $purchaseOrder
@@ -45,19 +47,31 @@ final class PurchaseReceipt extends Model
         ];
     }
 
-    /** @return BelongsTo<PurchaseOrder, $this> */
+    /**
+     * Orden de compra recibida (null en caja menor).
+     *
+     * @return BelongsTo<PurchaseOrder, $this>
+     */
     public function purchaseOrder(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrder::class)->withTrashed();
     }
 
-    /** @return HasMany<PurchaseReceiptItem, $this> */
+    /**
+     * Artículos y cantidades recibidos.
+     *
+     * @return HasMany<PurchaseReceiptItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseReceiptItem::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que registró la recepción (userstamp created_by).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();

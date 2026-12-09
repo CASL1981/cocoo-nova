@@ -35,6 +35,17 @@ final class RequisitionConsolidation
     ) {}
 
     /**
+     * Arma el consolidado de un período y una categoría.
+     *
+     * Toma las líneas con cantidad aprobada mayor que 0 de requisiciones aprobadas pendientes de gestión o ya en
+     * gestión. Devuelve:
+     * - servicePoints: id del C.U. => abreviatura (o código si no tiene), ordenados por código; incluye C.U.
+     *   eliminados para no perder columnas de requisiciones ya hechas. Son las columnas de la tabla.
+     * - rows: una fila por artículo (ordenadas por nombre) con su detalle (ver row()) y su estado (ver status()).
+     *   El precio es el vigente HOY en la lista del proveedor del artículo.
+     * - approved / pending / managed: conteo de requisiciones del período y la categoría que están aprobadas sin
+     *   gestión, enviadas sin revisar y en gestión (para los avisos y botones de la pantalla).
+     *
      * @return array{
      *     servicePoints: array<int, string>,
      *     rows: list<array{article_id: int, code: string, name: string, unit: string, provider: string|null,
@@ -89,6 +100,16 @@ final class RequisitionConsolidation
 
     /**
      * Fila de un artículo: cantidades por C.U., lo que sale del inventario y lo que se compra.
+     *
+     * Cálculos (las líneas "gestionadas" son las de requisiciones con la gestión iniciada; las demás son vista previa):
+     * - quantities[C.U.] = suma de lo aprobado de las líneas de ese C.U.; total = suma de lo aprobado de todas.
+     * - Vista previa: de inventario = mín(aprobado sin gestionar, saldo disponible hoy) si el artículo maneja kardex,
+     *   0 si no; el resto se compra.
+     * - from_stock = inventario congelado de las gestionadas (stock_quantity) + inventario de la vista previa.
+     * - to_purchase = compra congelada de las gestionadas (purchase_quantity) + (aprobado sin gestionar − inventario
+     *   de la vista previa). Ej.: 30 aprobadas sin gestionar, 12 disponibles → 12 de inventario y 18 a comprar.
+     * - stock = saldo actual del kardex (null si el artículo no maneja inventario).
+     * - Valores de compra con purchaseAmounts() sobre to_purchase; todos en null si el artículo no tiene precio vigente.
      *
      * @param  Collection<int, RequisitionItem>  $group
      * @param  array<int, string>  $servicePoints
@@ -145,10 +166,16 @@ final class RequisitionConsolidation
      * mientras algún empleado no confirme el recibido, Recibido (o Recibido con novedad) cuando todo lo entregado
      * está confirmado, o No entregado. Antes de iniciar la gestión: Aprobado.
      *
+     * Cálculos sobre las líneas gestionadas:
+     * - por conseguir = Σ toProcureQuantity(); en orden = Σ mín(por conseguir de la línea, pedido no recibido de la línea);
+     *   por pedir (sin orden) = por conseguir − en orden.
+     * - por entregar = Σ deliverableQuantity() (inventario + comprado recibido − entregado).
+     * - sin confirmar = entregado − entregado con recibido confirmado.
+     *
      * @param  Collection<int, RequisitionItem>  $group
      * @param  array<int, int>  $open  lo pedido y no recibido en órdenes vigentes, por línea de requisición
      * @param  list<string>  $numbers  números de las órdenes vigentes que lo cubren
-     * @param  array<int, array{confirmed: int, issue: bool}>  $receipts  recibido confirmado por línea de requisición
+     * @param  array<int, array{confirmed: int, issue: bool}>  $receipts  recibido confirmado por línea de requisición (vacío = nada confirmado)
      * @return array{status: string, status_class: string, status_detail: string|null}
      */
     private function status(Collection $group, array $open, array $numbers, array $receipts = []): array
@@ -211,6 +238,9 @@ final class RequisitionConsolidation
     /**
      * Números de las órdenes vigentes con algo por recibir, por artículo.
      *
+     * Toma las fuentes con recibido menor que lo pedido, descarta las de órdenes anuladas y las líneas libres sin
+     * artículo, y devuelve cada número una sola vez por artículo (indexa por id de orden antes de listar).
+     *
      * @param  Collection<int, int>  $requisitionItemIds
      * @return array<int, list<string>>
      */
@@ -241,6 +271,9 @@ final class RequisitionConsolidation
      *   valor × la cantidad (como en la factura: varias unidades pueden sumar varios pesos más que el IVA del subtotal).
      * Se calcula en centavos y centésimas de punto con enteros para no arrastrar errores de coma flotante
      * (ej. 100 × 19 % = 19, no 20).
+     *
+     * Ejemplo: 3 unidades a $1.050,50 con IVA 19 %: subtotal = 3.151,5 → $3.152; IVA por unidad = 199,5945 → $200;
+     * IVA = 200 × 3 = $600; total = $3.752. La tarifa llega como porcentaje (19 = 19 %), no como fracción.
      *
      * @return array{subtotal: int, unit_vat: int, vat: int, total: int}
      */

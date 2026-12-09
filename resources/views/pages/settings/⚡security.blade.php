@@ -194,6 +194,20 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
                         </li>
 
                         <li class="nav-item">
+                            <a href="{{ route('shortcuts.edit') }}" wire:navigate class="nav-link">
+                                <i class="bi bi-grid-3x3-gap me-2" aria-hidden="true"></i>
+                                Accesos directos
+                            </a>
+                        </li>
+
+                        <li class="nav-item">
+                            <a href="{{ route('notifications.edit') }}" wire:navigate class="nav-link">
+                                <i class="bi bi-envelope me-2" aria-hidden="true"></i>
+                                Notificaciones
+                            </a>
+                        </li>
+
+                        <li class="nav-item">
                             <a href="{{ route('security.edit') }}"
                                class="nav-link active">
                                 <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>

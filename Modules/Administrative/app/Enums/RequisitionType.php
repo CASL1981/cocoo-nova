@@ -14,9 +14,13 @@ enum RequisitionType: string
 {
     use HasLabelOptions;
 
+    // Pedido normal del período: solo se crea y envía hasta el corte.
     case Ordinary = 'ordinary';
+    // Pedido adicional habilitado después (o además) de la ordinaria; no depende del corte para editarse.
+    // También se usa para el segundo pedido de una misma categoría en el historial del sistema anterior.
     case Extraordinary = 'extraordinary';
 
+    /** Texto en español del tipo. */
     public function label(): string
     {
         return match ($this) {

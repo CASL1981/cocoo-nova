@@ -22,13 +22,15 @@ use Modules\Administrative\Database\Factories\ReviewExtensionFactory;
  * Es el soporte documental: la nueva fecha límite se copia a `review_deadline_on` de cada requisición cubierta
  * (RequisitionReview::extend). La novedad sale de la característica `review_extension_reason`.
  *
+ * Tabla administrative_review_extensions.
+ *
  * @property int $id
  * @property int $period_id
- * @property int $review_process_id
- * @property int|null $requisition_id
- * @property string $reason
- * @property string $observations
- * @property CarbonImmutable $ends_on
+ * @property int $review_process_id Proceso revisor (director) cuyas requisiciones se prorrogan.
+ * @property int|null $requisition_id Requisición puntual; null = todas las pendientes del proceso revisor en el período.
+ * @property string $reason Novedad (opción de review_extension_reason).
+ * @property string $observations Observación obligatoria.
+ * @property CarbonImmutable $ends_on Nueva fecha límite de revisión (hoy o posterior).
  * @property int|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property-read Period|null $period
@@ -58,25 +60,41 @@ final class ReviewExtension extends Model
         return ReviewExtensionFactory::new();
     }
 
-    /** @return BelongsTo<Period, $this> */
+    /**
+     * Período de la prórroga (incluye eliminados).
+     *
+     * @return BelongsTo<Period, $this>
+     */
     public function period(): BelongsTo
     {
         return $this->belongsTo(Period::class)->withTrashed();
     }
 
-    /** @return BelongsTo<Process, $this> */
+    /**
+     * Proceso revisor prorrogado.
+     *
+     * @return BelongsTo<Process, $this>
+     */
     public function reviewProcess(): BelongsTo
     {
         return $this->belongsTo(Process::class, 'review_process_id')->withTrashed();
     }
 
-    /** @return BelongsTo<Requisition, $this> */
+    /**
+     * Requisición puntual prorrogada (null si la prórroga es de todo el proceso revisor).
+     *
+     * @return BelongsTo<Requisition, $this>
+     */
     public function requisition(): BelongsTo
     {
         return $this->belongsTo(Requisition::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que otorgó la prórroga (userstamp created_by).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();

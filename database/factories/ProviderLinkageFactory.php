@@ -24,6 +24,9 @@ final class ProviderLinkageFactory extends Factory
             'provider_id' => Provider::factory(),
             'scope' => ProviderScope::Commercial,
             'status' => ProviderLinkageStatus::Pending,
+            // La vinculación comercial siempre lleva su segmento (obligatorio desde el 2026-12-09).
+            'commercial_segment' => fn (array $attributes) => ProviderScope::tryFrom($attributes['scope'] instanceof ProviderScope ? $attributes['scope']->value : (string) $attributes['scope']) === ProviderScope::Commercial
+                ? 'Fabricante' : null,
         ];
     }
 

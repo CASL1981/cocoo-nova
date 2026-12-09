@@ -35,6 +35,8 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Modules\Administrative\App\Models\EvaluationCriterion;
+use Modules\Administrative\App\Models\Reevaluation;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -110,7 +112,7 @@ abstract class ProviderShow extends Component
     {
         return ProviderLinkage::withTrashed()->with([
             'provider.openVersion', 'provider.currentVersion', 'provider.latestVersion', 'provider.linkages',
-            'provider.municipality.parent', 'provider.legacyUpdates',
+            'provider.municipality.parent', 'provider.legacyUpdates', 'evaluationCriterion',
         ])->findOrFail($this->linkage->id);
     }
 
@@ -289,11 +291,32 @@ abstract class ProviderShow extends Component
     {
         return collect([
             'relationship' => ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE,
-            'commercial_segment' => ProviderLinkage::COMMERCIAL_SEGMENT_CHARACTERISTIC_CODE,
             'payment_condition' => ProviderLinkage::PAYMENT_CONDITION_CHARACTERISTIC_CODE,
             'payment_term' => ProviderLinkage::PAYMENT_TERM_CHARACTERISTIC_CODE,
             'document_type' => ProviderVersionDocument::TYPE_CHARACTERISTIC_CODE,
         ])->map(fn (string $code) => CharacteristicOption::forCharacteristicCode($code)->all())->all();
+    }
+
+    /**
+     * Criterios de evaluación FO-400-37 para las condiciones de la vinculación administrativa (activos más el guardado).
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function criterionOptions(): array
+    {
+        return EvaluationCriterion::requiredFor($this->freshLinkage->scope)
+            ? EvaluationCriterion::options($this->freshLinkage->evaluation_criterion_id)
+            : [];
+    }
+
+    /** Última reevaluación FO-400-38 de la vinculación (solo informa; Administrativo, proveedores de impacto alto). */
+    #[Computed]
+    public function latestReevaluation(): ?Reevaluation
+    {
+        return EvaluationCriterion::requiredFor($this->freshLinkage->scope)
+            ? Reevaluation::query()->where('provider_linkage_id', $this->freshLinkage->id)->orderByDesc('year')->first()
+            : null;
     }
 
     #[On('provider-saved')]

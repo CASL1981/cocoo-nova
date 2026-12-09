@@ -23,14 +23,17 @@ use Modules\Administrative\Database\Factories\PeriodFactory;
  * un período recibiendo pedidos. La duración la fija `months` (1, 2 o 3), que también multiplica el tope mensual de cada
  * artículo. Los períodos no se cruzan.
  *
+ * Tabla administrative_periods. Las fechas las calcula SavePeriod / GeneratePeriods a partir de
+ * AdministrativeSettings (period_months, cutoff_day, review_business_days).
+ *
  * @property int $id
- * @property string $name
- * @property int $months
- * @property CarbonImmutable $starts_on
- * @property CarbonImmutable $ends_on
- * @property CarbonImmutable $opens_on
- * @property CarbonImmutable $cutoff_on
- * @property CarbonImmutable $review_deadline_on
+ * @property string $name Nombre corto, ej. "NOV–DIC 2026" (nameFor()).
+ * @property int $months Duración en meses (1, 2 o 3), copiada del parámetro al crear el período.
+ * @property CarbonImmutable $starts_on Primer día del período (único).
+ * @property CarbonImmutable $ends_on Último día del período.
+ * @property CarbonImmutable $opens_on Día 1 del mes anterior al inicio: desde aquí se reciben pedidos.
+ * @property CarbonImmutable $cutoff_on Fecha de corte (último día para enviar requisiciones ordinarias).
+ * @property CarbonImmutable $review_deadline_on Plazo de revisión del director (corte + días hábiles de revisión).
  * @property PeriodStatus $status
  */
 final class Period extends Model
@@ -38,6 +41,7 @@ final class Period extends Model
     /** @use HasFactory<PeriodFactory> */
     use HasFactory, SoftDeletes, Userstamps;
 
+    /** Abreviaturas de los meses en español para el nombre del período (índice 0 = enero). */
     private const MONTHS = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
 
     protected $table = 'administrative_periods';
@@ -65,7 +69,11 @@ final class Period extends Model
         return PeriodFactory::new();
     }
 
-    /** @return HasMany<Requisition, $this> */
+    /**
+     * Requisiciones del período (todas las categorías y tipos).
+     *
+     * @return HasMany<Requisition, $this>
+     */
     public function requisitions(): HasMany
     {
         return $this->hasMany(Requisition::class);
@@ -81,7 +89,10 @@ final class Period extends Model
         return self::query()->whereDate('opens_on', '<=', today()->toDateString())->orderByDesc('starts_on')->first();
     }
 
-    /** Se reciben requisiciones ordinarias: abierto, ya abrió pedidos y no ha pasado el corte. */
+    /**
+     * Se reciben requisiciones ordinarias: estado Abierto y opens_on ≤ hoy ≤ cutoff_on (ambos días incluidos).
+     * Ej. NOV–DIC 2026: true del 01/10 al 20/10/2026.
+     */
     public function acceptsOrdinaryRequisitions(): bool
     {
         $today = CarbonImmutable::today();
@@ -89,7 +100,7 @@ final class Period extends Model
         return $this->status === PeriodStatus::Open && $today->greaterThanOrEqualTo($this->opens_on) && $today->lessThanOrEqualTo($this->cutoff_on);
     }
 
-    /** Ya pasó la fecha de corte. */
+    /** Ya pasó la fecha de corte (hoy es posterior a cutoff_on; el día del corte todavía no cuenta como pasado). */
     public function cutoffPassed(): bool
     {
         return CarbonImmutable::today()->greaterThan($this->cutoff_on);
@@ -101,7 +112,13 @@ final class Period extends Model
         return $this->status === PeriodStatus::Closed;
     }
 
-    /** Etapa visible: Programado, Abierto, En revisión, Revisión vencida, En gestión o Cerrado. */
+    /**
+     * Etapa visible: Programado, Abierto, En revisión, Revisión vencida, En gestión o Cerrado.
+     *
+     * Si el estado guardado no es Abierto se muestra tal cual (En gestión, Cerrado). Si está Abierto, la etapa sale
+     * de comparar hoy con las fechas: antes de opens_on → Programado; hasta el corte → Abierto; hasta el plazo de
+     * revisión → En revisión; después → Revisión vencida.
+     */
     public function phaseLabel(): string
     {
         if ($this->status !== PeriodStatus::Open) {
@@ -118,6 +135,7 @@ final class Period extends Model
         };
     }
 
+    /** Clase Bootstrap de la etiqueta de la etapa (phaseLabel()); Programado y cualquier otra usan gris. */
     public function phaseBadgeClass(): string
     {
         return match ($this->phaseLabel()) {
@@ -130,7 +148,11 @@ final class Period extends Model
         };
     }
 
-    /** Nombre del período a partir de su inicio y meses (ej. "ENE 2026", "ENE–FEB 2026", "ENE–MAR 2026"). */
+    /**
+     * Nombre del período a partir de su inicio y meses (ej. "ENE 2026", "ENE–FEB 2026", "ENE–MAR 2026").
+     * Mes final = inicio + (meses − 1) sin desbordar el mes. Si el período cruza de año se escriben ambos años:
+     * inicio diciembre 2026 con 2 meses → "DIC 2026–ENE 2027".
+     */
     public static function nameFor(CarbonInterface $start, int $months): string
     {
         $end = CarbonImmutable::parse($start)->addMonthsNoOverflow($months - 1);

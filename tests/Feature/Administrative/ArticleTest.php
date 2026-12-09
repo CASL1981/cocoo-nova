@@ -69,6 +69,16 @@ it('muestra la pantalla solo con el permiso de lectura', function (): void {
     $this->actingAs(userWith())->get(route('supply-articles.index'))->assertForbidden();
 });
 
+it('no elimina un artículo en uso, solo uno sin movimientos ni documentos', function (): void {
+    $user = userWith('supply-articles-delete');
+    $used = Article::factory()->create(['is_stocked' => true]);
+    $unused = Article::factory()->create();
+    app(RegisterKardexMovement::class)->execute($used, KardexMovementType::Opening, 5, now());
+
+    expect($user->can('delete', $used))->toBeFalse()
+        ->and($user->can('delete', $unused))->toBeTrue();
+});
+
 it('crea un artículo con consecutivo, nombre en mayúscula y foto', function (): void {
     Storage::fake('public');
     articleUnits();

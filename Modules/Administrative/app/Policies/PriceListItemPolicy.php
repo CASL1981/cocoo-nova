@@ -22,27 +22,43 @@ final class PriceListItemPolicy
         restore as private restorePermission;
     }
 
+    /** Slug de la línea de permisos: las habilidades estándar exigen `price-lists-{acción}`. */
     protected string $module = 'price-lists';
 
-    /** @param PriceListItem $model */
+    /**
+     * Editar un precio: permiso `price-lists-update` y lista activa y no eliminada.
+     *
+     * @param  PriceListItem  $model
+     */
     public function update(User $actor, Model $model): bool
     {
         return $this->updatePermission($actor, $model) && $this->listIsActive($model);
     }
 
-    /** @param PriceListItem $model */
+    /**
+     * Eliminar un precio: permiso `price-lists-delete` y lista activa y no eliminada.
+     *
+     * @param  PriceListItem  $model
+     */
     public function delete(User $actor, Model $model): bool
     {
         return $this->deletePermission($actor, $model) && $this->listIsActive($model);
     }
 
-    /** @param PriceListItem $model */
+    /**
+     * Restaurar un precio eliminado: permiso `price-lists-reverse`, lista activa y no eliminada, y que el
+     * mismo artículo no tenga ya otro precio vigente (no eliminado) en la lista, porque un artículo
+     * aparece una sola vez por lista.
+     *
+     * @param  PriceListItem  $model
+     */
     public function restore(User $actor, Model $model): bool
     {
         return $this->restorePermission($actor, $model) && $this->listIsActive($model)
             && PriceListItem::query()->where('price_list_id', $model->price_list_id)->where('article_id', $model->article_id)->doesntExist();
     }
 
+    /** La lista del precio admite cambios (activa y no eliminada); sin lista cargada se niega. */
     private function listIsActive(PriceListItem $item): bool
     {
         return (bool) $item->priceList?->pricesEditable();

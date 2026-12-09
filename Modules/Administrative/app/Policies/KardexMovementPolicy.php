@@ -19,9 +19,14 @@ final class KardexMovementPolicy
 {
     use HasStandardModuleAbilities;
 
+    /** Slug de la línea de permisos: las habilidades estándar exigen `kardex-{acción}`. */
     protected string $module = 'kardex';
 
-    /** Anular: permiso reverse, y que no sea una anulación ni esté ya anulado. */
+    /**
+     * Anular un movimiento (crea el movimiento contrario fechado hoy): exige el permiso `kardex-reverse`,
+     * que el movimiento no sea él mismo una anulación (no se anula una anulación) y que no tenga ya
+     * un movimiento que lo anule (cada movimiento se anula una sola vez).
+     */
     public function void(User $actor, KardexMovement $movement): bool
     {
         return $this->can($actor, 'reverse')

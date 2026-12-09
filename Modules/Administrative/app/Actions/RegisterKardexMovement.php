@@ -32,9 +32,19 @@ use Modules\Administrative\App\Models\KardexMovement;
 final class RegisterKardexMovement
 {
     /**
-     * Registra un movimiento manual o automático.
+     * Registra un movimiento manual o automático (saldo inicial, entrada, salida o ajuste).
      *
-     * @param  int  $quantity  Positiva; en ajustes, con signo (+ suma, − resta).
+     * @param  int  $quantity  Positiva; en ajustes, con signo (+ suma, − resta). El saldo inicial admite 0.
+     * @param  CarbonInterface|string  $movedOn  fecha del movimiento (se toma solo el día; no puede ser futura)
+     * @param  ?string  $observations  obligatoria en ajustes
+     * @param  ?int  $receivedBy  id del usuario que recibe; obligatorio en salidas
+     * @param  ?Model  $source  documento que origina el movimiento (entrega de requisición, recepción de OC); null = manual
+     * @return KardexMovement el movimiento creado, con el saldo resultante en `balance`
+     *
+     * @throws \InvalidArgumentException si se intenta registrar una anulación (se usa void())
+     * @throws ValidationException si falta quién recibe o la observación, la cantidad no es válida, o falla una regla de
+     *                             store() (artículo sin kardex, saldo inicial repetido, fecha futura o anterior al último
+     *                             movimiento, saldo negativo)
      */
     public function execute(
         Article $article,
@@ -65,6 +75,15 @@ final class RegisterKardexMovement
     /**
      * Anula un movimiento con el movimiento contrario, fechado hoy. No se anula una anulación ni un
      * movimiento ya anulado.
+     *
+     * Cantidad de la anulación = la del movimiento con el signo cambiado (ej. salida −3 → anulación +3), así el saldo
+     * vuelve a como estaba sin borrar la historia. La anulación queda enlazada al original en `voided_movement_id`.
+     *
+     * @param  ?string  $observations  texto opcional que se agrega después de "Anula el movimiento del dd/mm/aaaa."
+     * @return KardexMovement el movimiento de anulación
+     *
+     * @throws ValidationException si el movimiento es una anulación, ya fue anulado o la anulación dejaría el saldo
+     *                             negativo (ej. anular una entrada cuyas unidades ya salieron)
      */
     public function void(KardexMovement $movement, ?string $observations = null): KardexMovement
     {
@@ -82,6 +101,13 @@ final class RegisterKardexMovement
         return $this->store($article, KardexMovementType::Void, -$movement->quantity, CarbonImmutable::today(), $text, null, null, $movement);
     }
 
+    /**
+     * Convierte la cantidad digitada en la cantidad con signo que se guarda: las salidas restan (−), las entradas y el
+     * saldo inicial suman (+) y el ajuste conserva el signo digitado. Mínimos: saldo inicial ≥ 0, entrada y salida ≥ 1,
+     * ajuste ≠ 0.
+     *
+     * @throws ValidationException si la cantidad no cumple el mínimo de su tipo
+     */
     private function signedQuantity(KardexMovementType $type, int $quantity): int
     {
         if ($type === KardexMovementType::Adjustment) {
@@ -98,6 +124,19 @@ final class RegisterKardexMovement
         return $type === KardexMovementType::Exit ? -$quantity : $quantity;
     }
 
+    /**
+     * Valida las reglas comunes y guarda el movimiento con el saldo resultante, dentro de una transacción con el
+     * artículo bloqueado (lockForUpdate) para que dos registros simultáneos no partan del mismo saldo.
+     *
+     * Saldo nuevo = saldo actual del artículo + cantidad con signo (ej. saldo 10 y salida −4 → 6). Ese valor se guarda
+     * en el movimiento (`balance`) y en `administrative_articles.stock_quantity`.
+     *
+     * @param  int  $signed  cantidad con signo (ver signedQuantity())
+     * @param  ?KardexMovement  $voided  movimiento que se anula (solo en anulaciones)
+     *
+     * @throws ValidationException si el artículo no lleva kardex, el saldo inicial no es el primer movimiento, la fecha
+     *                             es futura o anterior al último movimiento, o el saldo quedaría negativo
+     */
     private function store(
         Article $article,
         KardexMovementType $type,
@@ -116,6 +155,7 @@ final class RegisterKardexMovement
                 throw ValidationException::withMessages(['article' => 'El artículo no es de inventario propio: no lleva kardex.']);
             }
 
+            // Último movimiento por fecha y, en la misma fecha, por orden de registro.
             $last = $locked->kardexMovements()->orderByDesc('moved_on')->orderByDesc('id')->first();
 
             if ($type === KardexMovementType::Opening && $last !== null) {
@@ -150,6 +190,7 @@ final class RegisterKardexMovement
 
             $locked->stock_quantity = $balance;
             $locked->save();
+            // Se actualiza también la instancia recibida para que quien llamó vea el saldo nuevo sin recargarla.
             $article->stock_quantity = $balance;
 
             return $movement;

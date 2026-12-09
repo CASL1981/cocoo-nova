@@ -15,9 +15,12 @@ enum PurchaseOrderGroup: string
 {
     use HasLabelOptions;
 
+    // Orden con las líneas de los C.U. de tipo Oficina Principal (ServicePointType::Headquarters).
     case Headquarters = 'headquarters';
+    // Orden con las líneas de las farmacias y de cualquier otra sede que no sea Oficina Principal.
     case Pharmacies = 'pharmacies';
 
+    /** Texto en español del grupo destinatario de la orden. */
     public function label(): string
     {
         return match ($this) {
@@ -26,7 +29,10 @@ enum PurchaseOrderGroup: string
         };
     }
 
-    /** Grupo de una sede: Oficina Principal por su tipo; farmacias y sedes "Otro" van con las farmacias. */
+    /**
+     * Grupo de una sede: Oficina Principal por su tipo; farmacias, sedes "Otro" y sede desconocida (null) van con
+     * las farmacias. Lo usa GeneratePurchaseOrders para partir las órdenes por proveedor, categoría, período y grupo.
+     */
     public static function forServicePointType(?ServicePointType $type): self
     {
         return $type === ServicePointType::Headquarters ? self::Headquarters : self::Pharmacies;

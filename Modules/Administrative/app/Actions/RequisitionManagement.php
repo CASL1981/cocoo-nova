@@ -30,7 +30,10 @@ use Modules\Administrative\App\Models\RequisitionItem;
  */
 final class RequisitionManagement
 {
-    /** Ya se inició la gestión del período y la categoría. */
+    /**
+     * Indica si ya se inició la gestión del período y la categoría: hay al menos una requisición en un estado de
+     * RequisitionStatus::managed() (En gestión, Entregada parcial, Entregada, Recibida o Recibida con novedad).
+     */
     public function started(int $periodId, string $category): bool
     {
         return Requisition::query()->where('period_id', $periodId)->where('category', $category)
@@ -38,7 +41,11 @@ final class RequisitionManagement
     }
 
     /**
-     * Motivos que impiden iniciar la gestión (vacío = se puede iniciar).
+     * Motivos que impiden iniciar la gestión (vacío = se puede iniciar). La pantalla los muestra todos; start() lanza
+     * el primero.
+     *
+     * Bloquean: corte sin pasar, gestión ya iniciada, requisiciones Enviadas sin revisar y no tener ninguna aprobada
+     * (Aprobada o Aprobada con ajustes) pendiente de gestión.
      *
      * @return list<string>
      */
@@ -73,8 +80,11 @@ final class RequisitionManagement
 
     /**
      * Inicia la gestión del período y la categoría: congela las líneas de las aprobadas y las pasa a En gestión.
+     * Si el período estaba Abierto pasa a En gestión (PeriodStatus::Management).
      *
      * @return int requisiciones que entraron a la gestión
+     *
+     * @throws ValidationException con el primer motivo de blockers() si no se puede iniciar
      */
     public function start(Period $period, string $category): int
     {
@@ -85,6 +95,7 @@ final class RequisitionManagement
         }
 
         return DB::transaction(function () use ($period, $category): int {
+            // Orden por id (= orden de número de requisición): las primeras tienen prioridad sobre el saldo del kardex.
             $requisitions = Requisition::query()->where('period_id', $period->id)->where('category', $category)
                 ->whereIn('status', RequisitionStatus::approvedPendingManagement())->orderBy('id')->lockForUpdate()->get();
 
@@ -98,7 +109,12 @@ final class RequisitionManagement
         });
     }
 
-    /** Una requisición aprobada después de iniciar la gestión de su período y categoría entra sola (se entrega aparte). */
+    /**
+     * Una requisición aprobada después de iniciar la gestión de su período y categoría entra sola (se entrega aparte).
+     * La llama RequisitionReview al aprobar; no cambia el estado del período.
+     *
+     * @throws ValidationException si la requisición no está Aprobada ni Aprobada con ajustes
+     */
     public function startOne(Requisition $requisition): void
     {
         if (! in_array($requisition->status, RequisitionStatus::approvedPendingManagement(), true)) {
@@ -111,8 +127,13 @@ final class RequisitionManagement
     /**
      * Saldo disponible por artículo: saldo del kardex menos lo de inventario comprometido y sin entregar.
      *
+     * Disponible = máx(0, saldo del kardex − Σ cantidad entregable de las líneas en estado Pendiente de entrega).
+     * Ej. saldo 20 y otras requisiciones con 12 por entregar → disponible 8. Solo incluye artículos de inventario
+     * propio (`is_stocked`): los demás no aparecen en el resultado (se compran todo).
+     *
      * @param  Collection<int, int>|list<int>  $articleIds
-     * @return array<int, int>
+     * @param  bool  $lock  true = bloquea las filas de los artículos (lockForUpdate) hasta terminar la transacción
+     * @return array<int, int> id del artículo => unidades disponibles
      */
     public function availableStock(iterable $articleIds, bool $lock = false): array
     {
@@ -120,6 +141,8 @@ final class RequisitionManagement
         $stock = Article::query()->whereKey($ids)->where('is_stocked', true)
             ->when($lock, fn ($query) => $query->lockForUpdate())->pluck('stock_quantity', 'id');
 
+        // Comprometido = lo que las líneas ya en gestión pueden entregar y aún no se ha entregado
+        // (RequisitionItem::deliverableQuantity: inventario + comprado recibido − entregado, sin pasar de lo que falta).
         $committed = RequisitionItem::query()->whereIn('article_id', $ids)
             ->where('delivery_status', RequisitionItemDeliveryStatus::Pending)->get()
             ->groupBy('article_id')->map(fn (Collection $items) => $items->sum(fn (RequisitionItem $item) => $item->deliverableQuantity()));
@@ -127,21 +150,36 @@ final class RequisitionManagement
         return $stock->mapWithKeys(fn ($quantity, $id) => [(int) $id => max(0, (int) $quantity - (int) ($committed[$id] ?? 0))])->all();
     }
 
-    /** @param Collection<int, Requisition> $requisitions */
+    /**
+     * Congela las líneas: reparte lo aprobado de cada una entre inventario y compra, recalcula su estado de entrega y
+     * pasa las requisiciones a En gestión con su registro en el historial.
+     *
+     * Reparto por línea, en orden de requisición y de línea:
+     * - De inventario (`stock_quantity`) = mín(aprobado, disponible que queda del artículo).
+     * - A comprar (`purchase_quantity`) = aprobado − de inventario.
+     * Ej. disponible 8 y dos líneas aprobadas de 5: la primera 5 de inventario y 0 a comprar; la segunda 3 de
+     * inventario y 2 a comprar. Un artículo sin kardex no tiene disponible: todo va a comprar.
+     *
+     * @param  Collection<int, Requisition>  $requisitions
+     */
     private function freeze(Collection $requisitions): void
     {
         $items = RequisitionItem::query()->whereIn('requisition_id', $requisitions->pluck('id'))
             ->orderBy('requisition_id')->orderBy('id')->get();
+        // Estas líneas todavía no tienen estado de entrega (null), por eso no cuentan como comprometidas en el cálculo.
         $available = $this->availableStock($items->pluck('article_id'), lock: true);
 
         foreach ($items as $item) {
+            // Una línea rechazada en el ajuste tiene aprobado 0 (o null): no toma inventario ni va a compra.
             $approved = (int) $item->approved_quantity;
             $stock = min($approved, $available[$item->article_id] ?? 0);
 
+            // Se descuenta lo asignado para que la siguiente línea del mismo artículo vea solo lo que queda.
             if (isset($available[$item->article_id])) {
                 $available[$item->article_id] -= $stock;
             }
 
+            // Se reinician las cantidades de entrega: la gestión arranca de cero para esta línea.
             $item->fill([
                 'stock_quantity' => $stock,
                 'purchase_quantity' => $approved - $stock,

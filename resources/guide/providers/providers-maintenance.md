@@ -66,8 +66,8 @@ Lo que pasa después depende del proceso:
 
 | Proceso que vincula | Resultado |
 |---|---|
-| **Administrativo** | La vinculación queda **Activa** de inmediato, sin aprobación. |
-| **Compras** | La vinculación queda **Pendiente**. Qué sigue depende del formato del proveedor (ver la tabla siguiente). |
+| **Administrativo** | Antes de vincular eliges el **Criterio de evaluación (FO-400-37)**, obligatorio. La vinculación queda **Activa** de inmediato, sin aprobación. |
+| **Compras** | Antes de vincular eliges el **Segmento comercial**, obligatorio. La vinculación queda **Pendiente**. Qué sigue depende del formato del proveedor (ver la tabla siguiente). |
 
 Cuando la vinculación queda **Pendiente**:
 
@@ -101,17 +101,18 @@ El ícono de la papelera (tooltip "Eliminar seleccionados") solo elimina vincula
 
 ## Condiciones de pago del proceso
 
-Cada proceso negocia su propia condición y su propio plazo de pago con el proveedor. Se pueden cambiar en cualquier momento, sin abrir una nueva versión del formato. Necesitas el permiso de editar proveedores de tu proceso.
+Cada proceso negocia su propia condición y su propio plazo de pago con el proveedor. En Administrativo, aquí también se cambia el criterio de evaluación del proveedor. Se pueden cambiar en cualquier momento, sin abrir una nueva versión del formato. Necesitas el permiso de editar proveedores de tu proceso.
 
 1. En la ficha del proveedor, haz clic en **Condiciones**.
 2. Elige los valores y haz clic en **Guardar**.
 
 ![Ventana Condiciones del proceso](images/providers-maintenance/06-terms.png)
 
-1. **Condición de pago**, por ejemplo Contado o Crédito.
-2. **Plazo de pago**, por ejemplo 30 días.
+1. **Criterio de evaluación (FO-400-37)**, solo en Administrativo y obligatorio: el bien o servicio que ofrece el proveedor. Si la ficha muestra **Sin criterio**, asígnalo aquí.
+2. **Condición de pago**, por ejemplo Contado o Crédito.
+3. **Plazo de pago**, por ejemplo 30 días.
 
-En **Compras** la ventana incluye además el **Segmento comercial** (medicamentos, dispositivos médicos o ambos). Las opciones de estas listas se administran en **Características**.
+En **Compras** la ventana incluye además el **Segmento comercial** (Fabricante, Distribuidor o Laboratorio), que es obligatorio. Las opciones de estas listas se administran en **Características**.
 
 ## Quién ve los datos sensibles
 

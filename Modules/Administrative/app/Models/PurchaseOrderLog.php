@@ -16,12 +16,14 @@ use Modules\Administrative\App\Enums\PurchaseOrderLogAction;
  * Registro del historial de una orden de compra: quién hizo qué, cuándo y con qué comentario. Sin factory: solo
  * lo escribe PurchaseOrderWorkflow (y las demás acciones de la orden).
  *
+ * Tabla administrative_purchase_order_logs.
+ *
  * @property int $id
  * @property int $purchase_order_id
  * @property PurchaseOrderLogAction $action
- * @property string|null $comment
- * @property int|null $created_by
- * @property CarbonImmutable|null $created_at
+ * @property string|null $comment Motivo u observación de la acción (ej. motivo de la devolución o anulación).
+ * @property int|null $created_by Usuario que hizo la acción.
+ * @property CarbonImmutable|null $created_at Fecha y hora de la acción.
  * @property-read User|null $creator
  */
 final class PurchaseOrderLog extends Model
@@ -37,7 +39,11 @@ final class PurchaseOrderLog extends Model
         return ['action' => PurchaseOrderLogAction::class];
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que hizo la acción.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();

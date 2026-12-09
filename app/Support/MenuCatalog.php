@@ -47,6 +47,10 @@ final class MenuCatalog
             'label' => 'Accesos directos', 'path' => ['Mi cuenta'], 'route' => 'shortcuts.edit', 'icon' => 'bi-grid-3x3-gap',
             'can' => null, 'keywords' => ['inicio', 'tablero', 'personalizar', 'atajos', 'favoritos'],
         ],
+        'mail-notifications' => [
+            'label' => 'Notificaciones por correo', 'path' => ['Mi cuenta'], 'route' => 'notifications.edit', 'icon' => 'bi-envelope',
+            'can' => null, 'keywords' => ['correo', 'email', 'avisos', 'alertas', 'notificaciones'],
+        ],
         'security' => [
             'label' => 'Seguridad', 'path' => ['Mi cuenta'], 'route' => 'security.edit', 'icon' => 'bi-shield-lock',
             'can' => null, 'keywords' => ['contraseña', 'clave', 'dos factores'],
@@ -146,6 +150,21 @@ final class MenuCatalog
         'administrative-providers' => [
             'label' => 'Proveedores', 'path' => ['Administrativo'], 'route' => 'administrative-providers.index', 'icon' => 'bi-truck',
             'can' => 'administrative-providers-read', 'keywords' => ['administrativos', 'fo-300-01', 'terceros', 'básicos'],
+        ],
+        'provider-evaluation-criteria' => [
+            'label' => 'Criterios de evaluación', 'path' => ['Administrativo', 'Evaluación de proveedores'], 'route' => 'provider-evaluation-criteria.index',
+            'icon' => 'bi-clipboard-data', 'can' => 'provider-evaluation-criteria-read',
+            'keywords' => ['fo-400-37', 'proveedores', 'impacto', 'bienes', 'servicios', 'seguimiento', 'reevaluación'],
+        ],
+        'provider-reevaluation-criteria' => [
+            'label' => 'Criterios de reevaluación', 'path' => ['Administrativo', 'Evaluación de proveedores'], 'route' => 'provider-evaluation-criteria.reevaluation',
+            'icon' => 'bi-sliders', 'can' => 'provider-evaluation-criteria-read',
+            'keywords' => ['fo-400-38', 'pesos', 'parámetros', 'desempeño', 'proveedores'],
+        ],
+        'provider-reevaluations' => [
+            'label' => 'Reevaluaciones', 'path' => ['Administrativo', 'Evaluación de proveedores'], 'route' => 'provider-reevaluations.index',
+            'icon' => 'bi-clipboard-check', 'can' => 'provider-reevaluations-read',
+            'keywords' => ['fo-400-38', 'reevaluación', 'calificación', 'desempeño', 'impacto alto', 'proveedores'],
         ],
         'supply-articles' => [
             'label' => 'Artículos', 'path' => ['Administrativo'], 'route' => 'supply-articles.index', 'icon' => 'bi-basket',

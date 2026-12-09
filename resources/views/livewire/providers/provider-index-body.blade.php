@@ -88,9 +88,18 @@
                             {{ $provider->next_update_on?->format('Y/m/d') ?? '-' }}
                             @if ($provider->updateIsDue())<i class="bi bi-exclamation-circle ms-1" title="Actualización vencida"></i>@endif
                         </td>
+                        @if (\Modules\Administrative\App\Models\EvaluationCriterion::requiredFor($scope))
+                            <td>
+                                @if ($linkage->evaluationCriterion)
+                                    <span class="badge {{ $linkage->evaluationCriterion->impact->badgeClass() }} me-1">{{ $linkage->evaluationCriterion->impact->label() }}</span>{{ $linkage->evaluationCriterion->description }}
+                                @else
+                                    <span class="badge bg-secondary">Sin criterio</span>
+                                @endif
+                            </td>
+                        @endif
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="text-center text-muted py-4">Sin resultados</td></tr>
+                    <tr><td colspan="{{ count($this->columns()) + 1 }}" class="text-center text-muted py-4">Sin resultados</td></tr>
                 @endforelse
             </x-data-table>
         </div>

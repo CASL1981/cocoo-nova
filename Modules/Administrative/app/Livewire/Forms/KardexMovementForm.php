@@ -19,19 +19,28 @@ final class KardexMovementForm extends Form
 {
     use SanitizesPayload;
 
+    // Valor de KardexMovementType; lo fija start() según el botón que abrió el modal.
     public string $type = '';
 
+    // Fecha del movimiento (Y-m-d); start() propone hoy.
     public string $moved_on = '';
 
+    // Cantidad siempre positiva en pantalla; el signo de los ajustes lo da $direction.
     public int|string|null $quantity = null;
 
-    // Solo en ajustes: increase (suma) o decrease (resta).
+    // Solo en ajustes: increase (suma) o decrease (resta). Por defecto suma; en los demás tipos se
+    // ignora (la entrada siempre suma y la salida la resta RegisterKardexMovement).
     public string $direction = 'increase';
 
+    // Usuario que recibe una salida (obligatorio solo en salidas).
     public ?int $received_by = null;
 
+    // Obligatoria solo en ajustes, para dejar el motivo.
     public ?string $observations = null;
 
+    /**
+     * Prepara el formulario para un tipo de movimiento: limpia todo, fija el tipo y la fecha de hoy.
+     */
     public function start(KardexMovementType $type): void
     {
         $this->reset();
@@ -39,7 +48,16 @@ final class KardexMovementForm extends Form
         $this->moved_on = now()->toDateString();
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas que dependen del tipo:
+     * - solo tipos manuales o saldo inicial (la anulación se hace con su propia acción);
+     * - fecha no futura (la fecha frente al último movimiento la valida RegisterKardexMovement);
+     * - cantidad de 1 a 10.000.000, salvo el saldo inicial que admite 0 (artículo sin existencias);
+     * - salida: quien recibe es obligatorio y debe ser un usuario activo no eliminado;
+     * - ajuste: observación obligatoria.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $type = KardexMovementType::tryFrom($this->type);
@@ -73,7 +91,9 @@ final class KardexMovementForm extends Form
     }
 
     /**
-     * Datos validados: la cantidad ya con signo en los ajustes.
+     * Datos validados: la cantidad ya con signo en los ajustes (ajuste "decrease" de 5 = -5; un
+     * ajuste "increase" de 5 = 5). Entradas, salidas y saldo inicial se envían positivas y
+     * RegisterKardexMovement aplica el signo según el tipo.
      *
      * @return array{type: KardexMovementType, moved_on: string, quantity: int, received_by: ?int, observations: ?string}
      */

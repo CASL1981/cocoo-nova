@@ -351,7 +351,7 @@
                 <li class="nav-item static-item">
                     <a class="nav-link static-item disabled" href="#" tabindex="-1">
                         <span class="default-icon">Configuración</span>
-                        <span class="mini-icon" data-bs-toggle="tooltip" title="Elements"
+                        <span class="mini-icon" data-bs-toggle="tooltip" title="Configuración"
                             data-bs-placement="right">-</span>
                     </a>
                 </li>
@@ -439,6 +439,88 @@
                             </a>
                         </li>
                         @endcan
+                    </ul>
+                </li>
+                <li>
+                    <hr class="hr-horizontal" />
+                </li>
+                {{-- Reportes y consultas personalizadas por módulo (mismas secciones que el menú Reportes del navbar);
+                     las que aún no tienen reportes van deshabilitadas ("Próximamente"). --}}
+                <li class="nav-item static-item">
+                    <a class="nav-link static-item disabled" href="#" tabindex="-1">
+                        <span class="default-icon">Reportes</span>
+                        <span class="mini-icon" data-bs-toggle="tooltip" title="Reportes" data-bs-placement="right">-</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" data-bs-toggle="collapse" href="#sidebar-reports" role="button"
+                        aria-expanded="false" aria-controls="sidebar-reports" id="sidebar-reports-toggle">
+                        <i class="icon" data-bs-toggle="tooltip" title="Reportes" data-bs-placement="right">
+                            <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                        </i>
+                        <span class="item-name">Reportes</span>
+                        <i class="right-icon">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" fill="none"
+                                viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M9 5l7 7-7 7" />
+                            </svg>
+                        </i>
+                    </a>
+                    <ul class="sub-nav collapse" id="sidebar-reports" data-parent="#sidebar-menu">
+                        <li class="nav-item">
+                            <span class="nav-link disabled" aria-disabled="true">
+                                <i class="icon" data-bs-toggle="tooltip" title="Compras · Próximamente" data-bs-placement="right">
+                                    <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                        xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                    </svg>
+                                </i>
+                                <span class="item-name">Compras <small class="ms-1">· Próximamente</small></span>
+                            </span>
+                        </li>
+                        <li class="nav-item">
+                            <span class="nav-link disabled" aria-disabled="true">
+                                <i class="icon" data-bs-toggle="tooltip" title="Farmacia · Próximamente" data-bs-placement="right">
+                                    <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                        xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                    </svg>
+                                </i>
+                                <span class="item-name">Farmacia <small class="ms-1">· Próximamente</small></span>
+                            </span>
+                        </li>
+                        @can('supply-periods-read')
+                        <li class="nav-item">
+                            <a class="nav-link" href="{{ route('supply-periods.delivery-report') }}" wire:navigate>
+                                <i class="icon" data-bs-toggle="tooltip" title="Entregas de requisiciones por período" data-bs-placement="right">
+                                    <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                        xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                    </svg>
+                                </i>
+                                <span class="item-name">Administrativo · Entregas de requisiciones</span>
+                            </a>
+                        </li>
+                        @else
+                        <li class="nav-item">
+                            <span class="nav-link disabled" aria-disabled="true">
+                                <i class="icon" data-bs-toggle="tooltip" title="Administrativo" data-bs-placement="right">
+                                    <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                        xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                    </svg>
+                                </i>
+                                <span class="item-name">Administrativo</span>
+                            </span>
+                        </li>
+                        @endcan
+                        <li class="nav-item">
+                            <span class="nav-link disabled" aria-disabled="true">
+                                <i class="icon" data-bs-toggle="tooltip" title="Talento Humano · Próximamente" data-bs-placement="right">
+                                    <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                        xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                    </svg>
+                                </i>
+                                <span class="item-name">Talento Humano <small class="ms-1">· Próximamente</small></span>
+                            </span>
+                        </li>
                     </ul>
                 </li>
             </ul>

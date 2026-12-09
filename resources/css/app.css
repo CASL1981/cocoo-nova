@@ -1754,6 +1754,34 @@ button.provider-year:hover {
 }
 
 /* =========================================================
+   NOTIFICACIONES POR CORREO (Mi cuenta → Notificaciones)
+   Interruptores deslizables más grandes para que el estado se lea de un vistazo.
+   ========================================================= */
+
+.mail-switch {
+    padding-left: 0;
+    min-height: auto;
+}
+
+.mail-switch .form-check-input {
+    width: 3rem;
+    height: 1.5rem;
+    margin: 0;
+    float: none;
+    cursor: pointer;
+}
+
+.mail-switch .form-check-input:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.mail-notification-item {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+/* =========================================================
    NOTIFICACIONES (campana del menú superior)
    ========================================================= */
 
@@ -1892,7 +1920,8 @@ button.provider-year:hover {
    ÓRDENES DE COMPRA · RECEPCIÓN
    Columna "Recibido" con ancho fijo: el campo numérico (con sus flechas) muestra cantidades de varias cifras.
    ========================================================================== */
-#po-receive-lines .po-receive-quantity {
+#po-receive-lines .po-receive-quantity,
+#petty-cash-lines .po-receive-quantity {
     width: 10rem;
     min-width: 10rem;
 }
@@ -1943,3 +1972,7 @@ button.provider-year:hover {
 .report-situation-count { font-size: 1.15rem; font-weight: 700; line-height: 1.1; }
 
 .report-situation-label { font-size: .75rem; color: var(--bs-secondary-color); line-height: 1.2; }
+
+/* Barra lateral · Reportes: los nombres de reporte son largos; se permite partir la línea en vez de recortar. */
+#sidebar-reports .nav-link { height: auto; align-items: flex-start; }
+#sidebar-reports .item-name { white-space: normal; line-height: 1.25; text-transform: none; }

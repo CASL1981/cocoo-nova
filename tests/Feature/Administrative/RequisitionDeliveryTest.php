@@ -182,6 +182,19 @@ it('en una sola entrega exige el motivo de lo que no se entrega y lo marca como 
         ->and($requisition->fresh()->status)->toBe(RequisitionStatus::Delivered);
 });
 
+it('si no se entrega nada y todo queda No entregado, se cierra como Recibida con novedad', function (): void {
+    $requisition = approvedRequisition($this->employee, $this->period, [$this->stocked->id => 3]);
+    app(RequisitionManagement::class)->start($this->period, 'Papelería');
+    $line = $requisition->items()->sole();
+    $this->actingAs(actingAsAdmin());
+
+    $delivery = app(RequisitionDeliveries::class)->deliver($requisition->fresh(), [$line->id => ['quantity' => 0, 'reason' => 'Sin existencias']], today());
+
+    expect($delivery)->toBeNull()
+        ->and($line->fresh()->delivery_status)->toBe(RequisitionItemDeliveryStatus::NotDelivered)
+        ->and($requisition->fresh()->status)->toBe(RequisitionStatus::ReceivedWithIssue);
+});
+
 // ---- Recibido y bloqueo ----
 
 it('una entrega sin confirmar bloquea crear y enviar requisiciones hasta confirmar el recibido', function (): void {

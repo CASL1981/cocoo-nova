@@ -23,10 +23,15 @@ final class PriceListForm extends Form
 
     public string $name = '';
 
+    // Inicio de la vigencia (Y-m-d).
     public string $valid_from = '';
 
+    // Fin de la vigencia; null = lista sin fecha de terminación.
     public ?string $valid_to = null;
 
+    /**
+     * Carga el encabezado de la lista a editar (fechas en formato Y-m-d).
+     */
     public function setList(PriceList $list): void
     {
         $this->list = $list;
@@ -36,7 +41,13 @@ final class PriceListForm extends Form
         $this->valid_to = $list->valid_to?->toDateString();
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas: proveedor con vinculación administrativa activa (o el ya guardado) y fin de vigencia
+     * igual o posterior al inicio. Que dos listas activas del mismo proveedor no se crucen lo
+     * valida SavePriceList.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [

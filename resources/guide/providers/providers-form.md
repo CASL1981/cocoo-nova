@@ -14,6 +14,10 @@ Un Borrador del FO-300-01 nace de una de estas formas:
 | Actualización anual de un proveedor aprobado | En su ficha, **Actualizar FO-300-01**. Ver [Actualización anual, vinculación y estado](guide:providers-maintenance). |
 | Formato rechazado que se vuelve a presentar | En su ficha, **Corregir FO-300-01** (quien tiene el permiso de reversar). No se abre una versión nueva: la misma vuelve a Borrador. Ver [Verificar, aprobar o rechazar](guide:providers-review). |
 
+Al registrar un proveedor nuevo en **Administrativo**, la primera sección del formato pide además el **Criterio de evaluación (FO-400-37)**, obligatorio (ver [Criterios de evaluación (FO-400-37)](guide:providers-evaluation-criteria)). En Compras no se pide.
+
+En **Compras**, la primera sección pide el **Segmento comercial** (Fabricante, Distribuidor o Laboratorio), obligatorio al registrar, al editar el Borrador y al usar **Vincular a mi proceso**. Es la casilla "Segmento Comercial" del formato y sale en el PDF. Sin segmento el formato no se puede enviar a verificación. Después lo cambias en **Condiciones** de la ficha.
+
 Al guardar un proveedor nuevo verás "Proveedor registrado en Borrador". Se abre su ficha para cargar accionistas, familiares PEP y anexos, y su vinculación queda **Pendiente** hasta la aprobación.
 
 > **Regla:** un proveedor solo puede tener una versión del formato en trámite a la vez, y **una sola solicitud por año** (por el año en que se abrió). Una versión aprobada nunca se modifica: los cambios se hacen con la actualización del año siguiente, que crea una versión nueva.

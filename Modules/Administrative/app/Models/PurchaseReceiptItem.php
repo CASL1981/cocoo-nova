@@ -11,13 +11,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Artículo y cantidad de una recepción, con la entrada al kardex que generó. Excepción a la regla 5 (sin
  * SoftDeletes, Userstamps ni factory): la auditoría la lleva la recepción.
  *
+ * Tabla administrative_purchase_receipt_items.
+ *
  * @property int $id
  * @property int $purchase_receipt_id
- * @property int|null $purchase_order_item_id
- * @property int|null $requisition_item_id
- * @property int|null $article_id
- * @property int $quantity
- * @property int|null $kardex_movement_id
+ * @property int|null $purchase_order_item_id Línea de la orden recibida; null en caja menor.
+ * @property int|null $requisition_item_id Línea de requisición atendida (caja menor); null si la recepción es de una orden.
+ * @property int|null $article_id null en líneas de descripción libre.
+ * @property int $quantity Unidades recibidas.
+ * @property int|null $kardex_movement_id Entrada al kardex generada; null si el artículo no es de inventario propio.
  * @property-read PurchaseReceipt|null $receipt
  * @property-read PurchaseOrderItem|null $purchaseOrderItem
  * @property-read Article|null $article
@@ -33,19 +35,31 @@ final class PurchaseReceiptItem extends Model
         return ['quantity' => 'integer'];
     }
 
-    /** @return BelongsTo<PurchaseReceipt, $this> */
+    /**
+     * Recepción a la que pertenece (incluye eliminadas).
+     *
+     * @return BelongsTo<PurchaseReceipt, $this>
+     */
     public function receipt(): BelongsTo
     {
         return $this->belongsTo(PurchaseReceipt::class, 'purchase_receipt_id')->withTrashed();
     }
 
-    /** @return BelongsTo<PurchaseOrderItem, $this> */
+    /**
+     * Línea de la orden recibida (null en caja menor).
+     *
+     * @return BelongsTo<PurchaseOrderItem, $this>
+     */
     public function purchaseOrderItem(): BelongsTo
     {
         return $this->belongsTo(PurchaseOrderItem::class);
     }
 
-    /** @return BelongsTo<Article, $this> */
+    /**
+     * Artículo recibido (incluye eliminados).
+     *
+     * @return BelongsTo<Article, $this>
+     */
     public function article(): BelongsTo
     {
         return $this->belongsTo(Article::class)->withTrashed();

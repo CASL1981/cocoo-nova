@@ -29,6 +29,13 @@ use Modules\Administrative\App\Models\PriceList;
 /**
  * Panel izquierdo de Administrativo → Listas de precios: encabezados de las listas. Al elegir una
  * avisa al panel de precios (PriceListItemList) con el evento 'price-list-selected'.
+ *
+ * Eventos: escucha `price-list-saved` (modal de encabezado) y `price-list-item-saved` (para
+ * refrescar el conteo de precios); emite `price-list-selected` y `price-list-changed` (este último
+ * cuando cambia algo que puede bloquear o desbloquear los precios: estado, eliminación, edición).
+ * Permisos de la línea `price-lists`: read para ver (mount), create para duplicar, toggle, delete y
+ * reverse en las acciones masivas (las autoriza HasBulkRowActions con PriceListPolicy, que además
+ * impide activar o restaurar una lista que cruce vigencias con otra activa del mismo proveedor).
  */
 final class PriceListList extends Component
 {
@@ -47,18 +54,22 @@ final class PriceListList extends Component
         $this->dispatch('price-list-changed');
     }
 
+    /** Elimina (lógicamente) las listas marcadas; una lista eliminada bloquea sus precios: se avisa al panel. */
     public function deleteSelected(): void
     {
         $this->deleteRows();
         $this->dispatch('price-list-changed');
     }
 
+    /** Restaura las listas marcadas y avisa al panel de precios (pueden volver a ser editables). */
     public function restoreSelected(): void
     {
         $this->restoreRows();
         $this->dispatch('price-list-changed');
     }
 
+    // Filtros, paginación, columnas ocultas y orden persistidos en sesión por usuario.
+    // Orden por defecto: vigencia más reciente primero (valid_from descendente).
     #[Session(key: 'price-lists.list.filterName-{authId}')]
     public string $filterName = '';
 
@@ -81,19 +92,24 @@ final class PriceListList extends Component
     #[Session(key: 'price-lists.list.sortDirection-{authId}')]
     public string $sortDirection = 'desc';
 
-    // Lista cuyos precios se ven a la derecha (resaltada en la tabla).
+    // Lista cuyos precios se ven a la derecha (resaltada en la tabla); null = ninguna elegida.
     public ?int $activePriceListId = null;
 
+    /**
+     * Autoriza ver el listado (`price-lists-read`).
+     */
     public function mount(): void
     {
         Gate::authorize('viewAny', PriceList::class);
     }
 
+    /** Modelo sobre el que actúan las acciones masivas de HasBulkRowActions. */
     protected function rowModelClass(): string
     {
         return PriceList::class;
     }
 
+    /** Propiedad #[Computed] que las acciones masivas refrescan tras actuar. */
     protected function computedRowsProperty(): string
     {
         return 'lists';
@@ -116,6 +132,11 @@ final class PriceListList extends Component
 
     /**
      * Duplicar copia la lista CON sus precios (DuplicatePriceList), no solo el encabezado.
+     * Sobrescribe el método de DuplicatesRows. Una lista eliminada no se duplica (find() sin
+     * withTrashed() devuelve null). Autoriza `create` (`price-lists-create`); la copia nace
+     * inactiva y queda seleccionada en el panel de precios.
+     *
+     * @return Model|null La copia creada, o null si la lista de origen está eliminada.
      */
     protected function duplicateRecord(int $id): ?Model
     {
@@ -137,19 +158,34 @@ final class PriceListList extends Component
         return $copy;
     }
 
-    /** @return Builder<PriceList> */
+    /**
+     * Consulta común del listado y la exportación: incluye las eliminadas (fila roja), carga el
+     * proveedor y cuenta los precios de cada lista (`items_count`).
+     *
+     * @return Builder<PriceList>
+     */
     protected function baseQuery(): Builder
     {
         return $this->applyColumnFilters(PriceList::query()->withTrashed()->with('provider:id,name,identification')->withCount('items'));
     }
 
-    /** @return LengthAwarePaginator<int, PriceList> */
+    /**
+     * Página actual de listas, ordenada según la columna elegida.
+     *
+     * @return LengthAwarePaginator<int, PriceList>
+     */
     #[Computed]
     public function lists(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /**
+     * Tras guardar un encabezado: refresca la tabla, avisa al panel de precios y selecciona la lista
+     * guardada (así una lista recién creada queda abierta para agregarle precios).
+     *
+     * @param  int|null  $priceListId  Id enviado por PriceListFormModal; null si no viene en el evento.
+     */
     #[On('price-list-saved')]
     public function refreshLists(?int $priceListId = null): void
     {
@@ -161,6 +197,9 @@ final class PriceListList extends Component
         }
     }
 
+    /**
+     * Refresca la tabla para actualizar el conteo de precios cuando se agrega o edita uno.
+     */
     #[On('price-list-item-saved')]
     public function refreshCounts(): void
     {
@@ -168,7 +207,8 @@ final class PriceListList extends Component
     }
 
     /**
-     * Filtro de la columna Proveedor: nombre o NIT.
+     * Filtro de la columna Proveedor: nombre que CONTIENE el texto o NIT que EMPIEZA por él
+     * (ej. "900" encuentra los NIT 900...).
      *
      * @param  Builder<PriceList>  $query
      */
@@ -178,22 +218,29 @@ final class PriceListList extends Component
             ->where(fn (Builder $inner) => $inner->where('name', 'like', "%{$value}%")->orWhere('identification', 'like', "{$value}%")));
     }
 
+    /** Columnas por las que se puede ordenar (deben existir en la tabla). */
     protected function sortableColumns(): array
     {
         return ['name', 'valid_from', 'status'];
     }
 
+    /** Nombre base del archivo exportado. */
     protected function exportFileName(): string
     {
         return 'listas-de-precios';
     }
 
+    /** Encabezados de la exportación, en el mismo orden que exportRow(). */
     protected function exportHeadings(): array
     {
         return ['Lista', 'Proveedor', 'NIT', 'Vigente desde', 'Vigente hasta', 'Precios', 'Estado', 'Eliminada'];
     }
 
-    /** @param PriceList $row */
+    /**
+     * Fila exportada; "Vigente hasta" vacío = lista sin fecha de terminación.
+     *
+     * @param  PriceList  $row
+     */
     protected function exportRow(Model $row): array
     {
         return [
@@ -202,6 +249,7 @@ final class PriceListList extends Component
         ];
     }
 
+    /** Columnas de la tabla con su filtro (ver HasColumnFilters); el nombre no se puede ocultar. */
     protected function columns(): array
     {
         return [
@@ -212,6 +260,7 @@ final class PriceListList extends Component
         ];
     }
 
+    /** Vista del panel de listas. */
     public function render(): View
     {
         return view('administrative::livewire.price-lists.price-list-list');

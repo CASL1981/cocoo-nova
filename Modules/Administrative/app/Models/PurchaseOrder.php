@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Administrative\App\Models;
 
+use App\Contracts\Signable;
+use App\Enums\SignatureStep;
+use App\Models\ElectronicSignature;
 use App\Models\Provider;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Mattiverse\Userstamps\Traits\Userstamps;
 use Modules\Administrative\App\Enums\PurchaseOrderGroup;
@@ -29,47 +34,53 @@ use Modules\Administrative\Database\Factories\PurchaseOrderFactory;
  * - Revisan, envían y reciben quienes tienen purchase-orders-process; aprueba el director del proceso Administrativo
  *   (o su reemplazo vigente), igual que los proveedores administrativos.
  * - Escritura: GeneratePurchaseOrders, ManagePurchaseOrderLines, PurchaseOrderWorkflow y ReceivePurchases.
+ * - Firma electrónica configurable (AdministrativeSettings::purchase_order_electronic_signature, apagada por defecto,
+ *   decisión del 2026-11-24): encendida, Revisar y Aprobar se firman con contraseña y el PDF lleva el sello.
+ *
+ * Tabla administrative_purchase_orders.
  *
  * @property int $id
- * @property string|null $number
+ * @property string|null $number Prefijo + consecutivo (AssignPurchaseOrderNumber); null mientras no se asigne.
  * @property int $provider_id
- * @property string $provider_name
- * @property string $provider_nit
- * @property int|null $period_id
- * @property string|null $category
- * @property PurchaseOrderGroup|null $recipient_group
+ * @property string $provider_name Copia del nombre del proveedor al crear la orden (snapshot).
+ * @property string $provider_nit Copia del NIT al crear la orden (snapshot).
+ * @property int|null $period_id Período de las requisiciones que cubre; null en una orden libre.
+ * @property string|null $category Categoría de artículos; null en una orden libre.
+ * @property PurchaseOrderGroup|null $recipient_group Oficina Principal o Farmacias; null en una orden libre.
  * @property CarbonImmutable $order_date
- * @property string|null $payment_condition
- * @property string|null $payment_term
- * @property string $delivery_place
- * @property string|null $delivery_time
+ * @property string|null $payment_condition Copiada de la vinculación administrativa del proveedor al crear.
+ * @property string|null $payment_term Copiado de la vinculación administrativa del proveedor al crear.
+ * @property string $delivery_place Por defecto CompanySettings::purchaseDeliveryPlace().
+ * @property string|null $delivery_time Por defecto CompanySettings::purchase_delivery_time.
  * @property string|null $observations
  * @property PurchaseOrderStatus $status
- * @property int $subtotal
- * @property int $vat_total
- * @property int $total
+ * @property int $subtotal Suma de los subtotales de las líneas (pesos enteros, antes de IVA).
+ * @property int $vat_total Suma del IVA de las líneas (pesos enteros).
+ * @property int $total subtotal + vat_total.
  * @property int|null $reviewed_by
  * @property CarbonImmutable|null $reviewed_at
  * @property int|null $approved_by
  * @property CarbonImmutable|null $approved_at
  * @property int|null $sent_by
  * @property CarbonImmutable|null $sent_at
- * @property string|null $sent_to
- * @property string|null $closing_reason
+ * @property string|null $sent_to Correo al que se envió (representante de ventas → jefe comercial → correo general).
+ * @property string|null $closing_reason Motivo de la anulación o del cierre con faltantes.
  * @property int|null $created_by
  * @property-read Provider|null $provider
  * @property-read Period|null $period
  * @property-read User|null $reviewer
  * @property-read User|null $approver
  * @property-read User|null $creator
+ * @property-read Collection<int, ElectronicSignature> $signatures
  */
-final class PurchaseOrder extends Model
+final class PurchaseOrder extends Model implements Signable
 {
     /** @use HasFactory<PurchaseOrderFactory> */
     use HasFactory, SoftDeletes, Userstamps;
 
     protected $table = 'administrative_purchase_orders';
 
+    /** Toda orden nace en Borrador. */
     protected $attributes = ['status' => 'draft'];
 
     protected $fillable = [
@@ -99,60 +110,148 @@ final class PurchaseOrder extends Model
         return PurchaseOrderFactory::new();
     }
 
-    /** @return BelongsTo<Provider, $this> */
+    /**
+     * Proveedor de la orden (incluye eliminados; los datos impresos salen del snapshot).
+     *
+     * @return BelongsTo<Provider, $this>
+     */
     public function provider(): BelongsTo
     {
         return $this->belongsTo(Provider::class)->withTrashed();
     }
 
-    /** @return BelongsTo<Period, $this> */
+    /**
+     * Período de requisiciones que cubre (null en órdenes libres).
+     *
+     * @return BelongsTo<Period, $this>
+     */
     public function period(): BelongsTo
     {
         return $this->belongsTo(Period::class)->withTrashed();
     }
 
-    /** @return HasMany<PurchaseOrderItem, $this> */
+    /**
+     * Líneas de la orden (C.U. × artículo).
+     *
+     * @return HasMany<PurchaseOrderItem, $this>
+     */
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseOrderItem::class);
     }
 
-    /** @return HasMany<PurchaseOrderLog, $this> */
+    /**
+     * Historial de acciones de la orden.
+     *
+     * @return HasMany<PurchaseOrderLog, $this>
+     */
     public function logs(): HasMany
     {
         return $this->hasMany(PurchaseOrderLog::class);
     }
 
-    /** @return HasMany<PurchaseReceipt, $this> */
+    /**
+     * Recepciones de mercancía registradas contra la orden.
+     *
+     * @return HasMany<PurchaseReceipt, $this>
+     */
     public function receipts(): HasMany
     {
         return $this->hasMany(PurchaseReceipt::class);
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que revisó la orden.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reviewed_by')->withTrashed();
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que aprobó la orden (director de Administrativo o su reemplazo).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by')->withTrashed();
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que creó la orden (userstamp created_by).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
-    /** Número visible, o "Borrador #id" mientras no tenga número (se asigna al aprobar). */
+    /**
+     * Firmas electrónicas de la orden (revisión y aprobación), si la firma está activa.
+     *
+     * @return MorphMany<ElectronicSignature, $this>
+     */
+    public function signatures(): MorphMany
+    {
+        return $this->morphMany(ElectronicSignature::class, 'signable');
+    }
+
+    /**
+     * Firma vigente (no anulada) de un paso, la más reciente si hay varias, o null. Usa la relación signatures
+     * (si no está cargada la consulta en ese momento).
+     */
+    public function signatureFor(SignatureStep $step): ?ElectronicSignature
+    {
+        return $this->signatures
+            ->filter(fn (ElectronicSignature $signature): bool => $signature->step === $step && ! $signature->isVoided())
+            ->sortByDesc('signed_at')
+            ->first();
+    }
+
+    /**
+     * Contenido que respaldan las firmas: proveedor, condiciones, totales y líneas (C.U., artículo, cantidad y precio).
+     * No incluye el número (puede asignarse al aprobar, después de la revisión), el estado ni lo recibido o liberado.
+     *
+     * @return array<string, mixed>
+     */
+    public function signatureContent(): array
+    {
+        $items = $this->items()->orderBy('id')->get()->map(fn (PurchaseOrderItem $item): array => [
+            'service_point_id' => $item->service_point_id, 'article_id' => $item->article_id, 'description' => $item->description,
+            'unit' => $item->unit, 'brand' => $item->brand, 'quantity' => (int) $item->quantity,
+            'unit_price' => (string) $item->unit_price, 'vat_rate' => (string) $item->vat_rate,
+        ])->all();
+
+        return [
+            'provider_id' => $this->provider_id, 'provider_nit' => $this->provider_nit, 'period_id' => $this->period_id,
+            'category' => $this->category, 'order_date' => $this->order_date->format('Y-m-d'),
+            'payment_condition' => $this->payment_condition, 'payment_term' => $this->payment_term,
+            'delivery_place' => $this->delivery_place, 'delivery_time' => $this->delivery_time, 'observations' => $this->observations,
+            'subtotal' => (int) $this->subtotal, 'vat_total' => (int) $this->vat_total, 'total' => (int) $this->total,
+            'items' => $items,
+        ];
+    }
+
+    /** Descripción del documento firmado que se guarda en la evidencia de la firma y se muestra al verificarla. */
+    public function signatureDescription(): string
+    {
+        return "FO-400-28 · Orden de compra {$this->displayNumber()} · {$this->provider_name}";
+    }
+
+    /**
+     * Número visible, o "Borrador #id" mientras no tenga número (pasa cuando el parámetro asigna el número al
+     * aprobar).
+     */
     public function displayNumber(): string
     {
         return $this->number ?? "Borrador #{$this->id}";
     }
 
+    /** Solo el Borrador permite editar encabezado, líneas y precios. */
     public function isEditable(): bool
     {
         return $this->status === PurchaseOrderStatus::Draft;

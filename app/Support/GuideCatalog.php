@@ -62,7 +62,7 @@ final class GuideCatalog
             'title' => 'Ingreso y navegación',
             'summary' => 'Cómo ingresar, cambiar la clave temporal, moverse por los menús, buscarlos con F2 y pedir ayuda.',
             'abilities' => [],
-            'routes' => ['dashboard', 'password.force-change', 'profile.edit', 'shortcuts.edit', 'guide.index'],
+            'routes' => ['dashboard', 'password.force-change', 'profile.edit', 'shortcuts.edit', 'notifications.edit', 'guide.index'],
         ],
         'standard-lists' => [
             'section' => 'start',
@@ -105,6 +105,20 @@ final class GuideCatalog
             'summary' => 'Actualizar el formato, vincular un proveedor a otro proceso y activarlo o inactivarlo.',
             'abilities' => ['administrative-providers-read', 'commercial-providers-read'],
             'routes' => [],
+        ],
+        'providers-evaluation-criteria' => [
+            'section' => 'providers',
+            'title' => 'Criterios de evaluación (FO-400-37)',
+            'summary' => 'Bienes y servicios con el impacto del proveedor y su seguimiento; cada proveedor administrativo tiene uno.',
+            'abilities' => ['provider-evaluation-criteria-read', 'administrative-providers-read'],
+            'routes' => ['provider-evaluation-criteria.index'],
+        ],
+        'providers-reevaluations' => [
+            'section' => 'providers',
+            'title' => 'Reevaluación de proveedores (FO-400-38)',
+            'summary' => 'Calificación anual del desempeño de los proveedores de impacto alto: criterios, pesos, resultado y soportes.',
+            'abilities' => ['provider-reevaluations-read', 'provider-evaluation-criteria-read'],
+            'routes' => ['provider-reevaluations.index', 'provider-reevaluations.show', 'provider-evaluation-criteria.reevaluation'],
         ],
         'supplies-articles' => [
             'section' => 'supplies',

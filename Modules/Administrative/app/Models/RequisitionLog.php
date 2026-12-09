@@ -17,12 +17,15 @@ use Modules\Administrative\Database\Factories\RequisitionLogFactory;
 /**
  * Registro del historial de una requisición: quién hizo qué, cuándo y con qué comentario.
  *
+ * Tabla administrative_requisition_logs. Lo escriben las acciones del flujo (RequisitionWorkflow, RequisitionReview,
+ * RequisitionManagement, RequisitionDeliveries, ImportRequisitionHistory); no se edita.
+ *
  * @property int $id
  * @property int $requisition_id
  * @property RequisitionLogAction $action
- * @property string|null $comment
- * @property int|null $created_by
- * @property CarbonImmutable|null $created_at
+ * @property string|null $comment Motivo, justificación u observación de la acción.
+ * @property int|null $created_by Usuario que hizo la acción.
+ * @property CarbonImmutable|null $created_at Fecha y hora de la acción.
  * @property-read User|null $creator
  */
 final class RequisitionLog extends Model
@@ -44,13 +47,21 @@ final class RequisitionLog extends Model
         return RequisitionLogFactory::new();
     }
 
-    /** @return BelongsTo<Requisition, $this> */
+    /**
+     * Requisición del registro (incluye eliminadas).
+     *
+     * @return BelongsTo<Requisition, $this>
+     */
     public function requisition(): BelongsTo
     {
         return $this->belongsTo(Requisition::class)->withTrashed();
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que hizo la acción.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by')->withTrashed();

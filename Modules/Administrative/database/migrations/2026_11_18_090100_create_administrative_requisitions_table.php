@@ -26,7 +26,7 @@ return new class extends Migration
             $table->string('type', 20)->default('ordinary')->comment('Tipo: ordinary (una por empleado, período y categoría) o extraordinary.');
             $table->text('justification')->nullable()->comment('Justificación de la extraordinaria (la escribe Administrativa al habilitarla).');
             $table->string('status', 20)->default('draft')
-                ->comment('Estado: draft, submitted, not_submitted (sin enviar al pasar el corte), approved, adjusted, rejected, in_management, partially_delivered, delivered, received o received_with_issue.');
+                ->comment('Estado: draft, submitted, not_submitted (sin enviar al pasar el corte), approved, adjusted, rejected, in_management, partially_delivered, delivered, received, received_with_issue o closed (requisición inicial del sistema anterior).');
             $table->timestamp('submitted_at')->nullable()->comment('Fecha y hora del último envío.');
             $table->timestamp('reopened_at')->nullable()->comment('Devuelta a borrador después del corte: el empleado puede corregirla y reenviarla.');
             $table->foreignId('review_process_id')->nullable()
@@ -39,6 +39,8 @@ return new class extends Migration
             $table->text('review_comment')->nullable()->comment('Motivo del ajuste (opcional) o del rechazo (obligatorio).');
             $table->boolean('approved_on_expiry')->default(false)->comment('Aprobada tal como se pidió por Administrativa al vencer el plazo de revisión.');
             $table->timestamp('expiry_notified_at')->nullable()->comment('Aviso de plazo vencido enviado (se limpia con cada prórroga).');
+            $table->unsignedInteger('legacy_order_id')->nullable()->unique()
+                ->comment('Número de la requisición en el sistema anterior (requisiciones iniciales Cerradas del historial de consumo).');
             $table->auditColumns();
 
             $table->index(['period_id', 'user_id', 'category']);
@@ -72,7 +74,7 @@ return new class extends Migration
             $table->comment('Historial de acciones de cada requisición, con el comentario de quien la hizo.');
             $table->id()->comment('Identificador del registro.');
             $table->foreignId('requisition_id')->comment('Requisición.')->constrained('administrative_requisitions')->cascadeOnDelete();
-            $table->string('action', 30)->comment('Acción: created, extraordinary_enabled, submitted, reverted, marked_not_submitted, approved, adjusted, rejected, extension_granted, approved_on_expiry, management_started, delivered, received, received_with_issue o petty_cash_purchase.');
+            $table->string('action', 30)->comment('Acción: created, extraordinary_enabled, submitted, reverted, marked_not_submitted, approved, adjusted, rejected, extension_granted, approved_on_expiry, management_started, delivered, received, received_with_issue, petty_cash_purchase o imported (cargada del sistema anterior).');
             $table->text('comment')->nullable()->comment('Comentario (obligatorio al devolver a borrador después del corte).');
             $table->auditColumns();
         });

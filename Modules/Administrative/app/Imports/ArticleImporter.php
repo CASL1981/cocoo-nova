@@ -24,13 +24,16 @@ use Modules\Administrative\App\Rules\UniqueArticleName;
  */
 final class ArticleImporter implements RowImporter
 {
+    /** La Action se instancia por defecto para poder crear el importador sin contenedor (pantalla y seeder). */
     public function __construct(private readonly SaveArticle $saveArticle = new SaveArticle) {}
 
+    /** Modelo que ImportRows busca por la clave (incluidos eliminados) para decidir si crea o actualiza. */
     public function modelClass(): string
     {
         return Article::class;
     }
 
+    /** Columnas de la plantilla: campo => encabezado visible. */
     public function columns(): array
     {
         return [
@@ -48,11 +51,19 @@ final class ArticleImporter implements RowImporter
         ];
     }
 
+    /** Columna clave del upsert: el código ART-0001 (vacío = artículo nuevo). */
     public function key(): string
     {
         return 'code';
     }
 
+    /**
+     * Reglas por fila (después de prepare()):
+     * - code: si viene, debe existir (no se crean artículos con un código escrito a mano: el consecutivo lo asigna SaveArticle).
+     * - name, category, unit y provider_nit: obligatorios solo al crear (sin código); al actualizar pueden ir vacíos.
+     * - provider_nit: NIT de un proveedor con vinculación administrativa activa.
+     * - min_stock entre 0 y 10.000.000; max_request_quantity (tope mensual por empleado) entre 1 y 100.000.
+     */
     public function rules(): array
     {
         return [
@@ -72,6 +83,11 @@ final class ArticleImporter implements RowImporter
         ];
     }
 
+    /**
+     * Normaliza la fila antes de validar: nombre en MAYÚSCULA (Article::normalizeName), unidad en mayúscula,
+     * categoría y estado por su etiqueta, e inventario propio de texto (Sí/No, 1/0, true/false) a booleano. Un
+     * texto no reconocido se deja tal cual para que la validación lo rechace.
+     */
     public function prepare(array $row): array
     {
         if (is_string($row['name'] ?? null)) {
@@ -103,6 +119,10 @@ final class ArticleImporter implements RowImporter
         return $row;
     }
 
+    /**
+     * Guarda la fila validada con SaveArticle: traduce el NIT a `preferred_provider_id` (NIT vacío = conserva el
+     * proveedor actual) y descarta los vacíos de las columnas obligatorias o de estado para no borrar lo guardado.
+     */
     public function save(array $data, ?Model $existing): void
     {
         if (array_key_exists('provider_nit', $data)) {
@@ -130,8 +150,13 @@ final class ArticleImporter implements RowImporter
      */
     private function byLabel(string $value, array $options): string
     {
-        $byLabel = array_change_key_case(array_flip($options));
+        // mb_strtolower (no array_change_key_case, que solo baja letras ASCII): "PAPELERÍA" casa con "Papelería".
+        $byLabel = [];
 
-        return $byLabel[mb_strtolower($value)] ?? mb_strtolower($value);
+        foreach ($options as $key => $label) {
+            $byLabel[mb_strtolower((string) $label)] = $key;
+        }
+
+        return (string) ($byLabel[mb_strtolower($value)] ?? mb_strtolower($value));
     }
 }

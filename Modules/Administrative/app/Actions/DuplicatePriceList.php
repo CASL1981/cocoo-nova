@@ -17,14 +17,25 @@ use Modules\Administrative\App\Models\PriceListItem;
  */
 final class DuplicatePriceList
 {
+    /**
+     * Crea la copia de la lista y de sus ítems vigentes en una sola transacción (todo o nada).
+     *
+     * @param  PriceList  $source  lista de origen
+     * @return PriceList la copia, Inactiva, con el mismo proveedor y vigencia que el origen
+     */
     public function execute(PriceList $source): PriceList
     {
         return DB::transaction(function () use ($source): PriceList {
+            // replicate() copia todos los atributos salvo los de auditoría y borrado: la copia es un registro nuevo
+            // (su auditoría la llena Userstamps al guardar) y nunca nace eliminada.
             $copy = $source->replicate(['created_by', 'updated_by', 'deleted_by', 'deleted_at']);
+            // Se recortan los primeros 92 caracteres del nombre para que, con " (COPIA)" (8 caracteres), no pase de
+            // 100, el largo de la columna.
             $copy->name = mb_substr($source->name, 0, 92).' (COPIA)';
             $copy->status = Status::Inactive;
             $copy->save();
 
+            // items() excluye los ítems eliminados (SoftDeletes); de cada uno se copian artículo, precio antes de IVA y tarifa.
             $source->items()->get()->each(function (PriceListItem $item) use ($copy): void {
                 $copy->items()->create($item->only(['article_id', 'unit_price', 'vat_rate']));
             });

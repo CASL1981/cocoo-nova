@@ -19,9 +19,10 @@ use Modules\Administrative\App\Settings\AdministrativeSettings;
  * Reporte "Entregas de requisiciones por período" (Reportes → Administrativo, decisiones del 2026-11-23): una fila
  * por requisición del período; solo las solicitudes realizadas (quien no hizo requisición no aparece). Indica la
  * situación (RequisitionDeliverySituation), las cantidades, las entregas y el recibido; resalta las entregas sin
- * confirmar que superan AdministrativeSettings::receipt_alert_business_days días hábiles.
+ * confirmar que llevan AdministrativeSettings::receipt_alert_business_days días hábiles o más (comparación ≥).
  *
- * Proceso y C.U. salen de la requisición (foto al crearla).
+ * Proceso y C.U. salen de la requisición (foto al crearla); el cargo es el actual del usuario.
+ * El reporte se arma en memoria (no es una consulta paginada): la pantalla filtra, ordena y pagina el arreglo.
  *
  * @phpstan-type ReportRow array{
  *     key: string, user_id: int, employee: string, identification: string, position: string, process: string,
@@ -39,7 +40,12 @@ final class RequisitionDeliveryReport
         private readonly AdministrativeSettings $settings,
     ) {}
 
-    /** @return list<ReportRow> */
+    /**
+     * Filas del reporte de un período: una por requisición (todas las categorías y estados), ordenadas por
+     * empleado, categoría y número.
+     *
+     * @return list<ReportRow>
+     */
     public function rows(Period $period): array
     {
         $requisitions = Requisition::query()->where('period_id', $period->id)
@@ -68,7 +74,18 @@ final class RequisitionDeliveryReport
         return $this->settings->receipt_alert_business_days;
     }
 
-    /** @return ReportRow */
+    /**
+     * Fila de una requisición. Las cantidades solo se informan cuando aplican a la etapa (null = "no aplica aún"):
+     * - aprobado: suma de lo aprobado, solo si la requisición ya está aprobada.
+     * - entregado, no entregado y pendiente (Σ remainingQuantity() de las líneas): solo con la gestión iniciada.
+     * - Entrega sin confirmar: la más antigua (por fecha de entrega) sin recibido; sus días = días hábiles entre esa
+     *   fecha y hoy (BusinessDays::between); overdue si llegan al umbral de alerta.
+     * - Recibido y quién recibió: los de la última entrega confirmada; "(por el empleado)" si Administrativa
+     *   registró el recibido en su nombre.
+     * - Novedades: las distintas novedades de recibido de todas sus entregas, separadas por coma.
+     *
+     * @return ReportRow
+     */
     private function requisitionRow(Requisition $requisition): array
     {
         $approvedStage = $requisition->status->isApproved();
@@ -113,7 +130,11 @@ final class RequisitionDeliveryReport
         ];
     }
 
-    /** @return array{user_id: int, employee: string, identification: string, position: string, process: string, service_point: string} */
+    /**
+     * Columnas del empleado. Si el usuario ya no existe muestra "Usuario eliminado" y user_id 0.
+     *
+     * @return array{user_id: int, employee: string, identification: string, position: string, process: string, service_point: string}
+     */
     private function employeeColumns(?User $user, ?string $process, ?ServicePoint $servicePoint): array
     {
         return [
@@ -126,7 +147,11 @@ final class RequisitionDeliveryReport
         ];
     }
 
-    /** @return array{situation: string, situation_label: string, situation_class: string} */
+    /**
+     * Columnas de la situación: valor (para filtrar y contar las tarjetas), etiqueta y clase de la insignia.
+     *
+     * @return array{situation: string, situation_label: string, situation_class: string}
+     */
     private function situationColumns(RequisitionDeliverySituation $situation): array
     {
         return ['situation' => $situation->value, 'situation_label' => $situation->label(), 'situation_class' => $situation->badgeClass()];

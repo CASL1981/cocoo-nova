@@ -46,6 +46,12 @@ final class PermissionCatalog
         // editar el borrador y enviarlo (update), verificar o rechazar (process), devolver a borrador
         // y restaurar (reverse) y activar/inactivar la vinculación (toggle). Aprueba el director del proceso.
         'administrative-providers' => 'Proveedores administrativos',
+        // Criterios de evaluación de proveedores (FO-400-37): bienes y servicios con su impacto; cada proveedor
+        // administrativo tiene uno.
+        'provider-evaluation-criteria' => 'Criterios de evaluación de proveedores',
+        // Reevaluación de proveedores de impacto alto (FO-400-38): read consulta, create crea, update califica el
+        // Borrador, delete elimina un Borrador, process finaliza y reverse reabre una finalizada.
+        'provider-reevaluations' => 'Reevaluación de proveedores',
         // Catálogo de artículos de aseo, papelería y cafetería para las requisiciones.
         'supply-articles' => 'Artículos (aseo, papelería y cafetería)',
         // Kardex de inventario propio: read consulta, create registra movimientos, reverse anula, import saldos iniciales.
@@ -90,6 +96,8 @@ final class PermissionCatalog
         'inventory-balances' => 'bi-boxes',
         'new-products' => 'bi-bag-plus-fill',
         'administrative-providers' => 'bi-briefcase-fill',
+        'provider-evaluation-criteria' => 'bi-clipboard-data',
+        'provider-reevaluations' => 'bi-clipboard-check',
         'supply-articles' => 'bi-basket',
         'kardex' => 'bi-journal-text',
         'price-lists' => 'bi-tags',
@@ -123,7 +131,7 @@ final class PermissionCatalog
         'Configuración' => ['process-substitutions', 'company-settings', 'geographic-locations', 'economic-activities', 'holidays'],
         'Compras' => ['products', 'commercial-providers'],
         'Farmacia' => ['stock-outs', 'pendings', 'inventory-balances', 'new-products'],
-        'Administrativo' => ['administrative-providers', 'supply-articles', 'kardex', 'price-lists', 'supply-periods', 'purchase-orders'],
+        'Administrativo' => ['administrative-providers', 'provider-evaluation-criteria', 'provider-reevaluations', 'supply-articles', 'kardex', 'price-lists', 'supply-periods', 'purchase-orders'],
         'Talento Humano' => ['hr-characteristics'],
     ];
 

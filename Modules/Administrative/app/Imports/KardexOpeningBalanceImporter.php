@@ -24,13 +24,16 @@ final class KardexOpeningBalanceImporter implements RowImporter
     /** @var array<string, true> Códigos ya vistos en el archivo (un saldo inicial por artículo). */
     private array $seen = [];
 
+    /** La Action se instancia por defecto para poder crear el importador sin contenedor. */
     public function __construct(private readonly RegisterKardexMovement $register = new RegisterKardexMovement) {}
 
+    /** Modelo que crea la importación (un movimiento de saldo inicial por fila). */
     public function modelClass(): string
     {
         return KardexMovement::class;
     }
 
+    /** Columnas de la plantilla: campo => encabezado visible. */
     public function columns(): array
     {
         return [
@@ -41,11 +44,19 @@ final class KardexOpeningBalanceImporter implements RowImporter
         ];
     }
 
+    /** Sin clave: la importación solo crea (los movimientos del kardex nunca se actualizan). */
     public function key(): ?string
     {
         return null;
     }
 
+    /**
+     * Reglas por fila:
+     * - article_code: artículo existente con inventario propio, sin movimientos previos (el saldo inicial se registra
+     *   una sola vez) y no repetido en el mismo archivo ($seen recuerda los códigos ya leídos).
+     * - quantity: entero entre 0 y 10.000.000 (un saldo inicial en 0 es válido).
+     * - moved_on: fecha Y-m-d (ya convertida en prepare()) no futura.
+     */
     public function rules(): array
     {
         return [
@@ -68,6 +79,11 @@ final class KardexOpeningBalanceImporter implements RowImporter
         ];
     }
 
+    /**
+     * Normaliza la fila: código en mayúscula y fecha a Y-m-d. Un número entero se interpreta como serie de fecha de
+     * Excel (ej. 46023 → 2026-01-01); un texto d/m/Y válido se reordena; cualquier otro valor (incluido Y-m-d) se deja
+     * igual para que la validación lo acepte o informe la fila.
+     */
     public function prepare(array $row): array
     {
         if (is_string($row['article_code'] ?? null)) {
@@ -90,6 +106,10 @@ final class KardexOpeningBalanceImporter implements RowImporter
         return $row;
     }
 
+    /**
+     * Registra el saldo inicial con RegisterKardexMovement (punto único del kardex: bloquea el artículo y recalcula
+     * su saldo). Sin observación en el archivo se usa "Saldo inicial".
+     */
     public function save(array $data, ?Model $existing): void
     {
         $article = Article::query()->where('code', $data['article_code'])->firstOrFail();

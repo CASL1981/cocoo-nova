@@ -18,8 +18,10 @@ use Modules\Administrative\App\Support\PurchaseOrderPdf;
  */
 final class PurchaseOrderMail extends Mailable
 {
+    /** @param  PurchaseOrder  $order  Orden a enviar; pública para que la vista del correo la use. */
     public function __construct(public readonly PurchaseOrder $order) {}
 
+    /** Asunto: "Orden de compra {número} · {razón social de la empresa}". */
     public function envelope(): Envelope
     {
         $company = app(CompanySettings::class);
@@ -27,6 +29,7 @@ final class PurchaseOrderMail extends Mailable
         return new Envelope(subject: "Orden de compra {$this->order->displayNumber()} · {$company->legal_name}");
     }
 
+    /** Cuerpo del correo (vista administrative::mail.purchase-order) con la orden y los Datos de la empresa. */
     public function content(): Content
     {
         return new Content(view: 'administrative::mail.purchase-order', with: [
@@ -35,7 +38,11 @@ final class PurchaseOrderMail extends Mailable
         ]);
     }
 
-    /** @return list<Attachment> */
+    /**
+     * Adjunta el PDF de la orden, generado en memoria al momento de enviar (no se guarda en disco).
+     *
+     * @return list<Attachment>
+     */
     public function attachments(): array
     {
         return [

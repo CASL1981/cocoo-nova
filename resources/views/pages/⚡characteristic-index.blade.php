@@ -6,8 +6,15 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
+/**
+ * Página contenedora de Características generales (Configuración). Solo autoriza y
+ * monta el maestro-detalle: CharacteristicList (características) y
+ * CharacteristicOptionList (opciones de la seleccionada), que se comunican por el
+ * evento `characteristic-selected`. Toda la lógica de listado vive en esos componentes.
+ */
 new #[Layout('layouts.app')] #[Title('Características')] class extends Component
 {
+    /** Exige characteristics-read (habilidad viewAny de CharacteristicPolicy). */
     public function mount(): void
     {
         Gate::authorize('viewAny', Characteristic::class);

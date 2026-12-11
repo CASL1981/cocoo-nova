@@ -24,13 +24,24 @@ final class GeographicLocationPolicy
 
     protected string $module = 'geographic-locations';
 
-    /** @param GeographicLocation $model */
+    /**
+     * Eliminar: geographic-locations-delete y GeographicLocation::isDeletable(): no está en uso (municipio de un
+     * proveedor básico o país/departamento/municipio de algún FO-300-01) y no tiene hijas sin eliminar, activas o inactivas
+     * (ej. un departamento con ciudades no se elimina hasta eliminar sus ciudades).
+     *
+     * @param  GeographicLocation  $model
+     */
     public function delete(User $actor, Model $model): bool
     {
         return $this->deletePermission($actor, $model) && $model->isDeletable();
     }
 
-    /** @param GeographicLocation $model */
+    /**
+     * Restaurar: geographic-locations-reverse y que el padre exista sin eliminar (los países no tienen padre).
+     * Ej.: una ciudad no se restaura mientras su departamento siga eliminado.
+     *
+     * @param  GeographicLocation  $model
+     */
     public function restore(User $actor, Model $model): bool
     {
         return $this->restorePermission($actor, $model)

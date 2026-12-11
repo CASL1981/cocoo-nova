@@ -15,9 +15,14 @@ use Illuminate\Validation\Rules\Password;
  */
 final class PasswordPolicy
 {
+    /** Longitud mínima: 8 caracteres (ej. "Clave#2026" cumple todo; "clave2026" falla mayúscula y símbolo). */
     public const MIN_LENGTH = 8;
 
-    /** Regla del servidor. */
+    /**
+     * Regla del servidor: letters() exige al menos una letra, mixedCase() una mayúscula y una minúscula,
+     * numbers() un dígito y symbols() un carácter especial. uncompromised() consulta Have I Been Pwned y
+     * solo se activa en producción para que las pruebas y el desarrollo no dependan de internet.
+     */
     public static function rule(): Password
     {
         $rule = Password::min(self::MIN_LENGTH)->letters()->mixedCase()->numbers()->symbols();

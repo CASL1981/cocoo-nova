@@ -20,6 +20,7 @@ enum ServicePointStatus: string
         };
     }
 
+    /** Clase Bootstrap del distintivo: morado (primary) activo, rojo inactivo. */
     public function badgeClass(): string
     {
         return match ($this) {
@@ -28,7 +29,11 @@ enum ServicePointStatus: string
         };
     }
 
-    /** @return array<string, string> */
+    /**
+     * Opciones [valor => etiqueta] para selects y filtros, ej. ['active' => 'Activo', 'inactive' => 'Inactivo'].
+     *
+     * @return array<string, string>
+     */
     public static function options(): array
     {
         return collect(self::cases())->mapWithKeys(fn (self $case) => [$case->value => $case->label()])->all();

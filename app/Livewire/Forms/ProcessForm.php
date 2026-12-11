@@ -23,8 +23,10 @@ final class ProcessForm extends Form
 
     public string $name = '';
 
+    // Director titular (id como texto, lo fija el buscador de usuarios); null = proceso sin director.
     public ?string $director_id = null;
 
+    /** Carga el proceso para editar. */
     public function setProcess(Process $process): void
     {
         $this->process = $process;
@@ -32,7 +34,12 @@ final class ProcessForm extends Form
         $this->director_id = $process->director_id ? (string) $process->director_id : null;
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Nombre único (3 a 100 caracteres, incluidos eliminados) y director opcional.
+     * Antes de validar convierte un director '' en null (select vacío = sin director).
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $this->director_id = $this->director_id === '' ? null : $this->director_id;

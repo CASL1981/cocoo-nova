@@ -17,12 +17,20 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
+/**
+ * Modal de creación y edición de Características generales (tabla characteristics).
+ *
+ * Escucha: 'open-characteristic-create' (sin parámetros) y 'open-characteristic-edit'
+ * (parámetro characteristicId). Emite: 'characteristic-saved' (sin parámetros) al guardar,
+ * que refresca CharacteristicList. Permisos: characteristics-create / characteristics-update.
+ */
 class CharacteristicFormModal extends Component
 {
     use ManagesModal, Notifies;
 
     public CharacteristicForm $form;
 
+    /** Abre el modal vacío para crear (403 sin permiso de crear). */
     #[On('open-characteristic-create')]
     public function openCreate(): void
     {
@@ -30,6 +38,7 @@ class CharacteristicFormModal extends Component
         $this->openModal();
     }
 
+    /** Abre el modal con la característica cargada; 404 si no existe o está eliminada, 403 sin permiso. */
     #[On('open-characteristic-edit')]
     public function openEdit(int $characteristicId): void
     {
@@ -46,6 +55,11 @@ class CharacteristicFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /**
+     * Valida y guarda con SaveCharacteristic. Vuelve a autorizar (el método se puede llamar
+     * sin abrir el modal). Los errores de regla de negocio de la Action se muestran en el
+     * campo; un error de base de datos se registra en el log y se avisa con un toast.
+     */
     public function save(SaveCharacteristic $saveCharacteristic): void
     {
         $characteristic = $this->form->characteristic;

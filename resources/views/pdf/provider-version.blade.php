@@ -120,14 +120,14 @@
                     @if ($logo)
                         <img src="{{ $logo }}" alt="Logo">
                     @else
-                        <span class="logo-text">Coodescor</span>
+                        <span class="logo-text">{{ $company->legal_name }}</span>
                     @endif
                 </td>
                 <td class="heading">
                     {{ $form['title'] }}<br>
                     PROVEEDORES<br>
-                    COOPERATIVA DE EMPRESAS SOCIALES DEL ESTADO DE CÓRDOBA<br>
-                    COODESCOR
+                    {{-- Razón social de Datos de la empresa (2026-12-10: antes fija). --}}
+                    {{ mb_strtoupper($company->legal_name) }}
                 </td>
                 <td class="code">
                     Código:{{ $form['code'] }}<br>
@@ -448,10 +448,10 @@
         <div class="page-break"></div>
     @endif
 
-    {{-- ESPACIO RESERVADO PARA USO EXCLUSIVO DE COODESCOR (común, con las diferencias de cada formato) --}}
+    {{-- ESPACIO RESERVADO PARA USO EXCLUSIVO DE LA EMPRESA (común, con las diferencias de cada formato) --}}
     <table class="f tall">
         <colgroup><col style="width: 13%"><col style="width: 15%"><col style="width: 14%"><col style="width: 15%"><col style="width: 43%"></colgroup>
-        <tr><td colspan="5" class="bar-c">ESPACIO RESERVADO PARA USO EXCLUSIVO DE LA COOPERATIVA DE ENTIDADES DE SALUD DE CÓRDOBA - COODESCOR</td></tr>
+        <tr><td colspan="5" class="bar-c">ESPACIO RESERVADO PARA USO EXCLUSIVO DE {{ mb_strtoupper($company->legal_name) }}</td></tr>
         <tr>
             <td class="ll">Nivel de riesgo</td>
             <td colspan="2">
@@ -535,6 +535,13 @@
             <td class="dark">Fecha</td><td>{{ $date($version->verified_at) }}</td>
             <td class="dark">Fecha</td><td>{{ $date($version->compliance_at) }}</td>
             <td class="dark">Fecha</td><td>{!! $join($approvalDates) !!}</td>
+        </tr>
+        {{-- Línea propia del sistema (no está en el formato físico; 2026-12-10): fecha de consulta en listas restrictivas. --}}
+        <tr>
+            <td colspan="6">
+                <strong>Consulta en listas restrictivas ({{ $natural ? 'persona natural' : 'representante legal y accionistas' }}):</strong>
+                {{ $version->restrictive_lists_checked_on?->format('d/m/Y') }}
+            </td>
         </tr>
         <tr>
             <td colspan="2" class="dark">Observaciones (Indicar los datos relevantes de la {{ $natural ? 'verificación' : 'verifiación' }})</td>

@@ -5,6 +5,7 @@ use App\Models\CharacteristicOption;
 use App\Models\ServicePoint;
 use App\Models\User;
 use Livewire\Livewire;
+use Modules\Pharmacy\App\Enums\PendingItemStatus;
 use Modules\Pharmacy\App\Enums\PendingStatus;
 use Modules\Pharmacy\App\Livewire\Pendings\PendingFormModal;
 use Modules\Pharmacy\App\Models\Pending;
@@ -172,6 +173,22 @@ it('reabre un pendiente terminado solo con permiso de reversar', function (): vo
         ->call('reopenSelected');
 
     expect($pending->fresh()->status)->toBe(PendingStatus::Active);
+});
+
+it('no reabre un pendiente con ítems ya gestionados por Oficina Principal', function (): void {
+    $user = userWith(['pendings-read', 'pendings-reverse']);
+    $managed = Pending::factory()->finished()->create();
+    PendingItem::factory()->for($managed)->create(['status' => PendingItemStatus::Partial, 'quantity' => 10, 'send_quantity' => 4]);
+    $untouched = Pending::factory()->finished()->create();
+    PendingItem::factory()->for($untouched)->create(['status' => PendingItemStatus::Unreviewed]);
+
+    Livewire::actingAs($user)
+        ->test('pharmacy::pages.pending-index')
+        ->set('selected', [(string) $managed->id, (string) $untouched->id])
+        ->call('reopenSelected');
+
+    expect($managed->fresh()->status)->toBe(PendingStatus::Finished)
+        ->and($untouched->fresh()->status)->toBe(PendingStatus::Active);
 });
 
 it('no elimina pendientes terminados', function (): void {

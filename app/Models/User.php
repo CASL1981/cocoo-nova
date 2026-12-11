@@ -23,6 +23,19 @@ use Modules\HumanResources\App\Models\HrCharacteristicOption;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
+ * Usuario de la aplicación (tabla `users`, pantalla Usuarios, permiso `users-*`). Autenticación con Fortify
+ * (contraseña, 2FA y passkeys); solo el estado Activo entra (middleware ensure.active).
+ *
+ * - Rol: users.role_id es el rol primario que muestra la interfaz; UserObserver lo sincroniza con
+ *   model_has_roles de Spatie, que es lo que deciden los permisos.
+ * - Sede (service_point_id): limita lo que ve y hace en Farmacia, salvo Oficina Principal (worksAtHeadquarters()).
+ * - Proceso (process_id) y cargo (position_id): definen quién revisa sus requisiciones y el cargo que se
+ *   copia en las firmas electrónicas.
+ * - can_request_supplies: puede hacer requisiciones (no es permiso de rol).
+ * - dashboard_shortcuts: claves de MenuCatalog elegidas en Mi cuenta → Accesos directos; null = las por
+ *   defecto (DashboardShortcuts::DEFAULT_KEYS).
+ * - mail_opt_outs: avisos por correo apagados (MailPreferences); null = todos encendidos.
+ *
  * @property int $id
  * @property string $name
  * @property string $lastname
@@ -57,7 +70,7 @@ class User extends Authenticatable implements PasskeyUser
     use Userstamps;
 
     /**
-     * Get the attributes that should be cast.
+     * Conversiones de columnas. password 'hashed': al asignar texto plano se guarda el hash automáticamente.
      *
      * @return array<string, string>
      */
@@ -76,7 +89,8 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * Get the user's initials
+     * Iniciales para el avatar: primera letra del primer nombre y de la última palabra del nombre completo,
+     * en mayúscula. Ej.: "Carlos Andrés Sánchez López" → iniciales "CASL" → "CL"; un solo nombre "Ana" → "A".
      */
     public function initials(): string
     {
@@ -88,7 +102,7 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * Summary of fullName
+     * Nombre y apellidos tal como se registraron, ej. "Carlos Sánchez" (avisos, firmas, listados).
      */
     public function fullName(): string
     {
@@ -96,19 +110,28 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * Búsqueda por nombre, apellido, correo o identificación.
+     * Búsqueda por nombre, apellido, correo o identificación. El término se parte en palabras y cada palabra
+     * debe aparecer en alguna de esas columnas (2026-12-10). Ej.: "Carlos Sánchez" encuentra a quien se llama
+     * Carlos y se apellida Sánchez; "carlos 1067" a Carlos con cédula que contiene 1067. `%` y `_` se buscan
+     * como texto. Sin término no filtra.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
      */
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
-        return $query->when($term, fn (Builder $q) => $q->where(function (Builder $q) use ($term) {
-            $q->where('name', 'like', "%{$term}%")
-                ->orWhere('email', 'like', "%{$term}%")
-                ->orWhere('identification', 'like', "%{$term}%")
-                ->orWhere('lastname', 'like', "%{$term}%");
-        }));
+        $words = preg_split('/\s+/', trim((string) $term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        foreach ($words as $word) {
+            $like = '%'.addcslashes($word, '%_\\').'%';
+
+            $query->where(fn (Builder $q) => $q->where('name', 'like', $like)
+                ->orWhere('lastname', 'like', $like)
+                ->orWhere('email', 'like', $like)
+                ->orWhere('identification', 'like', $like));
+        }
+
+        return $query;
     }
 
     /**
@@ -141,7 +164,10 @@ class User extends Authenticatable implements PasskeyUser
         return $this->belongsTo(HrCharacteristicOption::class, 'position_id')->withTrashed();
     }
 
-    /** Nombre del cargo para las firmas (consulta el cargo si no está cargado). */
+    /**
+     * Nombre del cargo para las firmas (consulta el cargo si no está cargado); null si no tiene cargo.
+     * Incluye cargos eliminados: una firma conserva el cargo que el usuario tenía.
+     */
     public function positionName(): ?string
     {
         return $this->position_id === null ? null : $this->loadMissing('position')->position?->name;
@@ -158,7 +184,8 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * Sede preferida para visualizar pendientes de farmacia; null muestra todas.
+     * Sede preferida para visualizar pendientes de farmacia; null muestra todas. Es preferencia de
+     * visualización (Pending::visibleTo()), no seguridad: los permisos los decide la sede real.
      *
      * @return BelongsTo<ServicePoint, $this>
      */
@@ -170,7 +197,10 @@ class User extends Authenticatable implements PasskeyUser
     /**
      * Indica si el usuario pertenece a la Oficina Principal (sede código 1),
      * que gestiona información de todas las sedes.
-     * loadMissing: la sede se consulta una sola vez por petición, aun en acciones masivas.
+     * loadMissing: la sede se consulta una sola vez por instancia del usuario (en acciones masivas se reutiliza
+     * el mismo actor). Sin sede, o con la sede eliminada (la relación excluye eliminadas), devuelve false.
+     * Lo usan las Policies y Forms de Farmacia: Oficina Principal edita pendientes de cualquier sede, elige
+     * destinos distintos al propio e importa ítems de varios pendientes.
      */
     public function worksAtHeadquarters(): bool
     {

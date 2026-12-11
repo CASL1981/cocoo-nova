@@ -13,12 +13,21 @@ namespace App\Livewire\Concerns;
  *     public array $hiddenColumns = [];
  *
  * Ocultar es solo visual (CSS en <x-data-table>): no cambia la consulta ni la exportación.
+ *
+ * Qué declara el componente además de $hiddenColumns: columns(), HasAuthScopedSession (para la
+ * clave {authId}) y WithPagination (toggleColumn() reinicia la página al limpiar un filtro).
+ * La vista pasa :columns y :hidden-columns="$this->activeHiddenColumns()" a <x-data-table>.
  */
 trait HasColumnVisibility
 {
+    /** Mismas columnas del listado (las comparte con HasColumnFilters). */
     abstract protected function columns(): array;
 
-    /** Muestra u oculta una columna; siempre queda al menos una visible. */
+    /**
+     * Muestra u oculta una columna; siempre queda al menos una visible.
+     * Se ignoran las columnas inexistentes o con 'hideable' => false.
+     * Ej. 3 columnas con 2 ya ocultas: ocultar la tercera no hace nada (3 − 2 = 1 visible).
+     */
     public function toggleColumn(string $column): void
     {
         $columns = $this->columns();
@@ -54,6 +63,7 @@ trait HasColumnVisibility
         }
     }
 
+    /** Botón "Mostrar todas": vuelve a la vista por defecto (ninguna oculta). */
     public function showAllColumns(): void
     {
         $this->hiddenColumns = [];

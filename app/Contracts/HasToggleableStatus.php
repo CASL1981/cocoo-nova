@@ -10,5 +10,10 @@ namespace App\Contracts;
  */
 interface HasToggleableStatus
 {
+    /**
+     * Alterna el estado (ej. Activo ↔ Inactivo) y lo guarda. Cada modelo puede aplicar
+     * reglas propias (ej. ProviderLinkage deja Pendiente una vinculación que necesita
+     * aprobación al reactivarse).
+     */
     public function toggleStatus(): void;
 }

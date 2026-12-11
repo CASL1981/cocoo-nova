@@ -26,13 +26,20 @@ use Modules\Pharmacy\App\Models\StockOut;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Página de agotados: catálogo mantenido por Compras con circulares de desabastecimiento.
+ * Página de agotados (ruta stock-outs.index, slug de permisos stock-outs): catálogo mantenido
+ * por Compras con las circulares de desabastecimiento (tabla pharmacy_stock_outs).
+ *
+ * Un agotado Activo marca automáticamente como "Agotado" los ítems de pendientes con el mismo
+ * código genérico (regla aplicada en SavePendingItem). Desde aquí se crea/edita (modal
+ * StockOutFormModal), se duplica, activa/inactiva, elimina/restaura, importa y exporta.
  */
 new #[Layout('layouts.app')] #[Title('Agotados')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions, DuplicatesRows,
         HasColumnFilters, HasColumnVisibility, ExportsRows, ImportsRows, Notifies;
 
+    // Filtros, paginación, columnas ocultas y orden se recuerdan por usuario en la sesión
+    // (sufijo {authId}). Vacío = sin filtro. Por defecto: 10 filas, orden por código genérico ascendente.
     #[Session(key: 'stock-outs.index.filterGenericCode-{authId}')] public string $filterGenericCode = '';
     #[Session(key: 'stock-outs.index.filterGenericName-{authId}')] public string $filterGenericName = '';
     #[Session(key: 'stock-outs.index.filterProductName-{authId}')] public string $filterProductName = '';
@@ -45,9 +52,24 @@ new #[Layout('layouts.app')] #[Title('Agotados')] class extends Component
     #[Session(key: 'stock-outs.index.sortBy-{authId}')] public string $sortBy = 'generic_code';
     #[Session(key: 'stock-outs.index.sortDirection-{authId}')] public string $sortDirection = 'asc';
 
+    // Configuración de HasBulkRowActions: modelo de las acciones masivas y computed que se refresca tras ellas.
     protected function rowModelClass(): string { return StockOut::class; }
     protected function computedRowsProperty(): string { return 'stockOuts'; }
 
+    /** Activa/inactiva los seleccionados; se omiten los que quedarían con otro agotado activo del mismo genérico. */
+    public function toggleSelected(): void
+    {
+        $this->runBulkAction('toggle', fn (StockOut $row) => $row->toggleStatus(), 'actualizado(s)',
+            'un código genérico solo puede tener un agotado activo: inactive el otro antes de activar este.');
+    }
+
+    /** Motivo de los omitidos al restaurar (StockOutPolicy::restore). */
+    protected function restoreDeniedMessage(): ?string
+    {
+        return 'un código genérico solo puede tener un agotado activo: inactive el otro antes de restaurar este.';
+    }
+
+    /** Solo entra quien tenga stock-outs-read (Policy viewAny), además del middleware de la ruta. */
     public function mount(): void
     {
         Gate::authorize('viewAny', StockOut::class);
@@ -62,23 +84,27 @@ new #[Layout('layouts.app')] #[Title('Agotados')] class extends Component
         return $this->applyColumnFilters(StockOut::query()->withTrashed());
     }
 
+    /** Página actual del listado: consulta base + orden elegido, con el tamaño de página validado. */
     #[Computed]
     public function stockOuts(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** El modal avisa que guardó: se descarta la caché del computed para recargar la tabla. */
     #[On('stock-out-saved')]
     public function refreshStockOuts(): void
     {
         unset($this->stockOuts);
     }
 
+    /** Importador de Excel/CSV del catálogo de agotados (permiso stock-outs-import). */
     protected function importer(): RowImporter
     {
         return new StockOutImporter;
     }
 
+    /** Tras importar se limpia la selección (pudo cambiar el conjunto) y se recarga la tabla. */
     protected function afterImport(): void
     {
         $this->clearSelection();
@@ -87,11 +113,13 @@ new #[Layout('layouts.app')] #[Title('Agotados')] class extends Component
 
     protected function exportFileName(): string { return 'agotados'; }
 
+    /** Encabezados de exportación: las etiquetas de columns() en su orden + la marca "Eliminado". */
     protected function exportHeadings(): array
     {
         return [...array_column($this->columns(), 'label'), 'Eliminado'];
     }
 
+    // Una fila del Excel en el mismo orden que exportHeadings(); fechas en Y-m-d.
     /** @param StockOut $row */
     protected function exportRow(Model $row): array
     {

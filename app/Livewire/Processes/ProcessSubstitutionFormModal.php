@@ -21,6 +21,11 @@ use Livewire\Component;
 
 /**
  * Modal de creación y edición de reemplazos de directores de proceso.
+ *
+ * Escucha: 'open-process-substitution-create' (sin parámetros) y 'open-process-substitution-edit'
+ * (parámetro substitutionId). Emite: 'process-substitution-saved' (sin parámetros), que refresca
+ * process-substitution-index. Permisos: process-substitutions-create / -update.
+ * El alcance (scope) decide si el reemplazo cubre todas las funciones o solo revisar requisiciones.
  */
 final class ProcessSubstitutionFormModal extends Component
 {
@@ -47,13 +52,18 @@ final class ProcessSubstitutionFormModal extends Component
         $this->userSearch = $substitution->substitute ? self::userLabel($substitution->substitute) : '';
     }
 
+    /** Fija el reemplazo elegido en el buscador y muestra su etiqueta (la validez la decide el Form). */
     public function selectUser(string $id): void
     {
         $this->form->substitute_id = $id;
         $this->userSearch = $this->userResults[(int) $id] ?? $this->userSearch;
     }
 
-    /** @return array<int, string> */
+    /**
+     * Procesos activos del select (Process::options()), los mismos que acepta el Form.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function processOptions(): array
     {
@@ -67,6 +77,7 @@ final class ProcessSubstitutionFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /** Valida (fechas, director distinto, sin cruces) y guarda con SaveProcessSubstitution; errores de BD: log + toast. */
     public function save(SaveProcessSubstitution $saveSubstitution): void
     {
         $substitution = $this->form->substitution;

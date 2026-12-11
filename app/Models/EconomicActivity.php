@@ -15,7 +15,8 @@ use Illuminate\Validation\Rules\Exists;
 use Mattiverse\Userstamps\Traits\Userstamps;
 
 /**
- * Actividad económica CIIU Rev. 4 A.C. (DIAN), mantenida en Configuración → Actividades económicas.
+ * Actividad económica CIIU Rev. 4 A.C. (DIAN), tabla `economic_activities`, mantenida en
+ * Configuración → Actividades económicas (permiso `economic-activities-*`).
  *
  * Una actividad inactiva no se ofrece en el buscador del FO-300-01, pero los proveedores que ya la
  * tienen la siguen mostrando. Si está en uso no se elimina ni se cambia su código.
@@ -49,6 +50,7 @@ final class EconomicActivity extends Model implements HasToggleableStatus
         return "{$this->code} - {$this->description}";
     }
 
+    /** Activa ↔ Inactiva (botón de estado y acción masiva del listado). */
     public function toggleStatus(): void
     {
         $this->status = $this->status === Status::Active ? Status::Inactive : Status::Active;
@@ -56,7 +58,8 @@ final class EconomicActivity extends Model implements HasToggleableStatus
     }
 
     /**
-     * Búsqueda por código o descripción.
+     * Búsqueda por código o descripción: el código por prefijo ('47' → 4711, 4719...) y la descripción
+     * por contenido ('farmac' → "Comercio al por menor de productos farmacéuticos...").
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -67,7 +70,8 @@ final class EconomicActivity extends Model implements HasToggleableStatus
     }
 
     /**
-     * Solo activas, más la ya guardada ($keepId) aunque se haya inactivado.
+     * Solo activas, más la ya guardada ($keepId) aunque se haya inactivado. Así un FO-300-01 viejo sigue
+     * mostrando su CIIU sin ofrecerlo a formatos nuevos. null o '' = solo activas.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -89,7 +93,10 @@ final class EconomicActivity extends Model implements HasToggleableStatus
                 ->when($keepId !== null && $keepId !== '', fn ($inner) => $inner->orWhere('id', (int) $keepId)));
     }
 
-    /** Algún formato FO-300-01 la usa como CIIU principal o de la empresa donde labora. */
+    /**
+     * Algún formato FO-300-01 la usa como CIIU principal o de la empresa donde labora (cualquier versión,
+     * también las históricas). En uso: no se elimina ni cambia el código (EconomicActivityPolicy, SaveEconomicActivity).
+     */
     public function isInUse(): bool
     {
         if (! $this->exists) {

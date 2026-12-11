@@ -4,8 +4,18 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Años de actualización del FO-300-01 hechos en el sistema anterior (modelo ProviderLegacyUpdate).
+ * ProviderSeeder registra aquí las fechas 2023-2025 de la hoja providers de DB.xlsx que no tienen versión
+ * digital, y ProviderShow::years() las combina con las versiones para pintar las cajas por año.
+ */
 return new class extends Migration
 {
+    /**
+     * Crea provider_legacy_updates. cascadeOnDelete: el año informativo no existe sin su proveedor.
+     * (provider_id, year) único: un solo registro por proveedor y año, lo que hace idempotente la carga.
+     * updated_on es opcional porque a veces solo se conoce el año.
+     */
     public function up(): void
     {
         Schema::create('provider_legacy_updates', function (Blueprint $table): void {
@@ -20,6 +30,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina la tabla de años del sistema anterior.
+     */
     public function down(): void
     {
         Schema::dropIfExists('provider_legacy_updates');

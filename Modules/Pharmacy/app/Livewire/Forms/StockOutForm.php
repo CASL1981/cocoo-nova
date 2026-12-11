@@ -13,6 +13,10 @@ use Modules\Pharmacy\App\Models\StockOut;
 /**
  * Formulario de creación y edición de agotados.
  * El estado no se edita aquí: se gestiona con la acción de activar/inactivar.
+ *
+ * Lo usa StockOutFormModal; sus reglas (fieldRules) también las reutiliza StockOutImporter.
+ * Un agotado activo marca como Agotado todo ítem de pendiente nuevo con el mismo
+ * generic_code (SavePendingItem).
  */
 final class StockOutForm extends Form
 {
@@ -29,10 +33,13 @@ final class StockOutForm extends Form
 
     public ?string $classification = null;
 
+    // Número de la circular que informa el desabastecimiento; se copia a los ítems Agotados.
     public string $circular_number = '';
 
+    // Fecha en formato Y-m-d (input de tipo fecha); no puede ser futura.
     public string $circular_date = '';
 
+    // Código genérico con el que se detectan automáticamente los ítems agotados.
     public string $generic_code = '';
 
     /**
@@ -52,25 +59,29 @@ final class StockOutForm extends Form
     /** @return array<string, array<int, mixed>> */
     protected function rules(): array
     {
-        return self::fieldRules();
+        return self::fieldRules($this->stockOut?->classification);
     }
 
     /**
      * Reglas de los campos, compartidas con la importación masiva (StockOutImporter).
+     * La clasificación acepta las opciones activas de la característica más $keepClassification (la ya guardada
+     * en el agotado que se edita, aunque su opción se haya inactivado), igual que PendingForm.
      *
      * @return array<string, array<int, mixed>>
      */
-    public static function fieldRules(): array
+    public static function fieldRules(?string $keepClassification = null): array
     {
+        $classifications = CharacteristicOption::forCharacteristicCode(StockOut::CLASSIFICATION_CHARACTERISTIC_CODE)->keys()->map(fn ($name) => (string) $name)->all();
+
+        if ($keepClassification !== null && $keepClassification !== '') {
+            $classifications[] = $keepClassification;
+        }
+
         return [
             'generic_name' => ['required', 'string', 'max:255'],
             'product_name' => ['required', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:150'],
-            'classification' => [
-                'nullable',
-                'string',
-                Rule::in(CharacteristicOption::forCharacteristicCode(StockOut::CLASSIFICATION_CHARACTERISTIC_CODE)->keys()),
-            ],
+            'classification' => ['nullable', 'string', Rule::in($classifications)],
             'circular_number' => ['required', 'string', 'max:50'],
             'circular_date' => ['required', 'date', 'before_or_equal:today'],
             'generic_code' => ['required', 'string', 'max:50'],

@@ -4,10 +4,16 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Tablas estándar de Laravel para la cola 'database' (composer run dev ejecuta queue:listen). Se dejan
+ * como las genera el framework, sin comentarios de columna: no son tablas de negocio.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea jobs (trabajos en espera; reserved_at/available_at/created_at en marca de tiempo Unix),
+     * job_batches (lotes de Bus::batch con sus contadores) y failed_jobs (trabajos fallidos con la
+     * excepción; el índice compuesto conexión + cola + fecha agiliza queue:retry y queue:prune-failed).
      */
     public function up(): void
     {
@@ -48,7 +54,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina las tres tablas de la cola.
      */
     public function down(): void
     {

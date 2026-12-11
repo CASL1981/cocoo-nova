@@ -22,7 +22,11 @@ use Illuminate\Validation\ValidationException;
  */
 final class MailPreferences
 {
-    /** El usuario recibe por correo este aviso. */
+    /**
+     * El usuario recibe por correo este aviso: siempre si es obligatorio; si no, cuando su clave no está en
+     * mail_opt_outs. Ej.: mail_opt_outs = null → true para todo; ['requisition_review_result'] → false solo
+     * para ese aviso. Lo consulta SystemNotice::via() para decidir si agrega el canal mail.
+     */
     public static function wants(User $user, MailNotification $notification): bool
     {
         return $notification->isMandatory() || ! in_array($notification->value, $user->mail_opt_outs ?? [], true);
@@ -30,6 +34,9 @@ final class MailPreferences
 
     /**
      * Avisos que el usuario puede recibir hoy, agrupados por perfil (opción A: solo los que le pueden llegar).
+     * Cada perfil (MailAudience) es una habilidad del Gate; se evalúa una sola vez por perfil y, si la tiene,
+     * se agregan todos sus avisos en el orden de MailNotification::cases(). Incluye los obligatorios (se
+     * muestran bloqueados en pantalla).
      *
      * @return array<string, array{audience: MailAudience, notifications: list<MailNotification>}>
      */
@@ -55,6 +62,9 @@ final class MailPreferences
     /**
      * Enciende o apaga un aviso. Solo los visibles y no obligatorios; los apagados de perfiles que el usuario ya no
      * tiene se conservan (si recupera el perfil, recupera su configuración).
+     * Rechaza con ValidationException (campo "mail") una clave inexistente, no visible u obligatoria.
+     * Guarda la lista sin repetidos y, si queda vacía, null (= todo activo).
+     * Ej.: opt-outs ['a'] + apagar 'b' → ['a', 'b']; luego encender 'a' → ['b']; encender 'b' → null.
      */
     public static function set(User $user, string $key, bool $enabled): void
     {
@@ -78,7 +88,10 @@ final class MailPreferences
         $user->forceFill(['mail_opt_outs' => $optOuts === [] ? null : $optOuts])->save();
     }
 
-    /** Vuelve a encender todos los avisos (valor por defecto). */
+    /**
+     * Vuelve a encender todos los avisos (valor por defecto null). También borra los apagados de perfiles
+     * que el usuario ya no tiene.
+     */
     public static function reset(User $user): void
     {
         $user->forceFill(['mail_opt_outs' => null])->save();

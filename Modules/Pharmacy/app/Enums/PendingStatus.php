@@ -9,6 +9,8 @@ namespace Modules\Pharmacy\App\Enums;
  *
  * Activo: farmacia arma la solicitud y puede editarla.
  * Terminado: la solicitud fue enviada; farmacia ya no la edita y oficina principal gestiona sus ítems.
+ * Terminar: el solicitante o quien tenga pendings-process (con ítems); volver a Activo: pendings-reverse.
+ * Solo los ítems de pendientes Terminados entran a la asignación y al consolidado.
  */
 enum PendingStatus: string
 {

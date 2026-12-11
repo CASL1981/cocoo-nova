@@ -10,6 +10,8 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 /**
  * Libro del consolidado: hoja INFORME (pendientes) y hoja PRODUCTOS NUEVOS,
  * ambas con el formato de PendingConsolidationExport.
+ * Recibe los resultados ya armados de PendingConsolidation::build() y NewProductConsolidation::build()
+ * (con el mismo filtro de la pantalla); cada hoja tiene sus propias columnas de sedes.
  */
 final class PendingConsolidationWorkbook implements Export, WithMultipleSheets
 {

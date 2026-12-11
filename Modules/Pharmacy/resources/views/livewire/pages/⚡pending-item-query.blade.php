@@ -29,6 +29,9 @@ use Modules\Pharmacy\App\Models\PendingItem;
  * Todos los ítems, en cualquier estado y de todas las sedes, con filtros avanzados.
  * Desde aquí se corrige la cantidad enviada de un ítem (permiso inventory-balances-reverse),
  * porque permite encontrarlo sin conocer el número de pendiente.
+ *
+ * Ruta pendings.items; consultar exige pendings-read. Sin filtros muestra todo, 25 por página,
+ * los ítems más recientes primero (id descendente). Todos los filtros se recuerdan por usuario.
  */
 new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Component
 {
@@ -41,12 +44,16 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         'filterGenericName', 'filterGenericCode', 'filterBrand', 'filterDocNumber', 'filterCircular', 'perPage',
     ];
 
+    // Rangos de fechas (Y-m-d, ambos extremos incluidos): de solicitud (creación del pendiente) y de envío.
     #[Session(key: 'pendings.items.filterRequestFrom-{authId}')] public string $filterRequestFrom = '';
     #[Session(key: 'pendings.items.filterRequestTo-{authId}')] public string $filterRequestTo = '';
     #[Session(key: 'pendings.items.filterSendFrom-{authId}')] public string $filterSendFrom = '';
     #[Session(key: 'pendings.items.filterSendTo-{authId}')] public string $filterSendTo = '';
+    // Estados del ítem en selección múltiple; vacío = todos los estados.
     /** @var list<string> */
     #[Session(key: 'pendings.items.filterStatuses-{authId}')] public array $filterStatuses = [];
+    // Estado y tipo del pendiente (encabezado): coincidencia exacta. N° de pendiente: exacto y solo
+    // si son dígitos. Los demás filtros de texto: coincidencia parcial.
     #[Session(key: 'pendings.items.filterPendingStatus-{authId}')] public string $filterPendingStatus = '';
     #[Session(key: 'pendings.items.filterType-{authId}')] public string $filterType = '';
     #[Session(key: 'pendings.items.filterDestination-{authId}')] public string $filterDestination = '';
@@ -64,11 +71,14 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
     /** Modal de corrección del enviado. */
     public bool $showCorrect = false;
 
+    /** Ítem que se está corrigiendo; solo lo fija el servidor en openCorrect(). */
     #[Locked]
     public ?int $correctingId = null;
 
+    /** Nuevo TOTAL enviado (no una cantidad a sumar); arranca con el enviado actual. */
     public string $correctTotal = '';
 
+    /** Exige pendings-read (PendingItemPolicy delega en PendingPolicy). */
     public function mount(): void
     {
         Gate::authorize('viewAny', PendingItem::class);
@@ -76,6 +86,7 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
 
     protected function rowModelClass(): string { return PendingItem::class; }
 
+    /** Lista blanca de columnas ordenables. */
     protected function sortableColumns(): array
     {
         return [
@@ -84,6 +95,10 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         ];
     }
 
+    /**
+     * Cambiar un filtro vuelve a la página 1 y limpia la selección. Se toma la parte antes del
+     * punto porque el filtro de estados es un arreglo (llega como "filterStatuses.0").
+     */
     public function updated(string $property): void
     {
         if (in_array(explode('.', $property)[0], self::FILTERS, true)) {
@@ -92,6 +107,7 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         }
     }
 
+    /** Vuelve todos los filtros a su valor por defecto (sin filtros, 25 filas). */
     public function resetFilters(): void
     {
         $this->reset(self::FILTERS);
@@ -99,7 +115,13 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         $this->clearSelection();
     }
 
-    /** Consulta filtrada; la misma alimenta la tabla y la exportación. */
+    /**
+     * Consulta filtrada; la misma alimenta la tabla y la exportación.
+     * Los filtros del ítem van directo sobre pharmacy_pending_items; el ítem del ERP se busca
+     * en el producto asociado y los del encabezado dentro de whereHas('pending'). Los ítems de pendientes
+     * eliminados nunca aparecen, haya o no filtros (decisión del 2026-12-09: antes aparecían sin filtros de
+     * encabezado, con Tipo, Estado y Fecha de solicitud vacíos).
+     */
     protected function baseQuery(): Builder
     {
         $like = fn (string $value): string => '%'.trim($value).'%';
@@ -117,15 +139,15 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
             ->when($this->filterSendFrom !== '', fn (Builder $q) => $q->whereDate('date_send', '>=', $this->filterSendFrom))
             ->when($this->filterSendTo !== '', fn (Builder $q) => $q->whereDate('date_send', '<=', $this->filterSendTo))
             ->when($this->filterItem !== '', fn (Builder $q) => $q->whereHas('product', fn (Builder $p) => $p->where('item', 'like', $like($this->filterItem))))
-            // Filtros del encabezado: fecha de generación de la solicitud, estado y tipo.
-            ->when($this->filterRequestFrom !== '' || $this->filterRequestTo !== '' || $this->filterPendingStatus !== '' || $this->filterType !== '',
-                fn (Builder $q) => $q->whereHas('pending', fn (Builder $p) => $p
-                    ->when($this->filterRequestFrom !== '', fn (Builder $p) => $p->whereDate('created_at', '>=', $this->filterRequestFrom))
-                    ->when($this->filterRequestTo !== '', fn (Builder $p) => $p->whereDate('created_at', '<=', $this->filterRequestTo))
-                    ->when($this->filterPendingStatus !== '', fn (Builder $p) => $p->where('status', $this->filterPendingStatus))
-                    ->when($this->filterType !== '', fn (Builder $p) => $p->where('type', $this->filterType))));
+            // Pendiente no eliminado y filtros del encabezado: fecha de generación de la solicitud, estado y tipo.
+            ->whereHas('pending', fn (Builder $p) => $p
+                ->when($this->filterRequestFrom !== '', fn (Builder $p) => $p->whereDate('created_at', '>=', $this->filterRequestFrom))
+                ->when($this->filterRequestTo !== '', fn (Builder $p) => $p->whereDate('created_at', '<=', $this->filterRequestTo))
+                ->when($this->filterPendingStatus !== '', fn (Builder $p) => $p->where('status', $this->filterPendingStatus))
+                ->when($this->filterType !== '', fn (Builder $p) => $p->where('type', $this->filterType)));
     }
 
+    /** Página actual; tamaño permitido 10/25/50/100 (otro valor → 25). */
     #[Computed]
     public function items(): LengthAwarePaginator
     {
@@ -134,7 +156,7 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         return $this->applySort($this->baseQuery())->paginate($perPage);
     }
 
-    /** Un único ítem seleccionado con cantidad enviada (corregible). */
+    /** Un único ítem seleccionado con cantidad enviada (corregible) y que no esté Agotado; habilita el botón. */
     public function singleCorrectableSelected(): bool
     {
         if (count($this->selected) !== 1) {
@@ -146,6 +168,10 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         return $item !== null && ($item->send_quantity ?? 0) > 0 && ! $item->isOutOfStock();
     }
 
+    /**
+     * Abre el modal de corrección del ítem seleccionado (inventory-balances-reverse) con el
+     * enviado actual como valor inicial. Si no hay selección busca el id 0 y responde 404.
+     */
     public function openCorrect(): void
     {
         Gate::authorize('reverse', InventoryBalance::class);
@@ -172,7 +198,14 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         return $this->correctingId ? PendingItem::query()->find($this->correctingId) : null;
     }
 
-    /** Fija el total enviado correcto; el estado se recalcula en AssignSentQuantity. */
+    /**
+     * Fija el total enviado correcto; el estado se recalcula en AssignSentQuantity.
+     *
+     * Diferencia = total − enviado actual. Si sube (ej. 5 → 8) consume 3 del saldo del genérico;
+     * si baja (ej. 8 → 5) devuelve 3 al saldo solo si el envío es del día de la carga vigente o
+     * posterior; total 0 deja el ítem Pendiente sin envío. Los errores de negocio llegan en el
+     * campo 'quantity' y se muestran en el modal.
+     */
     public function saveCorrection(AssignSentQuantity $action): void
     {
         Gate::authorize('reverse', InventoryBalance::class);
@@ -191,12 +224,14 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         $this->toastSuccess("Enviado corregido: el ítem quedó {$item->status->label()}.");
     }
 
+    // Opciones del filtro de estados del ítem (valor del enum → etiqueta).
     /** @return array<string, string> */
     public function itemStatusOptions(): array
     {
         return PendingItemStatus::options();
     }
 
+    /** Flecha del encabezado de la columna ordenada (▲ ascendente, ▼ descendente). */
     public function sortIndicator(string $column): string
     {
         return $this->sortBy === $column ? ($this->sortDirection === 'asc' ? ' ▲' : ' ▼') : '';
@@ -212,6 +247,8 @@ new #[Layout('layouts.app')] #[Title('Consulta de ítems')] class extends Compon
         ];
     }
 
+    // Fila del Excel; "Días" = number_day (días calendario entre la creación del ítem y el envío,
+    // solo en Cumplidos) y "Orden" = doc_number (TB u orden de compra).
     /** @param PendingItem $row */
     protected function exportRow(Model $row): array
     {

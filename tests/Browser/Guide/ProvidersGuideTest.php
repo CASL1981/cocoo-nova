@@ -527,14 +527,16 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     $page->assertSee('Verificar');
     guideShot($page, 'providers-review/01-verify', [
         ['#review-notes', '1'],
-        ['button[wire\\:click="openSignature(\'verify\')"]', '2'],
-        ['.card:has(.bi-pen) button.btn-outline-danger', '3'],
-        ['.card:has(.bi-pen) button.btn-outline-secondary', '4'],
+        ['#restrictive-lists-checked-on', '2'],
+        ['#provider-verify', '3'],
+        ['.card:has(.bi-pen) button.btn-outline-danger', '4'],
+        ['.card:has(.bi-pen) button.btn-outline-secondary', '5'],
     ], '.card:has(.bi-pen)');
 
     // 1a. Modal de firma electrónica: se pide la contraseña sin salir de la pantalla.
     $page->type('#review-notes', 'RUT y cámara de comercio verificados.');
-    providersGuideClick($page, 'button[wire\\:click="openSignature(\'verify\')"]');
+    $page->script("const input = document.querySelector('#restrictive-lists-checked-on'); input.value = '".now()->toDateString()."'; input.dispatchEvent(new Event('input', { bubbles: true }));");
+    providersGuideClick($page, '#provider-verify');
     $page->assertSee('Firmar electrónicamente');
     $page->type('#signature-password', 'password');
     guideShot($page, 'providers-review/13-signature-modal', [
@@ -546,7 +548,7 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     // 1b. Consulta de una firma por su código (firma hecha sobre otro proveedor de la captura).
     $signedVersion = providersGuideWithForm($catalogs, ['identification' => '900135790', 'name' => 'TONER Y SUMINISTROS DEL VALLE S.A.S.'],
         ProviderVersionStatus::Verification, version: ['submitted_by' => $other->id])->provider->versions()->firstOrFail();
-    app(ProviderWorkflow::class)->verify($signedVersion, $admin->refresh(), null);
+    app(ProviderWorkflow::class)->verify($signedVersion, $admin->refresh(), null, now()->toDateString());
     $code = ElectronicSignature::query()->latest('id')->value('verification_code');
 
     $page = providersGuideVisit('/signatures/verify?code='.$code, 1440, 900);

@@ -10,8 +10,9 @@ namespace Modules\Pharmacy\App\Enums;
  * Sin revisión: estado inicial al registrarlo.
  * Cumplido / Parcial: los calcula la asignación de Oficina Principal
  * (enviado >= solicitado → Cumplido; enviado > 0 y menor → Parcial).
- * Pendiente: lo marca Oficina Principal.
+ * Pendiente: lo marca Oficina Principal, o queda así al corregir el enviado a 0.
  * Agotado: se asigna al registrar si el genérico tiene un agotado activo; es definitivo.
+ * Cálculo y transiciones en AssignSentQuantity (asignar/corregir) y SavePendingItem (registro).
  */
 enum PendingItemStatus: string
 {
@@ -53,6 +54,7 @@ enum PendingItemStatus: string
 
     /**
      * Estados que aparecen en la asignación de stock de Oficina Principal.
+     * Excluye Cumplido (ya no falta nada) y Agotado (no se distribuye).
      *
      * @return list<self>
      */

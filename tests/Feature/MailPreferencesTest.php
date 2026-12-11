@@ -23,6 +23,7 @@ it('tiene un catálogo completo: cada perfil resuelve con una habilidad registra
 
     expect(collect(MailNotification::cases())->filter->isMandatory()->all())->toBe([
         1 => MailNotification::RequisitionDelivered,
+        3 => MailNotification::RequisitionReviewExpired,
         4 => MailNotification::RequisitionWithoutApprover,
         6 => MailNotification::RequisitionsReviewExpiredSummary,
     ]);

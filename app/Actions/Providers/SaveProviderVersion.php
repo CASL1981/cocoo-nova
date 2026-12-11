@@ -11,6 +11,7 @@ use App\Enums\ProviderRequestType;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
 use App\Livewire\Forms\ProviderForm;
+use App\Models\EconomicActivity;
 use App\Models\Provider;
 use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
@@ -30,6 +31,19 @@ use Modules\Administrative\App\Models\EvaluationCriterion;
 final class SaveProviderVersion
 {
     /**
+     * Crea (sin $version) o edita (con $version en Borrador) el FO-300-01 y devuelve la versión guardada.
+     *
+     * Pasos: 1) valida criterio de evaluación (solo al crear) y segmento comercial; 2) crea el proveedor,
+     * su vinculación Pendiente y la versión número 1, o bloquea la versión existente; 3) si la identidad
+     * está bloqueada conserva tipo de persona, documento e identificación; 4) limpia lo que no aplica;
+     * 5) calcula PEP y nivel de riesgo; 6) en natural borra los accionistas; 7) reemplaza los contactos;
+     * 8) si el proveedor es nuevo, copia sus datos básicos desde el Borrador.
+     *
+     * Nivel de riesgo (PersonType::riskLevel): PEP → Alto; no PEP → natural Medio, jurídica Bajo.
+     *
+     * Lanza ValidationException si falta o no es válido el criterio de evaluación (registro en
+     * Administrativo), si falta o no es válido el segmento comercial, o si la versión ya no está en Borrador.
+     *
      * @param  array<string, mixed>  $data  Campos de ProviderVersion::FORM_FIELDS ya validados.
      * @param  array<string, array{name: ?string, job_title: ?string, phone: ?string, email: ?string}>  $contacts  Por valor de ProviderContactRole.
      * @param  mixed  $evaluationCriterionId  Criterio FO-400-37 de la vinculación (solo al registrar un proveedor administrativo).
@@ -37,6 +51,7 @@ final class SaveProviderVersion
      */
     public function execute(array $data, array $contacts, ProviderScope $scope, ?ProviderVersion $version = null, mixed $evaluationCriterionId = null, mixed $commercialSegment = null): ProviderVersion
     {
+        // El criterio FO-400-37 solo se pide al registrar; al editar, la vinculación conserva el suyo (null = no se toca).
         $criterionId = $version === null ? EvaluationCriterion::ensureFor($scope, $evaluationCriterionId) : null;
         $commercialLinkage = $version === null ? null
             : ProviderLinkage::query()->where('provider_id', $version->provider_id)->where('scope', ProviderScope::Commercial)->first();
@@ -64,11 +79,18 @@ final class SaveProviderVersion
             }
 
             $data = $this->clearNotApplicable($data);
+            // PEP y riesgo se calculan siempre en el servidor; nunca se reciben del formulario.
             $isPep = self::evaluatePep($data);
             $personType = $data['person_type'] instanceof PersonType ? $data['person_type'] : PersonType::from($data['person_type']);
 
+            // La descripción de la actividad es siempre la del CIIU elegido (2026-12-10): no se recibe del formulario.
+            $data['economic_activity_description'] = filled($data['economic_activity_id'] ?? null)
+                ? EconomicActivity::query()->whereKey($data['economic_activity_id'])->value('description')
+                : null;
+
             $version->fill([...$data, 'is_pep' => $isPep, 'risk_level' => $personType->riskLevel($isPep)])->save();
 
+            // Los accionistas solo existen en el formato jurídico: si la versión pasó a natural se borran.
             if ($personType === PersonType::Natural) {
                 $version->shareholders()->delete();
             }
@@ -100,7 +122,14 @@ final class SaveProviderVersion
      * Regla del formato: es PEP si administra recursos públicos, tiene relación con un PEP o
      * se declara PEP, salvo que su cargo haya terminado hace más de 2 años (Decreto 830 de 2021).
      *
-     * @param  array<string, mixed>  $data
+     * Orden de evaluación:
+     * 1. Administra recursos públicos o tiene relación con un PEP → PEP (sin mirar fechas).
+     * 2. No se declara PEP → no es PEP.
+     * 3. Se declara PEP sin fecha de fin del cargo (pep_ends_on vacío) → PEP (cargo vigente).
+     * 4. Con fecha de fin: es PEP mientras fin + PEP_VALIDITY_YEARS (2 años) sea hoy o posterior.
+     *    Ej.: cargo terminado el 10/05/2025 → PEP hasta el 10/05/2027 inclusive; desde el 11/05/2027 ya no.
+     *
+     * @param  array<string, mixed>  $data  Datos del formulario ya limpiados con clearNotApplicable().
      */
     public static function evaluatePep(array $data): bool
     {
@@ -121,7 +150,13 @@ final class SaveProviderVersion
         return CarbonImmutable::parse($endsOn)->addYears(ProviderVersion::PEP_VALIDITY_YEARS)->gte(today());
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Registra el tercero con sus datos mínimos, su vinculación Pendiente con el proceso que lo registra
+     * (con criterio FO-400-37 o segmento comercial según el proceso) y una versión nueva en memoria:
+     * número 1, tipo Vinculación, estado Borrador. La versión se guarda después en execute().
+     *
+     * @param  array<string, mixed>  $data
+     */
     private function createProvider(array $data, ProviderScope $scope, ?int $criterionId, ?string $segment): ProviderVersion
     {
         $provider = Provider::create([
@@ -163,6 +198,15 @@ final class SaveProviderVersion
 
     /**
      * Limpia los campos del otro tipo de persona y los datos PEP que no aplican.
+     *
+     * Valores que deja:
+     * - Campos del otro tipo de persona: null, salvo accepts_risk_bureau e in_insolvency (booleanos) → false.
+     * - Sin declararse PEP ni administrar recursos públicos: cargo público y fechas del cargo → null.
+     * - Sin declararse PEP: tipo de PEP → null.
+     * - Sin la opción "Otro" en grupos de protección: el texto de "Otro" → null.
+     * - Sin operaciones en moneda extranjera: su detalle → null.
+     * - Sin cuentas en el exterior: país, entidad y tipo de cuenta (FOREIGN_ACCOUNT_FIELDS) → null.
+     * - Sin relación con un PEP: datos de esa persona (PEP_RELATION_FIELDS) → null.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -210,6 +254,9 @@ final class SaveProviderVersion
     /**
      * Reemplaza los contactos por rol fijo del formato; un rol sin nombre, teléfono ni correo no se
      * guarda (el cargo solo no basta).
+     *
+     * Borra todos los contactos de la versión y crea de nuevo uno por rol con datos; los valores
+     * vacíos ('' o null) se descartan antes de guardar.
      *
      * @param  array<string, array{name: ?string, job_title: ?string, phone: ?string, email: ?string}>  $contacts
      */

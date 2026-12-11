@@ -18,6 +18,10 @@ use Livewire\Component;
 
 /**
  * Modal de creación y edición de festivos.
+ *
+ * Escucha: 'open-holiday-create' (sin parámetros) y 'open-holiday-edit' (parámetro holidayId).
+ * Emite: 'holiday-saved' (sin parámetros), que refresca holiday-index. Permisos: holidays-create / -update.
+ * Un festivo cambia el cálculo de días hábiles (BusinessDays) desde que se guarda.
  */
 final class HolidayFormModal extends Component
 {
@@ -49,6 +53,7 @@ final class HolidayFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /** Valida (fecha única, incluidos eliminados) y guarda con SaveHoliday; errores de base de datos: log + toast. */
     public function save(SaveHoliday $saveHoliday): void
     {
         $holiday = $this->form->holiday;

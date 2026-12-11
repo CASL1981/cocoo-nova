@@ -29,12 +29,19 @@ use Livewire\WithPagination;
 /**
  * Configuración → Festivos: días no hábiles para los plazos de la aplicación (App\Support\BusinessDays).
  * Se registran a mano, por Excel o generando los de Colombia de un año (Ley 51 de 1983).
+ *
+ * Tabla holidays (sin estado: un festivo eliminado deja de contar y no se regenera).
+ * Permisos holidays-*: read consulta, create agrega y genera, update edita y cambia el
+ * interruptor del sábado, delete/reverse eliminan y restauran, import carga Excel.
  */
 new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions, HasColumnVisibility,
         HasColumnFilters, ExportsRows, ImportsRows, Notifies;
 
+    // Filtros, tamaño de página, columnas ocultas y orden recordados por usuario ({authId}).
+    // filterYear vacío = todos los años; en la primera visita mount() pone el año en curso.
+    // Por defecto 25 filas (un año tiene 18 festivos y cabe en una página) y orden por fecha ascendente.
     #[Session(key: 'holidays.index.filterYear-{authId}')] public string $filterYear = '';
     #[Session(key: 'holidays.index.filterName-{authId}')] public string $filterName = '';
     #[Session(key: 'holidays.index.perPage-{authId}')] public int $perPage = 25;
@@ -45,11 +52,14 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
     // Modal "Generar festivos de Colombia".
     public bool $showGenerate = false;
 
+    // Año a generar; openGenerate() lo propone (año filtrado o el actual) y generate() lo valida.
     public int|string $generateYear = '';
 
+    // Modelo y propiedad computada que usan las acciones masivas de HasBulkRowActions.
     protected function rowModelClass(): string { return Holiday::class; }
     protected function computedRowsProperty(): string { return 'holidays'; }
 
+    /** Exige holidays-read (viewAny) y fija el filtro de año inicial. */
     public function mount(): void
     {
         Gate::authorize('viewAny', Holiday::class);
@@ -66,19 +76,21 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
         return $this->applyColumnFilters(Holiday::query()->withTrashed());
     }
 
+    /** Página actual: consulta base + orden; tamaño validado (10/25/50/100, si no 10). */
     #[Computed]
     public function holidays(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Recalcula la página cuando el modal crea o edita un festivo. */
     #[On('holiday-saved')]
     public function refreshHolidays(): void
     {
         unset($this->holidays);
     }
 
-    /** Filtro de la columna Fecha: año exacto. */
+    /** Filtro de la columna Fecha ('query' en columns()): año exacto con el scope ofYear. Ej.: "2026". */
     public function filterByYear(Builder $query, string $value): void
     {
         $query->ofYear((int) $value);
@@ -86,6 +98,9 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
 
     /**
      * Años del filtro: los registrados más el actual y el siguiente.
+     *
+     * Incluye los años de festivos eliminados, sin repetidos y del más reciente al más
+     * antiguo. Ej.: con festivos de 2025 y 2026 y hoy en 2026 → ['2027', '2026', '2025'].
      *
      * @return array<string, string>
      */
@@ -97,6 +112,7 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
         return $years->mapWithKeys(fn (int $year) => [(string) $year => (string) $year])->all();
     }
 
+    /** Abre el modal de generación (holidays-create) proponiendo el año filtrado o el actual. */
     public function openGenerate(): void
     {
         Gate::authorize('create', Holiday::class);
@@ -106,6 +122,14 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
         $this->showGenerate = true;
     }
 
+    /**
+     * Genera los festivos de Colombia del año elegido (holidays-create).
+     *
+     * Año entre 1984 (primer año completo con la Ley 51 de 1983) y 2200. La acción solo
+     * agrega las fechas que faltan, así que repetirla no duplica nada y no revive los
+     * festivos eliminados. Ej.: si 2027 ya tiene 16 de 18 festivos, agrega 2 y avisa
+     * "Se agregaron 2 festivo(s)". Al terminar filtra el listado por ese año.
+     */
     public function generate(GenerateColombianHolidays $generateHolidays): void
     {
         Gate::authorize('create', Holiday::class);
@@ -149,11 +173,13 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
             : 'El sábado ya no es día hábil: los plazos cuentan de lunes a viernes.');
     }
 
+    /** Importador: clave `date`, acepta fecha como serie de Excel o d/m/Y. */
     protected function importer(): RowImporter
     {
         return new HolidayImporter;
     }
 
+    /** Tras importar: limpia la selección y recarga la página. */
     protected function afterImport(): void
     {
         $this->clearSelection();
@@ -173,7 +199,10 @@ new #[Layout('layouts.app')] #[Title('Festivos')] class extends Component
         return [$row->date->format('d/m/Y'), $row->weekdayName(), $row->name, $row->trashed() ? 'Sí' : 'No'];
     }
 
-    /** Fuente única de verdad: encabezado, filtro y orden de cada columna. */
+    /**
+     * Fuente única de verdad: encabezado, filtro y orden de cada columna.
+     * Fecha se filtra por año (select con yearOptions(), resuelto en filterByYear()).
+     */
     protected function columns(): array
     {
         return [

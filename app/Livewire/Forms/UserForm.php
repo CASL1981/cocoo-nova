@@ -11,12 +11,19 @@ use Livewire\Form;
 use Modules\HumanResources\App\Models\HrCharacteristic;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 
+/**
+ * Formulario de usuarios (UserFormModal). Por defecto el usuario nace Activo y sin permiso
+ * de hacer requisiciones. La contraseña no se valida ni se guarda desde aquí: al crear,
+ * SaveUser asigna una temporal y obliga a cambiarla en el primer ingreso.
+ */
 class UserForm extends Form
 {
     use SanitizesPayload;
 
+    // Usuario en edición; null al crear.
     public ?User $user = null;
 
+    // Cédula: solo dígitos, de 7 a 12 (ej. 1067123456).
     public string $identification = '';
 
     public string $name = '';
@@ -35,18 +42,25 @@ class UserForm extends Form
 
     public string $status = 'active';
 
+    // Rol primario (users.role_id); UserObserver lo sincroniza con model_has_roles de Spatie.
     public ?string $role_id = null;
 
+    // Sede (C.U.) del usuario: define qué pendientes gestiona y el C.U. de sus requisiciones.
     public string $service_point_id = '';
 
+    // password y password_confirmation no tienen reglas en rules(): nunca entran al payload
+    // (ver docblock de la clase).
     public string $password = '';
 
     public string $password_confirmation = '';
 
-    public string $profile_photo_path = '';
+    // La foto de perfil no se maneja aquí: la cambia cada usuario en Mi cuenta → Perfil. Si este formulario
+    // la incluyera vacía, editar el usuario le borraría la foto (corregido el 2026-12-10).
 
     /**
-     * Summary of rules
+     * Reglas: cédula y correo únicos (incluidos eliminados); rol obligatorio; proceso y sede
+     * obligatorios solo si puede hacer requisiciones (can_request_supplies = '1'); cargo opcional,
+     * debe ser una opción vigente de la característica Cargos de Talento Humano.
      *
      * @return array<string, mixed>
      */
@@ -71,10 +85,10 @@ class UserForm extends Form
             'status' => ['required', Rule::enum(UserStatus::class)],
             'role_id' => ['required', 'integer', Rule::exists('roles', 'id')],
             'service_point_id' => ['nullable', 'required_if:can_request_supplies,1', 'integer', Rule::exists('service_points', 'id')],
-            'profile_photo_path' => ['nullable', 'string', 'max:255'],
         ];
     }
 
+    /** Carga el usuario para editar; ids y nulos pasan a texto ('' = sin valor) para los campos. */
     public function setUser(User $user): void
     {
         $this->user = $user;
@@ -96,7 +110,7 @@ class UserForm extends Form
         ];
     }
 
-    /** @return array<string, mixed> Solo datos validados; sin password si viene vacío */
+    /** @return array<string, mixed> Solo datos validados (los vacíos como null); nunca incluye password */
     public function payload(): array
     {
         return $this->sanitize($this->validate());

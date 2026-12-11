@@ -239,10 +239,14 @@ final class PriceListList extends Component
     /**
      * Fila exportada; "Vigente hasta" vacío = lista sin fecha de terminación.
      *
-     * @param  PriceList  $row
+     * @return list<mixed>
      */
     protected function exportRow(Model $row): array
     {
+        if (! $row instanceof PriceList) {
+            return [];
+        }
+
         return [
             $row->name, $row->provider?->name, $row->provider?->identification, $row->valid_from->format('d/m/Y'),
             $row->valid_to?->format('d/m/Y'), $row->getAttribute('items_count'), $row->status->label(), $row->trashed() ? 'Sí' : 'No',

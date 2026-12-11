@@ -19,14 +19,23 @@ use RuntimeException;
  */
 class EvaluationCriterionSeeder extends Seeder
 {
+    /** Nombre de la hoja de DB.xlsx. */
     public const SHEET = 'admin_evaluation_criteria';
 
+    /**
+     * Carga cada fila con las mismas reglas que la importación de la pantalla: prepare() convierte las etiquetas
+     * (ej. "Alto" → valor del enum ProviderImpact), rules() valida y save() escribe con SaveEvaluationCriterion.
+     * La descripción se compara sin mayúsculas e incluye eliminados (misma regla de unicidad del modelo).
+     * Una fila inválida detiene la carga con RuntimeException indicando la fila de Excel; las filas anteriores
+     * ya quedaron guardadas (no hay transacción global).
+     */
     public function run(): void
     {
         $importer = new EvaluationCriterionImporter;
         $created = 0;
 
         foreach (DatabaseWorkbook::rows(self::SHEET) as $index => $row) {
+            // Solo las columnas que conoce el importador: cualquier columna extra de la hoja se ignora.
             $row = $importer->prepare(array_intersect_key($row, $importer->columns()));
             $description = trim((string) ($row['description'] ?? ''));
 
@@ -37,9 +46,10 @@ class EvaluationCriterionSeeder extends Seeder
             $validator = Validator::make($row, $importer->rules());
 
             if ($validator->fails()) {
-                throw new RuntimeException(self::SHEET.', fila '.($index + 2).': '.$validator->errors()->first());
+                throw new RuntimeException(self::SHEET.', fila '.$index.': '.$validator->errors()->first());
             }
 
+            // null = registro nuevo (el importador recibe el existente cuando actualiza).
             $importer->save($validator->validated(), null);
             $created++;
         }

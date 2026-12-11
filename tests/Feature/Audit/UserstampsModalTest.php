@@ -18,6 +18,6 @@ it('muestra la información de auditoría de un registro sin ediciones ni elimin
 it('rechaza clases que no son modelos Eloquent', function () {
     Livewire::actingAs(actingAsAdmin())
         ->test(UserstampsModal::class)
-        ->call('open', \stdClass::class, 1)
+        ->call('open', stdClass::class, 1)
         ->assertForbidden();
 });

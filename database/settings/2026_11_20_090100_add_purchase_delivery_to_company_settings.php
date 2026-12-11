@@ -8,9 +8,16 @@ use Spatie\LaravelSettings\Migrations\SettingsMigration;
  */
 return new class extends SettingsMigration
 {
+    /**
+     * Crea las claves en el grupo "company" (CompanySettings).
+     *
+     * - purchase_delivery_place: valor inicial null.
+     * - purchase_delivery_time: texto libre que se copia a cada orden; valor inicial "5 días hábiles".
+     */
     public function up(): void
     {
-        // Vacío = la dirección y ciudad de la empresa.
+        // Vacío = la dirección y ciudad de la empresa (CompanySettings::purchaseDeliveryPlace()).
+        // Ej.: dirección "Calle 1 # 2-3" y ciudad "Montería" → "Calle 1 # 2-3, Montería".
         $this->migrator->add('company.purchase_delivery_place', null);
         $this->migrator->add('company.purchase_delivery_time', '5 días hábiles');
     }

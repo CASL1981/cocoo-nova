@@ -64,13 +64,21 @@ final class HrCharacteristicOption extends Model implements Duplicable, HasToggl
         return $this->belongsTo(Process::class)->withTrashed();
     }
 
-    /** Jefe inmediato (cargos). @return BelongsTo<HrCharacteristicOption, $this> */
+    /**
+     * Jefe inmediato (cargos), incluido si está eliminado.
+     *
+     * @return BelongsTo<HrCharacteristicOption, $this>
+     */
     public function parent(): BelongsTo
     {
         return $this->belongsTo(self::class, 'parent_id')->withTrashed();
     }
 
-    /** Cargos que le reportan. @return HasMany<HrCharacteristicOption, $this> */
+    /**
+     * Cargos que le reportan (un cargo con subordinados no se elimina).
+     *
+     * @return HasMany<HrCharacteristicOption, $this>
+     */
     public function children(): HasMany
     {
         return $this->hasMany(self::class, 'parent_id');

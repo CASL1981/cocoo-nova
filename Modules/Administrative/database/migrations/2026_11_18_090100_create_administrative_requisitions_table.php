@@ -11,8 +11,20 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea seis tablas: requisiciones, líneas, historial, prórrogas de revisión, entregas y líneas de entrega.
+     *
+     * Criterio de las llaves foráneas:
+     * - restrictOnDelete hacia catálogos y documentos (período, empleado, artículo, requisición entregada): el
+     *   historial no se puede perder borrando el padre; esos padres solo se eliminan lógicamente.
+     * - cascadeOnDelete en lo que no tiene sentido sin su padre (líneas, historial, prórroga puntual, líneas de
+     *   entrega): si el padre se borra físicamente, se van con él.
+     * - nullOnDelete en referencias informativas (proceso y sede copiados al crear, quien revisó o recibió, salida
+     *   del kardex): el registro se conserva aunque desaparezca la referencia.
+     */
     public function up(): void
     {
+        // Encabezado. El número visible es REQ- + id con ceros (REQ-00001).
         Schema::create('administrative_requisitions', function (Blueprint $table): void {
             $table->comment('Requisiciones de los empleados por período y categoría.');
             $table->id()->comment('Identificador de la requisición (número visible).');
@@ -43,11 +55,20 @@ return new class extends Migration
                 ->comment('Número de la requisición en el sistema anterior (requisiciones iniciales Cerradas del historial de consumo).');
             $table->auditColumns();
 
+            // No es único: la regla "una ordinaria por empleado, período y categoría" excluye las extraordinarias
+            // (y las cargadas del sistema anterior), así que la valida RequisitionWorkflow; el índice acelera esa
+            // búsqueda.
             $table->index(['period_id', 'user_id', 'category']);
             $table->index(['status']);
+            // Bandeja del director: requisiciones de su proceso revisor por estado. Nombre explícito por el límite
+            // de 64 caracteres de MySQL (lección 19 de CLAUDE.md).
             $table->index(['review_process_id', 'status'], 'admin_requisitions_review_process_index');
         });
 
+        // Líneas. Cantidades de una línea aprobada (ver RequisitionItem):
+        // approved_quantity = stock_quantity + purchase_quantity (se reparten al iniciar la gestión según el saldo
+        // disponible del kardex). Ej.: aprobado 10 con saldo disponible 6 → stock 6, compra 4.
+        // Entregable = stock_quantity + purchase_received_quantity − delivered_quantity, sin pasar de lo que falta.
         Schema::create('administrative_requisition_items', function (Blueprint $table): void {
             $table->comment('Líneas de la requisición (se borran de verdad mientras está en borrador; sin auditoría propia).');
             $table->id()->comment('Identificador de la línea.');
@@ -67,9 +88,12 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable()->comment('Fecha de creación de la línea.');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación de la línea.');
 
+            // Un artículo una sola vez por requisición (las líneas se borran físicamente, así que un índice único sí
+            // sirve). Nombre explícito por el límite de 64 caracteres de MySQL.
             $table->unique(['requisition_id', 'article_id'], 'admin_requisition_items_article_unique');
         });
 
+        // Historial (RequisitionLog): una fila por acción, con quien la hizo en created_by (auditColumns).
         Schema::create('administrative_requisition_logs', function (Blueprint $table): void {
             $table->comment('Historial de acciones de cada requisición, con el comentario de quien la hizo.');
             $table->id()->comment('Identificador del registro.');
@@ -79,6 +103,7 @@ return new class extends Migration
             $table->auditColumns();
         });
 
+        // Prórrogas (RequisitionReview::extend): solo amplían review_deadline_on de las requisiciones cubiertas.
         Schema::create('administrative_review_extensions', function (Blueprint $table): void {
             $table->comment('Prórrogas del plazo de revisión que otorga Administrativa: por director (proceso revisor) y período o por requisición.');
             $table->id()->comment('Identificador de la prórroga.');
@@ -94,6 +119,8 @@ return new class extends Migration
             $table->index(['period_id', 'review_process_id'], 'admin_review_extensions_period_process_index');
         });
 
+        // Entregas (RequisitionDeliveries). El índice (requisition_id, received_at) busca rápido las entregas sin
+        // recibido, que bloquean crear y enviar nuevas requisiciones del empleado.
         Schema::create('administrative_deliveries', function (Blueprint $table): void {
             $table->comment('Entregas de una requisición al empleado y su recibido (paso 9).');
             $table->id()->comment('Identificador de la entrega.');
@@ -111,6 +138,7 @@ return new class extends Migration
             $table->index(['requisition_id', 'received_at']);
         });
 
+        // Líneas de cada entrega; kardex_movement_id solo se llena en artículos de inventario propio (is_stocked).
         Schema::create('administrative_delivery_items', function (Blueprint $table): void {
             $table->comment('Artículos y cantidades de cada entrega (sin auditoría propia: la lleva la entrega).');
             $table->id()->comment('Identificador de la línea de la entrega.');
@@ -124,6 +152,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina las tablas en orden inverso de dependencia (primero las hijas). */
     public function down(): void
     {
         Schema::dropIfExists('administrative_delivery_items');

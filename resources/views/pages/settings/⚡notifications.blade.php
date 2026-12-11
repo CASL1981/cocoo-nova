@@ -22,11 +22,20 @@ new #[Layout('layouts.app')] #[Title('Notificaciones por correo')] class extends
     /** @var array<string, bool> Estado de cada interruptor: clave de MailNotification => encendido. */
     public array $enabled = [];
 
+    /**
+     * Carga el estado inicial de los interruptores. No requiere permiso de Spatie: cada usuario autenticado
+     * administra solo sus propias preferencias (Auth::user()), y solo ve los avisos de sus perfiles.
+     */
     public function mount(): void
     {
         $this->loadPreferences();
     }
 
+    /**
+     * Reconstruye $enabled desde la base: por cada aviso visible, true si el usuario lo quiere por correo.
+     * MailPreferences::wants() da true por defecto (null en users.mail_opt_outs = todo activo) y siempre true en
+     * los obligatorios. Ej.: opt-outs = ['requisition_review_result'] → ese aviso queda en false y el resto en true.
+     */
     private function loadPreferences(): void
     {
         $user = Auth::user();
@@ -50,7 +59,12 @@ new #[Layout('layouts.app')] #[Title('Notificaciones por correo')] class extends
         return MailPreferences::visibleTo(Auth::user());
     }
 
-    /** Guarda el interruptor apenas cambia; si el servidor lo rechaza, vuelve al valor guardado. */
+    /**
+     * Guarda el interruptor apenas cambia (hook de Livewire para "enabled.{clave}"; $key es la clave del aviso).
+     * MailPreferences::set() rechaza con ValidationException una clave inexistente, un aviso fuera de los perfiles
+     * del usuario o apagar uno obligatorio; en ese caso se recargan los valores guardados (el interruptor regresa)
+     * y se muestra el primer mensaje de error. Solo afecta el correo: la campana sigue recibiendo el aviso.
+     */
     public function updatedEnabled(mixed $value, string $key): void
     {
         try {
@@ -66,7 +80,10 @@ new #[Layout('layouts.app')] #[Title('Notificaciones por correo')] class extends
         $this->toastSuccess(($value ? 'Activaste' : 'Desactivaste').' el correo de «'.$notification->label().'».');
     }
 
-    /** Vuelve a encender todos los avisos (valor por defecto). */
+    /**
+     * Vuelve a encender todos los avisos (valor por defecto): MailPreferences::reset() deja users.mail_opt_outs
+     * en null. No reenvía correos anteriores; los avisos llegan desde este momento.
+     */
     public function enableAll(): void
     {
         MailPreferences::reset(Auth::user());

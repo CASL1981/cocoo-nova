@@ -78,9 +78,12 @@ Abre la ficha del proveedor y baja hasta la tarjeta **Verificación y aprobació
 ![Tarjeta de verificación con sus acciones](images/providers-review/01-verify.png)
 
 1. **Observaciones:** opcionales al firmar y **obligatorias al rechazar**.
-2. **Verificar:** firma la verificación. Si el proveedor es PEP, la versión pasa a **Cumplimiento**; si no, pasa a **En aprobación**. Si no ves el botón aunque tengas el permiso de procesar, tu cargo no está entre los verificadores de ese tipo de proveedor.
-3. **Rechazar:** rechaza la versión (ver "Rechazar" más abajo).
-4. **Devolver a Borrador:** regresa la versión para corregirla.
+2. **Fecha de consulta en listas restrictivas** (obligatoria): el día en que consultaste en listas restrictivas al **representante legal y a los accionistas** (persona jurídica) o a **la persona** (persona natural). No puede ser una fecha futura.
+3. **Verificar:** firma la verificación. Si el proveedor es PEP, la versión pasa a **Cumplimiento**; si no, pasa a **En aprobación**. Si no ves el botón aunque tengas el permiso de procesar, tu cargo no está entre los verificadores de ese tipo de proveedor.
+4. **Rechazar:** rechaza la versión (ver "Rechazar" más abajo).
+5. **Devolver a Borrador:** regresa la versión para corregirla.
+
+> **Regla:** sin la fecha de consulta en listas restrictivas no se abre la firma de verificación. La fecha queda en la lista de firmas, debajo de la verificación, y en el PDF, en la sección **Verificación de la información**. Si la versión se devuelve a Borrador o se corrige un rechazo, la fecha se borra y hay que volver a consultar.
 
 > **Consejo:** si el error es corregible (un dato mal transcrito, un anexo faltante), usa **Devolver a Borrador** en vez de **Rechazar**. Devolver descarta las firmas de esa versión y permite editarla de nuevo; rechazar la cierra y rechaza las vinculaciones pendientes, hasta que alguien con permiso de reversar use **Corregir FO-300-01**.
 
@@ -175,6 +178,10 @@ Si un proveedor ya tiene aprobado el FO-300-01 de este año y otro proceso lo vi
 2. El director del proceso (o su reemplazo) hace clic en **Aprobar** o en **Rechazar**.
 
 Al aprobar, la vinculación queda **Activa**. La fecha de la próxima actualización no cambia: sigue siendo la del formato vigente.
+
+Al rechazar, solo queda **Rechazada** la vinculación de tu proceso; el formato vigente y las vinculaciones de los demás procesos no cambian. En la ficha de esa vinculación, el aviso rojo **Vinculación rechazada** muestra la fecha, quién rechazó y el motivo. Si más adelante se vuelve a vincular, el aviso desaparece.
+
+> **Regla:** cada director solo aprueba o rechaza la vinculación de su propio proceso.
 
 ## PDF del formato
 

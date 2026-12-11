@@ -13,10 +13,20 @@ use Livewire\Attributes\On;
 use Livewire\Component;
 use Spatie\Permission\Models\Permission;
 
+/**
+ * Matriz de permisos de un rol: módulos de PermissionCatalog × acciones (read, create, update,
+ * delete, toggle, process, reverse, import). El componente Alpine permissionMatrix escribe en
+ * $wire.matrix sin petición; el servidor solo confía en el catálogo al guardar.
+ *
+ * Escucha: 'open-role-permissions' (parámetro roleId, editable, exige roles-update) y
+ * 'view-role-permissions' (parámetro roleId, solo lectura, exige roles-read).
+ * No emite eventos: la matriz se relee al abrir el modal y role-index no muestra conteos de permisos.
+ */
 class RolePermissionsModal extends Component
 {
     use ManagesModal, Notifies;
 
+    /** Rol abierto; null con el modal cerrado. */
     public ?Role $role = null;
 
     /**
@@ -26,6 +36,7 @@ class RolePermissionsModal extends Component
      */
     public array $matrix = [];
 
+    /** Modo consulta: oculta Guardar en la vista y save() no hace nada. */
     public bool $readOnly = false;
 
     #[On('open-role-permissions')]
@@ -46,6 +57,11 @@ class RolePermissionsModal extends Component
         $this->loadAndOpen($role, readOnly: true);
     }
 
+    /**
+     * Abre el modal y arma la matriz completa del catálogo: cada celda es true si el rol tiene el
+     * permiso '{modulo}-{accion}'. Ej. un rol con 'users-read' → matrix['users']['read'] = true y
+     * las otras acciones de users en false. Módulos sin permisos sembrados quedan todos en false.
+     */
     private function loadAndOpen(Role $role, bool $readOnly): void
     {
         $this->openModal();          // resetea todo primero (role, matrix, readOnly → false)
@@ -74,6 +90,11 @@ class RolePermissionsModal extends Component
         $this->readOnly = false;
     }
 
+    /**
+     * Reemplaza los permisos del rol por los marcados (syncPermissions: lo desmarcado se quita).
+     * Solo se toman pares módulo/acción del catálogo; cualquier otra clave que llegue del navegador
+     * se ignora. Antes de sincronizar, siembra los permisos de los módulos nuevos que aún no existan.
+     */
     public function save(SeedModulePermissions $seedPermissions): void
     {
         // Defensa adicional: aunque el botón esté oculto en modo lectura, el método no debe ejecutar nada
@@ -95,6 +116,8 @@ class RolePermissionsModal extends Component
 
         // Un módulo agregado al catálogo después de sembrar la base aún no tiene permisos:
         // se crean aquí para no fallar con PermissionDoesNotExist.
+        // $selected es permiso => módulo: quitando los existentes y deduplicando quedan los módulos
+        // a sembrar, una vez cada uno (ej. faltan 'kardex-read' y 'kardex-create' → se siembra 'kardex').
         $existing = Permission::whereIn('name', array_keys($selected))->where('guard_name', 'web')->pluck('name')->all();
         foreach (array_unique(array_diff_key($selected, array_flip($existing))) as $module) {
             $seedPermissions->execute($module);
@@ -102,7 +125,6 @@ class RolePermissionsModal extends Component
 
         $this->role->syncPermissions(array_keys($selected));
 
-        $this->dispatch('role-permissions-saved');
         $this->toastSuccess("Permisos actualizados para el rol {$this->role->name}");
         $this->closeModal();
     }

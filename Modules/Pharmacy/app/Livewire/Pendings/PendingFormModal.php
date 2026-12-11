@@ -25,6 +25,10 @@ use Modules\Pharmacy\App\Models\Pending;
 
 /**
  * Modal de creación y edición del encabezado de pendientes.
+ *
+ * Eventos: escucha 'open-pending-create' y 'open-pending-edit' (parámetro pendingId),
+ * que emite x-table.actions de pharmacy::pages.pending-index; al guardar emite
+ * 'pending-saved' para que el listado se refresque.
  */
 final class PendingFormModal extends Component
 {
@@ -32,6 +36,7 @@ final class PendingFormModal extends Component
 
     public PendingForm $form;
 
+    /** Abre el modal vacío para un pendiente nuevo (permiso pendings-create). */
     #[On('open-pending-create')]
     public function openCreate(): void
     {
@@ -42,6 +47,10 @@ final class PendingFormModal extends Component
         $this->form->destination_id = (string) $this->actor()->service_point_id;
     }
 
+    /**
+     * Abre un pendiente para editarlo. PendingPolicy::update exige que no esté Terminado,
+     * el permiso pendings-update y que el destino sea la sede del usuario (Oficina Principal, todas).
+     */
     #[On('open-pending-edit')]
     public function openEdit(int $pendingId): void
     {
@@ -59,7 +68,11 @@ final class PendingFormModal extends Component
         $this->resetErrorBag();
     }
 
-    /** @return array<string, string> */
+    /**
+     * Tipos del enum PendingType para el select (valor => etiqueta).
+     *
+     * @return array<string, string>
+     */
     #[Computed]
     public function typeOptions(): array
     {
@@ -85,7 +98,8 @@ final class PendingFormModal extends Component
     }
 
     /**
-     * Opciones activas de cada característica usada en el formulario.
+     * Opciones activas de cada característica usada en el formulario (texto => texto:
+     * se guarda el texto de la opción, no su id).
      *
      * @return array<string, array<string, string>>
      */
@@ -100,6 +114,11 @@ final class PendingFormModal extends Component
         ];
     }
 
+    /**
+     * Revalida el permiso, valida el formulario (un error de validación detiene aquí y se
+     * muestra en el campo) y guarda con SavePending. Un error de base de datos se registra
+     * en el log y se avisa con un toast sin cerrar el modal.
+     */
     public function save(SavePending $savePending): void
     {
         $pending = $this->form->pending;
@@ -124,6 +143,7 @@ final class PendingFormModal extends Component
         return view('pharmacy::livewire.pendings.pending-form-modal');
     }
 
+    /** Usuario autenticado (las rutas exigen sesión, nunca es null aquí). */
     private function actor(): User
     {
         /** @var User */

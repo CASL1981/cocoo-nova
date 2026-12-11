@@ -11,6 +11,12 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea la tabla de settings (nombre tomado de config/settings.php, 'settings' si no está definido).
+     * Cada propiedad de una clase de settings es una fila: (group, name) único, ej. ('company',
+     * 'saturday_is_business_day'). locked false por defecto: la propiedad se puede editar. Los valores
+     * iniciales los insertan las migraciones de database/settings y Modules/{X}/database/settings.
+     */
     public function up(): void
     {
         Schema::create(config('settings.repositories.database.table') ?? 'settings', function (Blueprint $table): void {
@@ -27,6 +33,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina la tabla de settings (se pierden todos los grupos de configuración).
+     */
     public function down(): void
     {
         Schema::dropIfExists(config('settings.repositories.database.table') ?? 'settings');

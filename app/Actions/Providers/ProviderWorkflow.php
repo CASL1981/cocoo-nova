@@ -16,7 +16,9 @@ use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
 use App\Models\User;
 use App\Support\ProviderApprovalRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Modules\Administrative\App\Models\EvaluationCriterion;
 
@@ -27,6 +29,11 @@ use Modules\Administrative\App\Models\EvaluationCriterion;
  * o devolver a Borrador desde cualquier revisión. La autorización (permisos, aprobadores y
  * oficial de cumplimiento) la decide ProviderLinkagePolicy antes de llamar a estos métodos;
  * aquí se validan los estados para que dos usuarios no avancen la misma versión a la vez.
+ *
+ * Cada paso que firma (enviar, verificar, cumplimiento, Gerencia en el sistema, aprobar) guarda
+ * además la evidencia de la firma electrónica con RecordElectronicSignature; devolver a Borrador
+ * y corregir un rechazo la anulan. Todos los métodos públicos lanzan ValidationException (clave
+ * "version" salvo que se indique otra) cuando la versión cambió de estado o no cumple la regla.
  */
 final class ProviderWorkflow
 {
@@ -40,6 +47,15 @@ final class ProviderWorkflow
      * aprobó, de su última versión rechazada (nueva Vinculación), con sus tablas hijas.
      * Un proveedor básico (sin versiones) inicia su primer FO-300-01 con sus datos básicos.
      * Los anexos copian la referencia al archivo (no se duplica en disco).
+     *
+     * Número de la nueva versión = mayor número existente del proveedor (incluidas las eliminadas) + 1.
+     * Ej.: versiones 1 y 2 → la nueva es la 3. Tipo de solicitud: Actualización si hay versión vigente,
+     * Vinculación si no.
+     *
+     * Lanza ValidationException si ya hay una versión en trámite o si el proveedor ya tiene una versión
+     * creada en el año en curso (regla anual).
+     *
+     * @return ProviderVersion El Borrador creado.
      */
     public function startUpdate(Provider $provider): ProviderVersion
     {
@@ -77,6 +93,7 @@ final class ProviderWorkflow
                 'status' => ProviderVersionStatus::Draft,
             ])->save();
 
+            // Copia cada línea hija apuntando al nuevo Borrador (replicate quita id y fechas de la original).
             foreach ($children as $relation) {
                 foreach ($current->{$relation} as $child) {
                     $draft->{$relation}()->create($child->replicate(['provider_version_id'])->getAttributes());
@@ -94,6 +111,15 @@ final class ProviderWorkflow
      * este año ya está aprobado, el director la aprueba sobre la versión vigente; si no, se abre
      * una actualización (o el primer FO-300-01 de un proveedor básico) en Borrador. La vinculación administrativa
      * exige su criterio de evaluación FO-400-37 ($evaluationCriterionId) y la comercial su segmento ($commercialSegment).
+     *
+     * Si el proceso ya tuvo una vinculación eliminada o Rechazada se reutiliza esa fila (índice único
+     * proveedor + proceso); el criterio y el segmento recibidos reemplazan los guardados, y si vienen
+     * null (no aplican al proceso) se conservan los anteriores.
+     *
+     * Lanza ValidationException (clave "identification") si ya existe una vinculación vigente en ese
+     * proceso, o si falta o no es válido el criterio o el segmento.
+     *
+     * @return ProviderLinkage La vinculación creada o reactivada.
      */
     public function link(Provider $provider, ProviderScope $scope, mixed $evaluationCriterionId = null, mixed $commercialSegment = null): ProviderLinkage
     {
@@ -110,6 +136,8 @@ final class ProviderWorkflow
             $linkage ??= new ProviderLinkage(['provider_id' => $provider->id, 'scope' => $scope]);
             $linkage->evaluation_criterion_id = $criterionId ?? $linkage->evaluation_criterion_id;
             $linkage->commercial_segment = $segment ?? $linkage->commercial_segment;
+            // Al volver a vincular, el rechazo anterior deja de aplicar.
+            $linkage->fill(ProviderLinkage::REJECTION_RESET);
 
             // Un proceso que no exige el formato (Administrativo) vincula de inmediato, sin aprobación.
             if (! $scope->requiresForm()) {
@@ -138,6 +166,9 @@ final class ProviderWorkflow
     /**
      * Primera versión del FO-300-01 de un proveedor básico, prellenada con sus datos básicos.
      * El riesgo se recalcula al guardar el Borrador (SaveProviderVersion).
+     *
+     * Valores iniciales: no PEP y riesgo según el tipo de persona sin PEP (natural Medio, jurídica Bajo);
+     * departamento = el padre de la ciudad básica; el contacto básico se guarda como Representante de ventas.
      */
     private function firstDraftFromBasicData(Provider $provider): ProviderVersion
     {
@@ -165,7 +196,15 @@ final class ProviderWorkflow
         return $draft;
     }
 
-    /** Envía el Borrador a verificación; exige las declaraciones obligatorias. */
+    /**
+     * Envía el Borrador a verificación; exige las declaraciones obligatorias.
+     *
+     * Antes de enviar exige: 1) las cuatro declaraciones de ProviderVersion::REQUIRED_DECLARATIONS;
+     * 2) la información financiera del año (missingFinancialData); 3) el segmento comercial si hay una
+     * vinculación comercial no rechazada; 4) al menos una vinculación Activa o Pendiente (quién aprueba);
+     * 5) en natural con relación PEP, al menos un familiar marcado "Es PEP". Registra quién envió, cuándo y su cargo, y firma el paso Envío.
+     * Lanza ValidationException si falta alguno de esos requisitos o si la versión no está en Borrador.
+     */
     public function submit(ProviderVersion $version, User $actor): ProviderVersion
     {
         return $this->transition($version, [ProviderVersionStatus::Draft], function (ProviderVersion $version) use ($actor): void {
@@ -180,7 +219,6 @@ final class ProviderWorkflow
                 throw ValidationException::withMessages(['version' => 'Diligencie la información financiera del año (ingresos'.($version->isNatural() ? '' : ', activos, pasivos y patrimonio').') antes de enviar.']);
             }
 
-            // Formato natural: la persona PEP con quien tiene relación se registra en el grupo familiar.
             // Segmento comercial obligatorio (2026-12-09): la vinculación comercial en trámite debe tenerlo.
             $commercialWithoutSegment = ProviderLinkage::query()->where('provider_id', $version->provider_id)->where('scope', ProviderScope::Commercial)
                 ->where('status', '!=', ProviderLinkageStatus::Rejected)->whereNull('commercial_segment')->exists();
@@ -189,6 +227,13 @@ final class ProviderWorkflow
                 throw ValidationException::withMessages(['version' => 'Seleccione el segmento comercial del proveedor (Fabricante, Distribuidor o Laboratorio) antes de enviar.']);
             }
 
+            // Las vinculaciones Inactivas no firman la aprobación (2026-12-09): sin ninguna Activa o Pendiente
+            // la versión no tendría quién la apruebe.
+            if ($this->rules->requiredScopes($version) === []) {
+                throw ValidationException::withMessages(['version' => 'El proveedor no tiene vinculaciones activas ni pendientes: active la de su proceso antes de enviar.']);
+            }
+
+            // Formato natural: la persona PEP con quien tiene relación se registra en el grupo familiar.
             if ($version->isNatural() && $version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
                 throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agréguelo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
             }
@@ -199,22 +244,35 @@ final class ProviderWorkflow
         });
     }
 
-    /** Firma de verificación: un proveedor PEP pasa al oficial de cumplimiento; los demás a aprobación. */
-    public function verify(ProviderVersion $version, User $actor, ?string $observations): ProviderVersion
+    /**
+     * Firma de verificación: un proveedor PEP pasa al oficial de cumplimiento; los demás a aprobación.
+     * Solo desde En verificación; las observaciones son opcionales.
+     *
+     * Exige la fecha de consulta en listas restrictivas (2026-12-10; natural y jurídica): una sola fecha para el
+     * representante legal y los accionistas (jurídica) o para la persona (natural). Única regla: no futura.
+     * Se borra al devolver a Borrador o corregir un rechazo (ProviderVersion::REVIEW_RESET).
+     */
+    public function verify(ProviderVersion $version, User $actor, ?string $observations, ?string $restrictiveListsCheckedOn = null): ProviderVersion
     {
-        return $this->transition($version, [ProviderVersionStatus::Verification], function (ProviderVersion $version) use ($actor, $observations): void {
+        $checkedOn = self::restrictiveListsDate($restrictiveListsCheckedOn);
+
+        return $this->transition($version, [ProviderVersionStatus::Verification], function (ProviderVersion $version) use ($actor, $observations, $checkedOn): void {
             $version->fill([
                 'status' => $version->is_pep ? ProviderVersionStatus::Compliance : ProviderVersionStatus::Approval,
                 'verified_by' => $actor->id,
                 'verified_at' => now(),
                 'verified_position' => $actor->positionName(),
                 'verification_observations' => $observations,
+                'restrictive_lists_checked_on' => $checkedOn,
             ]);
             $this->signatures->execute($version, SignatureStep::Verify, $actor);
         });
     }
 
-    /** Visto bueno del oficial de cumplimiento a un proveedor PEP. */
+    /**
+     * Visto bueno del oficial de cumplimiento (o su suplente) a un proveedor PEP: pasa de Cumplimiento
+     * a En aprobación y firma el paso Cumplimiento.
+     */
     public function certifyCompliance(ProviderVersion $version, User $actor, ?string $observations): ProviderVersion
     {
         return $this->transition($version, [ProviderVersionStatus::Compliance], function (ProviderVersion $version) use ($actor, $observations): void {
@@ -232,6 +290,9 @@ final class ProviderWorkflow
     /**
      * Observación del oficial de cumplimiento a un proveedor que no es PEP, cuando lo considere
      * necesario. No es una etapa: la versión sigue en el mismo estado.
+     *
+     * Se permite en En verificación o En aprobación; reemplaza una observación anterior (mismas
+     * columnas compliance_*) y su firma. Lanza ValidationException si el proveedor es PEP.
      */
     public function addComplianceObservation(ProviderVersion $version, User $actor, string $observations): ProviderVersion
     {
@@ -254,6 +315,9 @@ final class ProviderWorkflow
     /**
      * Aprobación de Gerencia en el sistema (PEP con el modo "en el sistema"). Si los directores ya
      * aprobaron sus vinculaciones, la versión queda aprobada.
+     *
+     * La fecha de firma es hoy. Lanza ValidationException si la versión no está En aprobación o si
+     * el usuario no puede aprobar como Gerencia (ProviderApprovalRules::canApproveAsManagement).
      */
     public function approveAsManagement(ProviderVersion $version, User $actor, ?string $observations): ProviderVersion
     {
@@ -278,6 +342,10 @@ final class ProviderWorkflow
     /**
      * Registra la firma física de Gerencia de un proveedor PEP (modo "en físico"). Es informativa:
      * no cambia el estado ni bloquea la aprobación del director.
+     *
+     * No genera firma electrónica (la firma es en papel); $signedOn es la fecha del papel (Y-m-d).
+     * Se admite En aprobación o ya Aprobada. Lanza ValidationException si el modo configurado no es
+     * "en físico" o el proveedor no es PEP (ProviderApprovalRules::acceptsPhysicalManagementApproval).
      */
     public function registerPhysicalManagementApproval(ProviderVersion $version, User $actor, string $signedOn, ?string $observations): ProviderVersion
     {
@@ -292,6 +360,9 @@ final class ProviderWorkflow
     }
 
     /**
+     * Columnas management_* de la firma de Gerencia. $inSystem = true si firmó en el sistema,
+     * false si se registró la firma física; management_registered_at = momento del registro.
+     *
      * @return array<string, mixed>
      */
     private function managementSignature(User $actor, bool $inSystem, string $signedOn, ?string $observations): array
@@ -309,6 +380,11 @@ final class ProviderWorkflow
     /**
      * Firma de aprobación de los procesos que le corresponden al usuario. Cuando todas las
      * vinculaciones están aprobadas, la versión pasa a ser la vigente y las pendientes se activan.
+     *
+     * Dos casos: 1) versión En aprobación: guarda la aprobación por proceso y, si con ella queda
+     * completa (y Gerencia cuando aplica), la finaliza; 2) versión ya Aprobada y vigente (otro proceso
+     * se vinculó ese año): solo activa las vinculaciones Pendientes de los procesos firmados.
+     * Lanza ValidationException si el usuario no tiene procesos por aprobar o la versión aprobada no es la vigente.
      *
      * @return list<ProviderScope> Tipos aprobados en esta firma.
      */
@@ -346,18 +422,33 @@ final class ProviderWorkflow
     }
 
     /**
-     * Rechaza una versión en revisión; las vinculaciones que nunca se aprobaron quedan Rechazadas.
-     * Sobre la versión vigente (vinculación nueva del mismo año) solo se rechazan las vinculaciones
-     * pendientes: el formato aprobado no cambia.
+     * Rechaza una versión en revisión; las vinculaciones que nunca se aprobaron quedan Rechazadas, con quién,
+     * cuándo y el motivo.
+     *
+     * Sobre la versión vigente (vinculación nueva del mismo año) el formato aprobado no cambia: solo se rechazan
+     * las vinculaciones Pendientes de los procesos que el usuario puede aprobar (igual que approve()); las de otros
+     * procesos siguen esperando a su director. El motivo queda en la vinculación.
+     *
+     * Lanza ValidationException si la versión está en Borrador o Rechazada, si es Aprobada pero no la vigente o si
+     * el usuario no tiene vinculaciones pendientes que le correspondan.
      */
     public function reject(ProviderVersion $version, User $actor, string $reason): ProviderVersion
     {
-        return $this->transition($version, ProviderVersionStatus::cases(), function (ProviderVersion $version) use ($actor, $reason): void {
+        $rejection = ['status' => ProviderLinkageStatus::Rejected, 'rejected_by' => $actor->id, 'rejected_at' => now(), 'rejection_reason' => $reason];
+
+        return $this->transition($version, ProviderVersionStatus::cases(), function (ProviderVersion $version) use ($actor, $reason, $rejection): void {
             if ($version->status === ProviderVersionStatus::Approved) {
                 $this->ensureCurrentWhenApproved($version);
+                $scopes = $this->rules->scopesApprovableBy($version, $actor);
+
+                if ($scopes === []) {
+                    throw ValidationException::withMessages(['version' => 'No tienes vinculaciones pendientes por rechazar en esta versión.']);
+                }
+
                 ProviderLinkage::query()->where('provider_id', $version->provider_id)
                     ->where('status', ProviderLinkageStatus::Pending)
-                    ->update(['status' => ProviderLinkageStatus::Rejected]);
+                    ->whereIn('scope', $scopes)
+                    ->update($rejection);
 
                 return;
             }
@@ -375,11 +466,15 @@ final class ProviderWorkflow
 
             ProviderLinkage::query()->where('provider_id', $version->provider_id)
                 ->where('status', ProviderLinkageStatus::Pending)
-                ->update(['status' => ProviderLinkageStatus::Rejected]);
+                ->update($rejection);
         });
     }
 
-    /** Devuelve a Borrador una versión en revisión para corregirla; descarta firmas y aprobaciones. */
+    /**
+     * Devuelve a Borrador una versión en revisión para corregirla; descarta firmas y aprobaciones.
+     * Borra las aprobaciones por proceso, anula las firmas electrónicas y limpia las columnas de
+     * ProviderVersion::REVIEW_RESET (quién envió, verificó, cumplimiento, Gerencia y sus cargos).
+     */
     public function returnToDraft(ProviderVersion $version): ProviderVersion
     {
         return $this->transition($version, [ProviderVersionStatus::Verification, ProviderVersionStatus::Compliance, ProviderVersionStatus::Approval],
@@ -394,6 +489,9 @@ final class ProviderWorkflow
      * Reabre una versión Rechazada para corregirla (regla anual: no se crea otra solicitud ese año).
      * Vuelve a Borrador con el mismo número, se descartan las firmas y las vinculaciones rechazadas
      * vuelven a Pendientes. El motivo del rechazo se conserva para que se vea qué corregir.
+     *
+     * Lanza ValidationException si no es la última versión del proveedor (mayor número, sin contar
+     * eliminadas) o si ya hay otra versión en trámite.
      */
     public function correctRejected(ProviderVersion $version): ProviderVersion
     {
@@ -410,8 +508,21 @@ final class ProviderWorkflow
 
             ProviderLinkage::query()->where('provider_id', $version->provider_id)
                 ->where('status', ProviderLinkageStatus::Rejected)
-                ->update(['status' => ProviderLinkageStatus::Pending]);
+                ->update(['status' => ProviderLinkageStatus::Pending, ...ProviderLinkage::REJECTION_RESET]);
         });
+    }
+
+    /**
+     * Fecha de consulta en listas restrictivas validada como 'Y-m-d': obligatoria, con formato de fecha y no
+     * futura (hoy se acepta). Lanza ValidationException sobre 'restrictiveListsCheckedOn'.
+     */
+    public static function restrictiveListsDate(?string $value): string
+    {
+        $validator = Validator::make(['restrictiveListsCheckedOn' => $value],
+            ['restrictiveListsCheckedOn' => ['required', 'date', 'before_or_equal:today']],
+            [], ['restrictiveListsCheckedOn' => 'fecha de consulta en listas restrictivas']);
+
+        return CarbonImmutable::parse((string) $validator->validate()['restrictiveListsCheckedOn'])->toDateString();
     }
 
     /** Sobre una versión aprobada solo se firma si es la vigente del proveedor. */
@@ -422,7 +533,13 @@ final class ProviderWorkflow
         }
     }
 
-    /** La versión aprobada pasa a ser la vigente: resumen del proveedor y vinculaciones pendientes activas. */
+    /**
+     * La versión aprobada pasa a ser la vigente: resumen del proveedor y vinculaciones pendientes activas.
+     *
+     * Próxima actualización: next_update_on = fecha de aprobación + UPDATE_PERIOD_MONTHS (12 meses).
+     * Ej.: aprobada el 20/04/2026 → next_update_on = 20/04/2027 (Provider::updateIsDue la marca vencida ese día).
+     * Sin desbordar el mes: aprobada el 29/02/2028 → 28/02/2029 (no 01/03/2029).
+     */
     private function finalize(ProviderVersion $version, User $actor): void
     {
         $approvedAt = now();
@@ -441,7 +558,7 @@ final class ProviderWorkflow
             'municipality_id' => $version->municipality_id,
             'risk_level' => $version->risk_level,
             'is_pep' => $version->is_pep,
-            'next_update_on' => $approvedAt->addMonths(Provider::UPDATE_PERIOD_MONTHS)->toDateString(),
+            'next_update_on' => $approvedAt->addMonthsNoOverflow(Provider::UPDATE_PERIOD_MONTHS)->toDateString(),
         ]);
 
         ProviderLinkage::query()->where('provider_id', $version->provider_id)
@@ -451,6 +568,9 @@ final class ProviderWorkflow
 
     /**
      * Cambia el estado con bloqueo de fila y validación del estado de origen.
+     *
+     * Abre una transacción, bloquea la versión (debe estar en uno de los estados $from), aplica el
+     * cambio y la guarda. Si $change lanza una excepción, la transacción se revierte completa.
      *
      * @param  list<ProviderVersionStatus>  $from
      * @param  callable(ProviderVersion): void  $change
@@ -466,7 +586,12 @@ final class ProviderWorkflow
         });
     }
 
-    /** @param list<ProviderVersionStatus> $from */
+    /**
+     * Relee la versión con bloqueo de fila (lockForUpdate) y verifica que su estado esté en $from;
+     * si otro usuario la avanzó entretanto, lanza ValidationException pidiendo actualizar la página.
+     *
+     * @param  list<ProviderVersionStatus>  $from
+     */
     private function lock(ProviderVersion $version, array $from): ProviderVersion
     {
         $locked = ProviderVersion::query()->with('provider')->lockForUpdate()->findOrFail($version->id);

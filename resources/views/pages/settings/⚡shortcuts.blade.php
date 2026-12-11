@@ -8,31 +8,42 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /**
- * Configuración → Accesos directos: cada usuario elige y ordena las cajas de su pantalla de Inicio,
+ * Mi cuenta → Accesos directos (ruta shortcuts.edit): cada usuario elige y ordena las cajas de su pantalla de Inicio,
  * entre las pantallas del buscador de menús que su rol puede abrir (App\Support\DashboardShortcuts).
  * Pestaña propia para no alargar el perfil a medida que crece la aplicación.
  */
 new #[Layout('layouts.app')] #[Title('Accesos directos')] class extends Component {
 
-    /** @var list<string> Accesos directos elegidos, en orden (claves del buscador de menús). */
+    /**
+     * @var list<string> Accesos directos elegidos, en orden (claves del buscador de menús). Es una lista de
+     *                   trabajo: no se persiste hasta "Guardar accesos". Como el cliente puede alterarla, la
+     *                   validación real (pantallas permitidas y máximo DashboardShortcuts::MAX = 24) vive en save().
+     */
     public array $shortcuts = [];
 
-    // Pantalla elegida en el selector para agregarla a los accesos.
+    // Pantalla elegida en el selector para agregarla a los accesos ('' = ninguna).
     public string $newShortcut = '';
 
+    /**
+     * Carga los accesos guardados. Sin permiso de Spatie: todo usuario autenticado configura los suyos.
+     */
     public function mount(): void
     {
         $this->loadShortcuts();
     }
 
-    /** Accesos actuales del usuario (solo los que puede abrir). */
+    /**
+     * Accesos actuales del usuario (solo los que puede abrir): los guardados en users.dashboard_shortcuts o, si es
+     * null, DashboardShortcuts::DEFAULT_KEYS; se descartan los que ya no puede abrir por haber perdido el permiso.
+     */
     private function loadShortcuts(): void
     {
         $this->shortcuts = array_column(DashboardShortcuts::for(Auth::user()), 'key');
     }
 
     /**
-     * Pantallas que el usuario puede elegir, por clave.
+     * Pantallas que el usuario puede elegir, por clave: las de MenuCatalog::visibleTo() (filtradas por permiso)
+     * menos las excluidas del Inicio (DashboardShortcuts::EXCLUDED_KEYS).
      *
      * @return array<string, array{key: string, label: string, path: list<string>, url: string, icon: string, keywords: list<string>}>
      */
@@ -43,7 +54,8 @@ new #[Layout('layouts.app')] #[Title('Accesos directos')] class extends Componen
     }
 
     /**
-     * Pantallas que aún no están en los accesos, para el selector "Agregar".
+     * Pantallas que aún no están en los accesos, para el selector "Agregar", ordenadas alfabéticamente.
+     * Etiqueta = nombre + ruta del menú. Ej.: 'Artículos · Módulos · Administrativo'.
      *
      * @return array<string, string>
      */
@@ -55,6 +67,10 @@ new #[Layout('layouts.app')] #[Title('Accesos directos')] class extends Componen
             ->sort()->all();
     }
 
+    /**
+     * Agrega al final la pantalla elegida si existe en el catálogo del usuario y no está repetida; si no, la
+     * ignora en silencio. Siempre limpia el selector. Solo cambia la lista de trabajo (falta guardar).
+     */
     public function addShortcut(): void
     {
         if (isset($this->shortcutCatalog[$this->newShortcut]) && ! in_array($this->newShortcut, $this->shortcuts, true)) {
@@ -64,12 +80,17 @@ new #[Layout('layouts.app')] #[Title('Accesos directos')] class extends Componen
         $this->newShortcut = '';
     }
 
+    /** Quita un acceso de la lista de trabajo y reindexa (array_values) para que el orden siga siendo 0..n-1. */
     public function removeShortcut(string $key): void
     {
         $this->shortcuts = array_values(array_diff($this->shortcuts, [$key]));
     }
 
-    /** Sube (-1) o baja (+1) un acceso en el orden. */
+    /**
+     * Sube (-1) o baja (+1) un acceso en el orden intercambiándolo con su vecino; cualquier $direction negativa
+     * cuenta como -1 y el resto como +1. Ej.: [A, B, C], moveShortcut('C', -1) → [A, C, B]. Si la clave no
+     * existe o ya está en el extremo (el vecino no existe), no hace nada.
+     */
     public function moveShortcut(string $key, int $direction): void
     {
         $index = array_search($key, $this->shortcuts, true);
@@ -82,13 +103,21 @@ new #[Layout('layouts.app')] #[Title('Accesos directos')] class extends Componen
         [$this->shortcuts[$index], $this->shortcuts[$target]] = [$this->shortcuts[$target], $this->shortcuts[$index]];
     }
 
+    /**
+     * Persiste la lista en el orden mostrado. DashboardShortcuts::save() quita repetidos y rechaza (error en
+     * 'shortcuts', visible arriba de la lista) pantallas que el usuario no puede abrir o más de MAX = 24.
+     * 'shortcuts-updated' muestra el aviso "Accesos guardados" durante 2 segundos.
+     */
     public function saveShortcuts(): void
     {
         DashboardShortcuts::save(Auth::user(), $this->shortcuts);
         $this->dispatch('shortcuts-updated');
     }
 
-    /** Vuelve a la selección predeterminada del sistema. */
+    /**
+     * Vuelve a la selección predeterminada del sistema: guarda null en users.dashboard_shortcuts, con lo que
+     * se usa DEFAULT_KEYS (filtrada por permisos), y recarga la lista.
+     */
     public function resetShortcuts(): void
     {
         DashboardShortcuts::reset(Auth::user());

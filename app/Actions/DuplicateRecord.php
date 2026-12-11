@@ -21,10 +21,17 @@ final class DuplicateRecord
     private const EXCLUDED_COLUMNS = ['created_by', 'updated_by', 'deleted_by', 'deleted_at'];
 
     /**
+     * Duplica el registro y guarda la copia.
+     *
+     * Pasos: replicate() copia los atributos sin id, marcas de tiempo ni las columnas de
+     * EXCLUDED_COLUMNS; luego el modelo ajusta la copia (código nuevo, sufijo "-COPIA",
+     * estado Inactivo, etc.) y se guarda. La autorización (Gate "duplicate") la hace quien
+     * llama (trait DuplicatesRows), no esta clase.
+     *
      * @template TModel of Model&Duplicable
      *
-     * @param  TModel  $source
-     * @return TModel
+     * @param  TModel  $source  Registro original; no se modifica.
+     * @return TModel Copia ya guardada, del mismo tipo que el original.
      */
     public function execute(Model&Duplicable $source, User $actor): Model
     {

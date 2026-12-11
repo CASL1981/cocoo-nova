@@ -236,10 +236,14 @@ final class PriceListItemList extends Component
      * Fila exportada. Valor con IVA = valor unitario × (1 + IVA / 100), redondeado a 2 decimales
      * (PriceListItem::priceWithVat). Ej.: 10.000 con IVA 19 = 11.900.
      *
-     * @param  PriceListItem  $row
+     * @return list<mixed>
      */
     protected function exportRow(Model $row): array
     {
+        if (! $row instanceof PriceListItem) {
+            return [];
+        }
+
         return [
             $row->article?->code, $row->article?->name, $row->article?->unit, (float) $row->unit_price, (float) $row->vat_rate,
             $row->priceWithVat(), $row->article?->brand, $row->trashed() ? 'Sí' : 'No',

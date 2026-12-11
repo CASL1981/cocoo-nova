@@ -17,7 +17,18 @@ final class GenerateColombianHolidays
 {
     public function __construct(private readonly SaveHoliday $saveHoliday = new SaveHoliday) {}
 
-    /** @return int festivos creados */
+    /**
+     * Agrega los festivos de ley del año que aún no están registrados.
+     *
+     * Cálculo: ColombianHolidays::for($year) entrega ['Y-m-d' => nombre] (fijos, trasladables
+     * al lunes y los que dependen de Pascua). Se restan las fechas ya registradas, INCLUIDAS
+     * las eliminadas (withTrashed): así una fecha que alguien borró a propósito no reaparece.
+     * Ej.: 2027 trae 18 festivos; si ya hay 17 (uno eliminado cuenta) → crea 1 y devuelve 1.
+     * Todo en una transacción: o se crean todos los faltantes o ninguno.
+     * ColombianHolidays rechaza años fuera de 1984–2200.
+     *
+     * @return int festivos creados
+     */
     public function execute(int $year): int
     {
         $existing = Holiday::withTrashed()->ofYear($year)->pluck('date')

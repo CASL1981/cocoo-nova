@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserStatus;
+use App\Models\Role;
 use App\Models\User;
 
 it('impide iniciar sesión a un usuario pendiente', function () {
@@ -46,7 +47,7 @@ it('permite iniciar sesión a un usuario activo', function () {
 });
 
 it('expulsa a un usuario cuya sesión sigue activa pero fue desactivado', function () {
-    $role = \App\Models\Role::factory()->create();
+    $role = Role::factory()->create();
     $role->syncPermissions(['users-read']);
 
     $user = User::factory()->create([

@@ -9,6 +9,7 @@ use App\Enums\PepType;
 use App\Enums\ProviderScope;
 use App\Enums\SignatureStep;
 use App\Models\Provider;
+use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +25,7 @@ function versionData(ProviderVersion $version, array $changes = []): array
 
 it('en natural la persona PEP con quien tiene relación es una fila del grupo familiar marcada como PEP', function (): void {
     $version = ProviderVersion::factory()->for(Provider::factory()->natural())->create(['has_pep_relationship' => true]);
+    ProviderLinkage::factory()->scope(ProviderScope::Administrative)->active()->create(['provider_id' => $version->provider_id]);
     $lines = app(ManageProviderVersionLines::class);
     $actor = actingAsAdmin();
 
@@ -55,6 +57,7 @@ it('la actualización del año siguiente copia el contenido pero deja en blanco 
         'management_by' => $signer->id, 'management_position' => 'Gerente', 'management_in_system' => true,
         'management_signed_on' => now()->toDateString(), 'management_registered_at' => now(), 'management_observations' => 'Aprobado',
     ]);
+    ProviderLinkage::factory()->scope(ProviderScope::Administrative)->active()->create(['provider_id' => $previous->provider_id]);
     $previous->shareholders()->create(['document_type' => 'CC', 'identification' => '55667788', 'name' => 'Carlos Díaz', 'ownership_percentage' => 60]);
     app(RecordElectronicSignature::class)->execute($previous, SignatureStep::Verify, $signer);
 

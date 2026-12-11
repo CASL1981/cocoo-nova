@@ -11,10 +11,37 @@ use Illuminate\Support\Facades\Schema;
  * El tercero es transversal y único por identificación; cada vinculación o actualización
  * es una versión histórica con la foto completa del formulario. Cada proceso
  * (Administrativo o Comercial) gestiona su propia vinculación con el tercero. Un proveedor
- * básico (por debajo del tope de 2 SMMLV) no tiene formato: sus datos mínimos van en providers.
+ * básico (por debajo del tope, hoy 2 SMMLV: CompanySettings::provider_form_wage_multiplier) no tiene
+ * formato: sus datos mínimos van en providers. Solo Administrativo admite básicos.
  */
 return new class extends Migration
 {
+    /**
+     * Crea las ocho tablas de proveedores.
+     *
+     * - providers: tercero único por identification (sin DV). current_version_id, risk_level, is_pep y
+     *   next_update_on resumen la versión vigente para filtrar el listado sin unir provider_versions; los
+     *   actualiza ProviderWorkflow al aprobar. next_update_on = fecha de aprobación + 1 año
+     *   (ej. aprobada el 2026-03-15 → vence el 2027-03-15). is_pep nace false.
+     * - provider_versions: foto completa del formulario por vinculación o actualización. (provider_id,
+     *   number) único: number es el consecutivo 1, 2, 3… dentro del proveedor. is_pep y risk_level los
+     *   calcula SaveProviderVersion; los booleanos de declaraciones y de PEP nacen false (no aceptado / no
+     *   aplica) y la persona debe marcarlos. Las columnas *_position copian el cargo del firmante.
+     * - Llave circular providers.current_version_id → provider_versions: se agrega después de crear
+     *   provider_versions (que apunta a providers); nullOnDelete deja al proveedor sin versión vigente.
+     * - Hijas de la versión (contacts, shareholders, pep_relatives, documents, approvals) con
+     *   cascadeOnDelete: no existen sin su versión. No llevan SoftDeletes ni Userstamps (excepción a la
+     *   regla 5) porque la versión entera es el registro auditable.
+     * - provider_version_contacts: (versión, role) único = un contacto por cada uno de los cinco roles fijos;
+     *   job_title por defecto 'No informado' (ProviderVersionContact::DEFAULT_JOB_TITLE) para lo histórico.
+     * - provider_version_shareholders.ownership_percentage decimal(5,2): admite 5.00 a 100.00, la regla
+     *   del formato (participación ≥ 5 %, total ≤ 100 %).
+     * - provider_linkages: (provider_id, scope) único = una sola vinculación por proceso. evaluation_criterion_id
+     *   queda sin llave aquí porque su tabla vive en el módulo Administrativo, que agrega la restricción.
+     * - provider_version_approvals: (versión, scope) único = una sola firma por proceso y versión.
+     * - Ubicaciones con restrictOnDelete (no se borra físicamente una ubicación usada); CIIU y usuarios con
+     *   nullOnDelete (el dato histórico de la versión se conserva sin la referencia).
+     */
     public function up(): void
     {
         Schema::create('providers', function (Blueprint $table): void {
@@ -146,6 +173,8 @@ return new class extends Migration
             $table->timestamp('verified_at')->nullable()->comment('Fecha de la verificación.');
             $table->string('verified_position', 150)->nullable()->comment('Cargo de quien verificó la información, al momento de firmar.');
             $table->text('verification_observations')->nullable()->comment('Datos relevantes de la verificación.');
+            $table->date('restrictive_lists_checked_on')->nullable()
+                ->comment('Fecha de consulta en listas restrictivas, obligatoria al verificar: representante legal y accionistas (jurídica) o la persona (natural).');
             $table->foreignId('compliance_by')->nullable()->comment('Oficial de cumplimiento que revisó al proveedor PEP.')->constrained('users')->nullOnDelete();
             $table->timestamp('compliance_at')->nullable()->comment('Fecha de la revisión del oficial de cumplimiento.');
             $table->string('compliance_position', 150)->nullable()->comment('Cargo del oficial de cumplimiento al momento de firmar u observar.');
@@ -235,7 +264,7 @@ return new class extends Migration
             $table->foreignId('provider_id')->comment('Proveedor vinculado.')->constrained('providers')->cascadeOnDelete();
             $table->string('scope', 20)->comment('Tipo de proveedor: administrative o commercial.');
             $table->string('status', 20)->index()->comment('Estado: pending, active, inactive o rejected.');
-            $table->string('commercial_segment', 100)->nullable()->comment('Segmento comercial, desde Características (si aplica).');
+            $table->string('commercial_segment', 100)->nullable()->comment('Segmento comercial (Fabricante, Distribuidor o Laboratorio, desde Características). Solo en la vinculación comercial, donde es obligatorio; vacío en la administrativa.');
             $table->string('payment_condition', 100)->nullable()->comment('Condición de pago negociada por el proceso, desde Características.');
             $table->string('payment_term', 100)->nullable()->comment('Plazo de pago negociado por el proceso, desde Características.');
             $table->unsignedBigInteger('evaluation_criterion_id')->nullable()->index()
@@ -245,6 +274,9 @@ return new class extends Migration
             $table->string('form_required_reason', 255)->nullable()->comment('Orden o acumulado mensual que hizo exigible el formato de vinculación.');
             $table->foreignId('approved_by')->nullable()->comment('Usuario que aprobó la vinculación por primera vez.')->constrained('users')->nullOnDelete();
             $table->timestamp('approved_at')->nullable()->comment('Fecha de la primera aprobación.');
+            $table->foreignId('rejected_by')->nullable()->comment('Usuario que rechazó la vinculación.')->constrained('users')->nullOnDelete();
+            $table->timestamp('rejected_at')->nullable()->comment('Fecha del rechazo de la vinculación.');
+            $table->text('rejection_reason')->nullable()->comment('Motivo del rechazo de la vinculación.');
             $table->auditColumns();
             $table->unique(['provider_id', 'scope']);
         });
@@ -265,6 +297,11 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina las tablas hijas primero, luego quita la llave circular current_version_id (sin eso no se
+     * podría borrar provider_versions) y al final provider_versions y providers. Las tablas de módulos y
+     * provider_legacy_updates, que apuntan a providers, deben revertirse antes.
+     */
     public function down(): void
     {
         Schema::dropIfExists('provider_version_approvals');

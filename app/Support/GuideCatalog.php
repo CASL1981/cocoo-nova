@@ -17,7 +17,12 @@ use Illuminate\Support\Str;
  */
 final class GuideCatalog
 {
-    /** @var array<string, array{label: string, icon: string, description: string}> */
+    /**
+     * Secciones en el orden en que aparecen en la guía (clave = carpeta de resources/guide).
+     * Un módulo nuevo agrega aquí su sección.
+     *
+     * @var array<string, array{label: string, icon: string, description: string}>
+     */
     public const SECTIONS = [
         'start' => [
             'label' => 'Primeros pasos',
@@ -53,6 +58,9 @@ final class GuideCatalog
 
     /**
      * Temas en el orden en que se leen. La primera coincidencia de `routes` es la que abre el botón de ayuda.
+     * - abilities: permisos de PermissionCatalog o habilidades del Gate (ej. request-supplies); basta tener una.
+     *   Vacío = todo usuario autenticado.
+     * - routes: nombres de ruta cuyo botón "?" abre este tema; vacío = solo se llega desde el índice o un enlace.
      *
      * @var array<string, array{section: string, title: string, summary: string, abilities: list<string>, routes: list<string>}>
      */
@@ -250,7 +258,10 @@ final class GuideCatalog
         ],
     ];
 
-    /** Indica si el usuario puede ver el tema (inexistente = no). */
+    /**
+     * Indica si el usuario puede ver el tema (inexistente = no): abilities vacío o al menos una permitida.
+     * También protege las capturas (GuideImageController).
+     */
     public static function canView(User $user, string $slug): bool
     {
         $topic = self::TOPICS[$slug] ?? null;
@@ -260,6 +271,9 @@ final class GuideCatalog
 
     /**
      * Temas visibles para el usuario, agrupados por sección y en el orden del catálogo.
+     * El retorno sigue el orden de SECTIONS (array_replace sobre las secciones vacías) y omite las secciones
+     * sin temas visibles (array_intersect_key con lo agrupado). Ej.: un usuario sin permisos solo recibe
+     * ['start' => ['getting-started' => …, 'standard-lists' => …]].
      *
      * @return array<string, array<string, array{section: string, title: string, summary: string, abilities: list<string>, routes: list<string>}>>
      */
@@ -276,7 +290,11 @@ final class GuideCatalog
         return array_intersect_key(array_replace(array_fill_keys(array_keys(self::SECTIONS), []), $grouped), $grouped);
     }
 
-    /** Tema que explica la pantalla indicada (botón de ayuda), o null si no hay uno visible. */
+    /**
+     * Tema que explica la pantalla indicada (botón de ayuda), o null si no hay uno visible. Recorre TOPICS en
+     * orden y devuelve el primero que lista la ruta y que el usuario puede ver; si el primero no le es visible
+     * sigue con el siguiente que liste la misma ruta.
+     */
     public static function forRoute(User $user, ?string $routeName): ?string
     {
         foreach (self::TOPICS as $slug => $topic) {
@@ -314,6 +332,7 @@ final class GuideCatalog
      * - Enlaces a otro tema: [texto](guide:{tema}).
      * - Notas: citas que empiezan con **Importante:**, **Consejo:** o **Regla:**.
      * El Markdown es del repositorio, aun así se descarta el HTML crudo y los enlaces inseguros.
+     * Las capturas se sirven por la ruta guide.image (con control de permisos), nunca como archivo público.
      */
     public static function render(string $slug): string
     {

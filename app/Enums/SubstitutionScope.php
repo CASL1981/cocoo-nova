@@ -28,6 +28,7 @@ enum SubstitutionScope: string
         };
     }
 
+    /** Clase Bootstrap del distintivo en el listado de reemplazos. */
     public function badgeClass(): string
     {
         return match ($this) {
@@ -38,6 +39,8 @@ enum SubstitutionScope: string
 
     /**
      * Alcances que cubren una función: las requisiciones las revisan ambos; lo demás solo "Todas las funciones".
+     * Ej.: covering(true) = ['all', 'requisitions']; covering(false) = ['all'] (proveedores, órdenes de compra).
+     * Lo usa ProcessSubstitution::covering() para filtrar los reemplazos vigentes con whereIn('scope', ...).
      *
      * @return list<string>
      */

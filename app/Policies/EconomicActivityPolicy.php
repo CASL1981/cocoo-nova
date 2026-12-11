@@ -22,7 +22,12 @@ final class EconomicActivityPolicy
 
     protected string $module = 'economic-activities';
 
-    /** @param EconomicActivity $model */
+    /**
+     * Eliminar: economic-activities-delete y que ninguna versión del FO-300-01 la use como actividad propia
+     * ni del empleador (EconomicActivity::isInUse(), incluye versiones históricas).
+     *
+     * @param  EconomicActivity  $model
+     */
     public function delete(User $actor, Model $model): bool
     {
         return $this->deletePermission($actor, $model) && ! $model->isInUse();

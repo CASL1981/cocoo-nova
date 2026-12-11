@@ -12,6 +12,11 @@ use App\Models\Holiday;
 final class SaveHoliday
 {
     /**
+     * Crea (sin $holiday) o actualiza un festivo.
+     *
+     * La fecha se normaliza a Y-m-d en el accessor/mutator del modelo; la unicidad de la
+     * fecha la valida el formulario o el importador antes de llegar aquí.
+     *
      * @param  array<string, mixed>  $data
      */
     public function execute(array $data, ?Holiday $holiday = null): Holiday

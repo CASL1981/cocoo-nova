@@ -4,10 +4,22 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Saldos de inventario de Oficina Principal cargados desde el ERP (modelo InventoryBalance, línea de permisos
+ * inventory-balances). Los llena ImportInventoryBalances y los descuenta AssignSentQuantity.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea pharmacy_inventory_balances.
+     *
+     * - item único: una fila por ítem del ERP; la carga suma la columna Disponible de las filas repetidas del
+     *   mismo ProductId. Ej.: dos filas del ítem 123 con 5 y 7 disponibles → available_quantity 12.
+     * - available_quantity es unsigned: un Disponible negativo rechaza la carga completa (lo valida la importación).
+     * - Saldo de un código genérico = Σ(available_quantity − assigned_quantity) de sus filas.
+     *   Ej.: filas 12 − 4 y 3 − 0 → saldo 11.
+     * - product_id con nullOnDelete: los ítems no homologados se guardan sin producto (no suman a ningún genérico).
+     * - Sin SoftDeletes ni Userstamps completos (solo created_by, sin FK): cada carga reemplaza la anterior.
      */
     public function up(): void
     {
@@ -32,7 +44,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de saldos.
      */
     public function down(): void
     {

@@ -5,10 +5,17 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Características generales: listas configurables por el usuario (ej. pending_category, vat_rates,
+ * provider_company_type) cuyos valores son las filas de characteristic_options. El código las ubica por
+ * code, así que las listas crecen sin tocar código.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea characteristics. code es único (incluidos los eliminados, porque el índice no filtra deleted_at)
+     * y status nace Active. softDeletes + userstamps + userstampSoftDeletes = auditoría completa (anterior
+     * al macro auditColumns()).
      */
     public function up(): void
     {
@@ -25,7 +32,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de características (characteristic_options debe revertirse antes).
      */
     public function down(): void
     {

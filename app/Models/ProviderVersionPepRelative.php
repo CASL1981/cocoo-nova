@@ -20,15 +20,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Excepción a la regla 5 (sin SoftDeletes ni Userstamps): parte de la foto de la versión;
  * solo se agrega o elimina mientras la versión está en Borrador.
  *
+ * Tabla: provider_version_pep_relatives. Escritura en ManageProviderVersionLines::addPepRelative().
+ *
  * @property int $id
  * @property int $provider_version_id
  * @property IdentityDocumentType|null $document_type
  * @property string|null $identification
- * @property string $name
- * @property string $relationship
- * @property bool $is_pep
- * @property string|null $public_office
- * @property CarbonImmutable|null $pep_ends_on
+ * @property string $name Nombres y apellidos del familiar.
+ * @property string $relationship Parentesco (texto de la característica provider_relationship).
+ * @property bool $is_pep Solo natural: el familiar es PEP; en jurídica siempre false.
+ * @property string|null $public_office Solo natural con is_pep: cargo público del familiar.
+ * @property CarbonImmutable|null $pep_ends_on Solo natural con is_pep: fin del cargo; null = vigente.
  * @property-read ProviderVersion $version
  */
 final class ProviderVersionPepRelative extends Model
@@ -47,7 +49,11 @@ final class ProviderVersionPepRelative extends Model
         ];
     }
 
-    /** @return BelongsTo<ProviderVersion, $this> */
+    /**
+     * Versión del formato a la que pertenece el familiar.
+     *
+     * @return BelongsTo<ProviderVersion, $this>
+     */
     public function version(): BelongsTo
     {
         return $this->belongsTo(ProviderVersion::class, 'provider_version_id');

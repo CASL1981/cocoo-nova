@@ -22,21 +22,29 @@ final class ProviderPepRelativeForm extends Form
 {
     use SanitizesPayload;
 
+    // Por defecto cédula de ciudadanía, el documento más común del familiar.
     public ?string $document_type = 'CC';
 
     public ?string $identification = null;
 
     public string $name = '';
 
+    // Opción de la característica de parentescos (ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE).
     public string $relationship = '';
 
+    // Solo natural: el familiar es la persona PEP con quien el proveedor tiene relación.
     public bool $is_pep = false;
 
     public ?string $public_office = null;
 
+    // Vacío = el cargo PEP sigue vigente.
     public ?string $pep_ends_on = null;
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Solo documentos de personas naturales (sin NIT); el cargo se exige únicamente si is_pep.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [
@@ -59,7 +67,11 @@ final class ProviderPepRelativeForm extends Form
         ];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Datos validados y saneados del familiar, listos para ManageProviderVersionLines::addPepRelative.
+     *
+     * @return array<string, mixed>
+     */
     public function payload(): array
     {
         return $this->sanitize($this->validate());

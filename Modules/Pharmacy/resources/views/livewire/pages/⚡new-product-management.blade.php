@@ -33,6 +33,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * solo como referencia) y, al quedar Cumplidas, el número TB. También rechaza solicitudes.
  * Asociar, asignar, TB y rechazar: new-products-process; corregir enviado, desasociar,
  * cambiar o quitar TB y reabrir: new-products-reverse. Reglas en ManageNewProducts.
+ *
+ * Ruta new-products.management. Lista solo solicitudes no eliminadas; las acciones masivas
+ * trabajan sobre la selección (HasRowSelection) y la edición de cantidades es en línea, fila a fila.
  */
 new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class extends Component
 {
@@ -45,9 +48,12 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
     #[Session(key: 'new-products.management.filterStatus-{authId}')] public string $filterStatus = 'open';
     /** linked = con ítem, unlinked = sin ítem, '' = todas. */
     #[Session(key: 'new-products.management.filterLink-{authId}')] public string $filterLink = '';
+    // C.C. (parcial), búsqueda libre y TB (parcial); vacío = sin filtro. Se recuerdan por usuario.
     #[Session(key: 'new-products.management.filterDestination-{authId}')] public string $filterDestination = '';
     #[Session(key: 'new-products.management.search-{authId}')] public string $search = '';
     #[Session(key: 'new-products.management.filterDocNumber-{authId}')] public string $filterDocNumber = '';
+    // Por defecto 25 filas y las solicitudes más antiguas primero (created_at ascendente): se
+    // atiende en orden de llegada.
     #[Session(key: 'new-products.management.perPage-{authId}')] public int $perPage = 25;
     #[Session(key: 'new-products.management.sortBy-{authId}')] public string $sortBy = 'created_at';
     #[Session(key: 'new-products.management.sortDirection-{authId}')] public string $sortDirection = 'asc';
@@ -60,26 +66,31 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
     #[Locked]
     public string $editingMode = 'assign';
 
+    /** Cantidad escrita en la fila en edición: unidades a sumar (assign) o nuevo total enviado (correct). */
     public string $rowQuantity = '';
 
     /** Buscador del ítem del catálogo a asociar a las solicitudes seleccionadas. */
     public string $productSearch = '';
 
+    /** Id del producto elegido en el buscador ('' = ninguno; se vuelve a validar en el servidor). */
     public string $productId = '';
 
     /** Número TB a asignar a las solicitudes seleccionadas. */
     public string $docNumber = '';
 
+    /** Solo Oficina Principal con new-products-read (Policy manage). */
     public function mount(): void
     {
         Gate::authorize('manage', NewProduct::class);
     }
 
+    /** Lista blanca de columnas por las que se puede ordenar (evita ordenar por columnas arbitrarias). */
     protected function sortableColumns(): array
     {
         return ['id', 'created_at', 'status', 'destination_code', 'product_name', 'brand', 'quantity', 'send_quantity', 'date_send', 'doc_number'];
     }
 
+    /** Cambiar cualquier filtro vuelve a la página 1, limpia la selección y cierra la edición en línea. */
     public function updated(string $property): void
     {
         if (in_array($property, self::FILTERS, true)) {
@@ -89,12 +100,14 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         }
     }
 
+    /** Al cambiar la selección se recalculan sus C.C. y se limpian los errores de TB e ítem. */
     public function updatedSelected(): void
     {
         unset($this->selectedDestinations);
         $this->resetValidation(['docNumber', 'productId']);
     }
 
+    /** Vuelve todos los filtros a sus valores por defecto (Abiertas, 25 filas). */
     public function resetFilters(): void
     {
         $this->reset(self::FILTERS);
@@ -102,7 +115,14 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->clearSelection();
     }
 
-    /** Solicitudes con los filtros activos; la misma consulta alimenta la exportación. */
+    /**
+     * Solicitudes con los filtros activos; la misma consulta alimenta la exportación.
+     *
+     * - Estado: 'open' = Sin asignar + Parcial; un valor del enum = ese estado; 'all' u otro = sin filtro.
+     * - Asociación: linked = con ítem del catálogo; unlinked = sin ítem.
+     * - Búsqueda: parcial en producto, marca u observaciones; si es solo dígitos también busca
+     *   el N° exacto (ej. "15" encuentra la solicitud 15 y las que contengan "15" en el nombre).
+     */
     protected function baseQuery(): Builder
     {
         $search = trim($this->search);
@@ -123,6 +143,10 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
             ->when($this->filterDocNumber !== '', fn (Builder $q) => $q->where('doc_number', 'like', '%'.trim($this->filterDocNumber).'%'));
     }
 
+    /**
+     * Página actual. Tamaño permitido 10/25/50/100 (otro valor → 25); orderBy('id') desempata
+     * para que la paginación sea estable cuando el orden elegido tiene valores repetidos.
+     */
     #[Computed]
     public function rows(): LengthAwarePaginator
     {
@@ -133,6 +157,8 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
 
     /**
      * Saldo del ERP por código genérico de los ítems asociados de la página (solo referencia).
+     * Saldo = Σ(disponible − asignado) de la carga vigente; un genérico sin ítems en el ERP no
+     * aparece (la vista lo trata como 0). Asignar aquí NO descuenta este saldo.
      *
      * @return array<string, int>
      */
@@ -144,6 +170,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
 
     /**
      * C.C. de las solicitudes seleccionadas (un TB debe tener uno solo).
+     * La vista usa el conteo para avisar antes de asignar; la regla la valida ManageNewProducts.
      *
      * @return list<string>
      */
@@ -160,6 +187,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
 
     /**
      * Ítems activos del catálogo por código o descripción (desde 3 caracteres).
+     * Máximo 20 resultados ordenados por descripción; con un ítem ya elegido no busca.
      *
      * @return array<int, string>
      */
@@ -185,6 +213,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->productId = '';
     }
 
+    /** Fija el ítem elegido de los resultados; solo acepta productos activos (404 si no). */
     public function selectProduct(string $productId): void
     {
         $product = Product::query()->where('status', ProductStatus::Active)->findOrFail($productId);
@@ -194,7 +223,11 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->resetValidation('productId');
     }
 
-    /** Asocia el ítem elegido a las solicitudes seleccionadas. */
+    /**
+     * Asocia el ítem elegido a las solicitudes seleccionadas (new-products-process).
+     * Con new-products-reverse también puede cambiar un ítem ya asociado (tercer argumento).
+     * A diferencia de runBulk, un error de negocio de la Action se muestra como error de validación.
+     */
     public function link(ManageNewProducts $action): void
     {
         Gate::authorize('process', NewProduct::class);
@@ -216,6 +249,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->runBulk(fn () => $action->unlink($this->selectedIds()), 'Ítem desasociado de :count solicitud(es).');
     }
 
+    /** Rechaza las seleccionadas (new-products-process; ManageNewProducts solo acepta Sin asignar). */
     public function reject(ManageNewProducts $action): void
     {
         Gate::authorize('process', NewProduct::class);
@@ -223,6 +257,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->runBulk(fn () => $action->reject($this->selectedIds()), ':count solicitud(es) rechazada(s).');
     }
 
+    /** Reabre solicitudes Rechazadas (new-products-reverse). */
     public function reopen(ManageNewProducts $action): void
     {
         Gate::authorize('reverse', NewProduct::class);
@@ -230,6 +265,11 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->runBulk(fn () => $action->reopen($this->selectedIds()), ':count solicitud(es) reabierta(s).');
     }
 
+    /**
+     * Asigna un número TB común a las seleccionadas (new-products-process): solo dígitos, hasta 50.
+     * La Action exige que estén Cumplidas y sean de un mismo C.C.; cambiar un TB existente
+     * requiere además new-products-reverse (tercer argumento).
+     */
     public function assignTransferDocument(ManageNewProducts $action): void
     {
         Gate::authorize('process', NewProduct::class);
@@ -247,6 +287,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->afterChange();
     }
 
+    /** Quita el TB de las seleccionadas (new-products-reverse). */
     public function removeTransferDocument(ManageNewProducts $action): void
     {
         Gate::authorize('reverse', NewProduct::class);
@@ -254,7 +295,11 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->runBulk(fn () => $action->removeTransferDocument($this->selectedIds()), 'TB quitado de :count solicitud(es).');
     }
 
-    /** Abre la fila para sumar unidades (assign) o fijar el total enviado (correct). */
+    /**
+     * Abre la fila para sumar unidades (assign) o fijar el total enviado (correct).
+     * Cualquier modo distinto de 'correct' se trata como 'assign'. En corrección el campo
+     * arranca con el total ya enviado; al asignar, vacío.
+     */
     public function editRow(int $id, string $mode = 'assign'): void
     {
         $mode = $mode === 'correct' ? 'correct' : 'assign';
@@ -268,6 +313,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->rowQuantity = $mode === 'correct' ? (string) $row->send_quantity : '';
     }
 
+    /** Cierra la edición en línea y vuelve al modo por defecto (assign). */
     public function cancelEdit(): void
     {
         $this->editingId = null;
@@ -276,6 +322,15 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->resetValidation();
     }
 
+    /**
+     * Guarda la cantidad de la fila en edición.
+     *
+     * - assign (process): suma unidades, mínimo 1. Ej.: pedido 10, enviado 4, asigna 3 → enviado 7 (Parcial).
+     * - correct (reverse): fija el total enviado, mínimo 0. Ej.: enviado 7 → corrige a 10 → Cumplido.
+     * Tope de captura 9.999.999; la Action valida no superar lo pedido (corregir además exige
+     * enviado > 0 y sin TB) y recalcula el estado. Sus errores llegan en el campo 'quantity'.
+     * El permiso se vuelve a exigir aquí porque editingMode lo fijó el servidor, no el cliente.
+     */
     public function saveRow(ManageNewProducts $action): void
     {
         $correcting = $this->editingMode === 'correct';
@@ -295,6 +350,11 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         unset($this->rows, $this->stocks);
     }
 
+    /**
+     * Exporta todas las filas filtradas (no solo la página) en xlsx o csv (otro formato → 404).
+     * Columna calculada Falta = cantidad − enviado (enviado nulo cuenta como 0;
+     * ej. pedido 10, enviado 4 → falta 6).
+     */
     public function export(string $format): BinaryFileResponse
     {
         Gate::authorize('manage', NewProduct::class);
@@ -317,11 +377,13 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         return Excel::download($export, 'gestion-productos-nuevos-'.now()->format('Y-m-d_His').'.'.$format);
     }
 
+    /** Flecha del encabezado de la columna ordenada (▲ ascendente, ▼ descendente). */
     public function sortIndicator(string $column): string
     {
         return $this->sortBy === $column ? ($this->sortDirection === 'asc' ? ' ▲' : ' ▼') : '';
     }
 
+    // Opciones del filtro Estado: Abiertas (por defecto), cada estado del enum y Todas.
     /** @return array<string, string> */
     public function statusOptions(): array
     {
@@ -330,6 +392,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
 
     /**
      * Ejecuta una acción masiva; los errores de negocio se informan con un toast.
+     * La Action devuelve cuántas filas cambió, que reemplaza ":count" en el mensaje de éxito.
      *
      * @param  \Closure(): int  $operation
      */
@@ -347,6 +410,7 @@ new #[Layout('layouts.app')] #[Title('Gestión de productos nuevos')] class exte
         $this->afterChange();
     }
 
+    /** Tras cualquier cambio: limpia errores, selección y edición, y recarga filas, saldos y C.C. */
     private function afterChange(): void
     {
         $this->resetValidation();

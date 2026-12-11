@@ -8,45 +8,71 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
+/**
+ * Modal de activación del doble factor (2FA de Fortify), incrustado en Mi cuenta → Seguridad. Flujo:
+ * 1) 'start-two-factor-setup' genera el secreto y muestra el QR y la clave manual; 2) "Continuar" pasa al
+ * paso de verificación si Fortify exige confirmación; 3) el código de 6 dígitos confirma el 2FA y se emite
+ * 'two-factor-enabled' para que Seguridad lo muestre activo. Sin confirmación, el paso 2 ya termina.
+ */
 new class extends Component {
+    // Viene de Seguridad (opción 'confirm' de Fortify); solo el servidor la fija.
     #[Locked]
     public bool $requiresConfirmation;
 
+    // Se inició la activación (el secreto ya existe). El QR y la clave manual NO se guardan en propiedades
+    // públicas (2026-12-10): los arma setupData() en cada render, así el secreto no viaja en el estado.
     #[Locked]
-    public string $qrCodeSvg = '';
+    public bool $setupStarted = false;
 
-    #[Locked]
-    public string $manualSetupKey = '';
-
+    // Paso del modal: false = QR y clave; true = pedir el código de verificación.
     public bool $showVerificationStep = false;
 
+    // True cuando el 2FA quedó confirmado: el modal muestra el aviso de activación con el botón Cerrar.
+    #[Locked]
     public bool $setupComplete = false;
 
+    // Código de 6 caracteres de la app autenticadora; se valida solo al confirmar (onUpdate: false).
     #[Validate('required|string|size:6', onUpdate: false)]
     public string $code = '';
 
     /**
-     * Mount the component.
+     * Recibe desde Seguridad si Fortify exige confirmar el 2FA con un código.
      */
     public function mount(bool $requiresConfirmation): void
     {
         $this->requiresConfirmation = $requiresConfirmation;
     }
 
+    /**
+     * Inicia la activación al abrir el modal: Fortify genera un secreto nuevo y códigos de recuperación para el
+     * usuario autenticado (cada inicio reemplaza los anteriores) y luego se cargan el QR y la clave manual.
+     */
     #[On('start-two-factor-setup')]
     public function startTwoFactorSetup(): void
     {
         $enableTwoFactorAuthentication = app(EnableTwoFactorAuthentication::class);
         $enableTwoFactorAuthentication(auth()->user());
 
-        $this->loadSetupData();
+        $this->reset('code', 'showVerificationStep', 'setupComplete');
+        $this->setupStarted = true;
+        unset($this->setupData);
     }
 
     /**
-     * Load the two-factor authentication setup data for the user.
+     * QR (SVG) y clave manual del secreto TOTP, solo mientras la activación está en curso (iniciada y sin
+     * terminar). Se lee el usuario de nuevo (fresh(), para ver el secreto recién guardado) y el secreto se
+     * descifra con decrypt(). Si no hay secreto o falla el descifrado, registra el error 'setupData' y devuelve
+     * valores vacíos.
+     *
+     * @return array{qr: string, key: string}
      */
-    private function loadSetupData(): void
+    #[Computed]
+    public function setupData(): array
     {
+        if (! $this->setupStarted || $this->setupComplete) {
+            return ['qr' => '', 'key' => ''];
+        }
+
         $user = auth()->user()?->fresh();
 
         try {
@@ -54,17 +80,17 @@ new class extends Component {
                 throw new Exception('Two-factor setup secret is not available.');
             }
 
-            $this->qrCodeSvg = $user->twoFactorQrCodeSvg();
-            $this->manualSetupKey = decrypt($user->two_factor_secret);
+            return ['qr' => $user->twoFactorQrCodeSvg(), 'key' => decrypt($user->two_factor_secret)];
         } catch (Exception) {
-            $this->addError('setupData', 'Failed to fetch setup data.');
+            $this->addError('setupData', 'No se pudieron cargar los datos de activación.');
 
-            $this->reset('qrCodeSvg', 'manualSetupKey');
+            return ['qr' => '', 'key' => ''];
         }
     }
 
     /**
-     * Show the two-factor verification step if necessary.
+     * Botón "Continuar" tras escanear el QR: si se exige confirmación pasa al paso del código; si no, el 2FA ya
+     * quedó activo, así que cierra el modal y avisa a Seguridad con 'two-factor-enabled'.
      */
     public function showVerificationIfNecessary(): void
     {
@@ -76,12 +102,12 @@ new class extends Component {
             return;
         }
 
-        $this->closeModal();
-        $this->dispatch('two-factor-enabled');
+        $this->finish();
     }
 
     /**
-     * Confirm two-factor authentication for the user.
+     * Confirma el 2FA con el código de 6 caracteres. Fortify lo verifica contra el secreto (código inválido =
+     * error de validación en 'code') y fija two_factor_confirmed_at. Luego muestra el aviso de activación.
      */
     public function confirmTwoFactor(ConfirmTwoFactorAuthentication $confirmTwoFactorAuthentication): void
     {
@@ -89,15 +115,26 @@ new class extends Component {
 
         $confirmTwoFactorAuthentication(auth()->user(), $this->code);
 
-        $this->setupComplete = true;
+        $this->finish();
+    }
 
-        $this->closeModal();
+    /**
+     * 2FA activo: el modal pasa al aviso "Verificación en dos pasos activada" (con el botón Cerrar), deja de
+     * mostrar el QR y la clave, y avisa a Seguridad con 'two-factor-enabled'. Antes se cerraba de inmediato y
+     * el aviso nunca se veía (corregido el 2026-12-10).
+     */
+    private function finish(): void
+    {
+        $this->reset('code', 'showVerificationStep');
+        $this->setupComplete = true;
+        $this->resetErrorBag();
+        unset($this->setupData);
 
         $this->dispatch('two-factor-enabled');
     }
 
     /**
-     * Reset two-factor verification state.
+     * Botón "Atrás" del paso de verificación: vuelve al QR y limpia el código y los errores.
      */
     public function resetVerification(): void
     {
@@ -107,14 +144,15 @@ new class extends Component {
     }
 
     /**
-     * Close the two-factor authentication modal.
+     * Limpia todo el estado del modal (código, QR, clave manual, paso y "completado") y los errores, para no
+     * dejar el secreto en el estado del componente. No desactiva el 2FA: si quedó sin confirmar, Seguridad lo
+     * desactiva en su próximo mount().
      */
     public function closeModal(): void
     {
         $this->reset(
             'code',
-            'manualSetupKey',
-            'qrCodeSvg',
+            'setupStarted',
             'showVerificationStep',
             'setupComplete',
         );
@@ -123,7 +161,8 @@ new class extends Component {
     }
 
     /**
-     * Get the current modal configuration state.
+     * Título, descripción y texto del botón según el paso: completado → "habilitado" con "Cerrar";
+     * verificación → pedir el código; por defecto → escanear el QR. Textos traducidos con __().
      */
     #[Computed]
     public function modalConfig(): array
@@ -131,7 +170,7 @@ new class extends Component {
         if ($this->setupComplete) {
             return [
                 'title' => __('Two-factor authentication enabled'),
-                'description' => __('Two-factor authentication is now enabled. Scan the QR code or enter the setup key in your authenticator app.'),
+                'description' => __('Two-factor authentication is now enabled.'),
                 'buttonText' => __('Close'),
             ];
         }
@@ -183,7 +222,11 @@ new class extends Component {
                 </div>
             </div>
 
-            @if ($showVerificationStep)
+            @if ($setupComplete)
+                <flux:modal.close>
+                    <flux:button variant="primary" class="w-full">{{ $this->modalConfig['buttonText'] }}</flux:button>
+                </flux:modal.close>
+            @elseif ($showVerificationStep)
                 <div class="space-y-6">
                     <div
                         class="flex flex-col items-center space-y-3 justify-center"
@@ -226,7 +269,7 @@ new class extends Component {
 
                 <div class="flex justify-center">
                     <div class="relative w-64 overflow-hidden border rounded-lg border-stone-200 dark:border-stone-700 aspect-square">
-                        @empty($qrCodeSvg)
+                        @empty($this->setupData['qr'])
                             <div class="absolute inset-0 flex items-center justify-center bg-white dark:bg-stone-700 animate-pulse">
                                 <flux:icon.loading/>
                             </div>
@@ -236,7 +279,7 @@ new class extends Component {
                                     class="bg-white p-3 rounded"
                                     :style="($flux.appearance === 'dark' || ($flux.appearance === 'system' && $flux.dark)) ? 'filter: invert(1) brightness(1.5)' : ''"
                                 >
-                                    {!! $qrCodeSvg !!}
+                                    {!! $this->setupData['qr'] !!}
                                 </div>
                             </div>
                         @endempty
@@ -268,7 +311,7 @@ new class extends Component {
                             copied: false,
                             async copy() {
                                 try {
-                                    await navigator.clipboard.writeText('{{ $manualSetupKey }}');
+                                    await navigator.clipboard.writeText(@js($this->setupData['key']));
                                     this.copied = true;
                                     setTimeout(() => this.copied = false, 1500);
                                 } catch (e) {
@@ -278,7 +321,7 @@ new class extends Component {
                         }"
                     >
                         <div class="flex items-stretch w-full border rounded-xl dark:border-stone-700">
-                            @empty($manualSetupKey)
+                            @empty($this->setupData['key'])
                                 <div class="flex items-center justify-center w-full p-3 bg-stone-100 dark:bg-stone-700">
                                     <flux:icon.loading variant="mini"/>
                                 </div>
@@ -286,7 +329,7 @@ new class extends Component {
                                 <input
                                     type="text"
                                     readonly
-                                    value="{{ $manualSetupKey }}"
+                                    value="{{ $this->setupData['key'] }}"
                                     class="w-full p-3 bg-transparent outline-none text-stone-900 dark:text-stone-100"
                                 />
 

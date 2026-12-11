@@ -14,6 +14,13 @@ use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
+/**
+ * Modal de creación y edición del nombre de un rol (los permisos van en RolePermissionsModal).
+ *
+ * Escucha: 'open-role-create' (sin parámetros), 'open-role-edit' (parámetro roleId) y
+ * Emite: 'role-saved' (sin parámetros),
+ * que refresca role-index. Permisos: roles-create / roles-update.
+ */
 class RoleFormModal extends Component
 {
     use ManagesModal, Notifies;
@@ -37,19 +44,13 @@ class RoleFormModal extends Component
         $this->form->setRole($role);
     }
 
-    #[On('role-saved')]
-    #[On('user-saved')]
-    public function refreshRoleCards(): void
-    {
-        unset($this->topRoles, $this->roles);
-    }
-
     protected function resetModalState(): void
     {
         $this->form->reset();
         $this->resetErrorBag();
     }
 
+    /** Valida (nombre único por guard) y guarda con SaveRole; errores de base de datos: log + toast. */
     public function save(SaveRole $saveRole): void
     {
         $role = $this->form->role;

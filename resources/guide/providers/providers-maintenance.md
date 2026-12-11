@@ -35,7 +35,7 @@ Haz clic en **Sí, continuar**. El sistema crea una versión nueva en **Borrador
 
 ### 3. Corregir, enviar y aprobar
 
-Corrige lo que haya cambiado, actualiza los anexos y envía la versión, igual que en [Diligenciar el FO-300-01](guide:providers-form). La actualización vuelve a pasar por verificación y aprobación ([Verificar, aprobar o rechazar](guide:providers-review)). Si el proveedor está vinculado a los dos procesos, firman los dos directores (o Gerencia, si es PEP).
+Corrige lo que haya cambiado, actualiza los anexos y envía la versión, igual que en [Diligenciar el FO-300-01](guide:providers-form). La actualización vuelve a pasar por verificación y aprobación ([Verificar, aprobar o rechazar](guide:providers-review)). Si el proveedor está vinculado a los dos procesos, firman los dos directores (o Gerencia, si es PEP). El director de un proceso cuya vinculación está **Inactiva** no firma: ese proceso no frena la actualización.
 
 > **Importante:** mientras la actualización está en trámite, la versión vigente sigue activa y se le puede seguir comprando al proveedor hasta su fecha de vencimiento.
 
@@ -94,6 +94,8 @@ En pantallas de menos de 1600 px de ancho, este botón está dentro del menú **
 > **Regla:** solo se activan o inactivan vinculaciones ya aprobadas (Activas o Inactivas). Las Pendientes y Rechazadas se omiten, y el sistema avisa cuántas no cambió.
 
 Una vinculación **Inactiva** no admite órdenes de compra. En el listado se ve en amarillo.
+
+> **Regla:** si la vinculación estaba Inactiva cuando se aprobó el FO-300-01 vigente, su director no lo firmó. Al activarla queda **Pendiente** (el sistema te avisa cuántas) y el director de tu proceso la aprueba o la rechaza sobre la versión vigente, como en [Aprobar la vinculación de otro proceso en el mismo año](guide:providers-review). Las vinculaciones de formatos cargados del sistema anterior se activan directo.
 
 ### Eliminar una vinculación
 

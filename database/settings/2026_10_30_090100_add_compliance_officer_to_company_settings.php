@@ -9,6 +9,11 @@ use Spatie\LaravelSettings\Migrations\SettingsMigration;
  */
 return new class extends SettingsMigration
 {
+    /**
+     * Agrega compliance_officer_id y compliance_alternate_officer_id (ids de users) en null: aún no hay
+     * usuarios al migrar. Con ambos en null CompanySettings::complianceOfficerIds() devuelve una lista
+     * vacía y nadie puede dar el visto bueno de cumplimiento a un PEP.
+     */
     public function up(): void
     {
         $this->migrator->add('company.compliance_officer_id', null);

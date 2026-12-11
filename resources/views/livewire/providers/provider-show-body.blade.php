@@ -4,6 +4,7 @@
 --}}
 @use('App\Enums\IdentityDocumentType')
 @use('App\Enums\PersonType')
+@use('App\Enums\ProviderLinkageStatus')
 @use('App\Models\ProviderLinkage')
 @use('App\Models\ProviderVersionDocument')
 @use('App\Enums\ProviderFormStatus')
@@ -138,6 +139,18 @@
             </x-document.field>
         </x-document.section>
     </x-document.header>
+
+    {{-- Motivo del rechazo de la vinculación con este proceso --}}
+    @if ($linkage->status === ProviderLinkageStatus::Rejected && $linkage->rejected_at)
+        <div class="alert alert-danger d-flex gap-2" id="provider-linkage-rejected">
+            <i class="bi bi-x-octagon" aria-hidden="true"></i>
+            <div>
+                <strong>Vinculación rechazada</strong>
+                el {{ $date($linkage->rejected_at) }}{{ $linkage->rejecter ? ' por '.$linkage->rejecter->fullName() : '' }}:
+                {{ $linkage->rejection_reason }}
+            </div>
+        </div>
+    @endif
 
     {{-- Años del FO-300-01: una caja por versión y las informativas del sistema anterior --}}
     @if ($years !== [])
@@ -595,6 +608,9 @@
                                 @else
                                     {{ $version->status === ProviderVersionStatus::Approved ? 'Sin registro en el sistema (formato físico)' : 'Pendiente' }}
                                 @endif
+                                @if ($version->restrictive_lists_checked_on)
+                                    <div class="small" id="provider-restrictive-lists">Consulta en listas restrictivas: {{ $version->restrictive_lists_checked_on->format('d/m/Y') }}</div>
+                                @endif
                                 @if ($version->verification_observations)<div class="small text-body-secondary">{{ $version->verification_observations }}</div>@endif
                             </li>
                             @if ($version->is_pep || $version->compliance_at)
@@ -667,6 +683,13 @@
                                 <x-forms.textarea name="reviewNotes" id="review-notes" label="Observaciones" rows="3"
                                                   hint="Obligatorias al rechazar y en la observación de cumplimiento; opcionales al firmar." />
                             @endif
+                            @can('verify', $linkage)
+                                <div class="mt-2">
+                                    <x-forms.input name="restrictiveListsCheckedOn" id="restrictive-lists-checked-on" type="date"
+                                                   label="Fecha de consulta en listas restrictivas" required :max="now()->toDateString()"
+                                                   :hint="$version->isNatural() ? 'Consulta de la persona en listas restrictivas.' : 'Consulta del representante legal y los accionistas en listas restrictivas.'" />
+                                </div>
+                            @endcan
                             <div class="d-flex flex-wrap gap-2 mt-2">
                                 @can('submit', $linkage)
                                     <button type="button" wire:click="openSignature('submit')" wire:loading.attr="disabled" class="btn btn-primary">
@@ -674,7 +697,7 @@
                                     </button>
                                 @endcan
                                 @can('verify', $linkage)
-                                    <button type="button" wire:click="openSignature('verify')" wire:loading.attr="disabled" class="btn btn-success">
+                                    <button type="button" wire:click="startVerification" wire:loading.attr="disabled" class="btn btn-success" id="provider-verify">
                                         <i class="bi bi-check2-circle" aria-hidden="true"></i> Verificar
                                     </button>
                                 @endcan

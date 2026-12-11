@@ -9,23 +9,43 @@ use Modules\Administrative\Database\Seeders\EvaluationCriterionSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
 
+/**
+ * Orquestador de `php artisan migrate:fresh --seed`: el ORDEN de las llamadas es la lista de dependencias.
+ *
+ * 1. Catálogos sin dependencias: permisos → roles → sedes → procesos → características y opciones
+ *    (CharacteristicOptionSeeder llama primero a CharacteristicSeeder) → países/ciudades/CIIU → festivos.
+ * 2. Cargos (PositionSeeder) → usuarios (UserSeeder, usa roles, sedes, procesos y cargos) → directores y
+ *    reemplazos (usa procesos y usuarios) → Datos de la empresa (usa usuarios).
+ * 3. Productos → histórico 2024-2025 de proveedores (opcional) → criterios FO-400-37 → proveedores →
+ *    módulo Administrativo (artículos, listas de precios, períodos, requisiciones…) → verificadores.
+ *
+ * Los datos reales salen de database/DB.xlsx (DatabaseWorkbook): sin ese archivo fallan los seeders
+ * que lo leen. Los seeders de demostración (kardex y requisiciones de prueba) solo corren fuera de
+ * producción (ver AdministrativeDatabaseSeeder).
+ *
+ * WithoutModelEvents apaga los eventos de modelo durante la siembra: no corren observers (por eso
+ * UserSeeder sincroniza los roles de Spatie a mano) ni los eventos que llenan created_by/updated_by.
+ */
 class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database.
+     * Siembra la base completa en el orden de dependencias descrito en la clase.
      */
     public function run(): void
     {
         // Permisos del catálogo y luego los roles de la organización con los suyos (RoleSeeder::ROLES).
+        // Sedes, procesos, características (con sus opciones), ubicación geográfica + CIIU y festivos
+        // no dependen de nada más y los necesitan los seeders siguientes.
         $this->call([AllModulePermissionsSeeder::class, RoleSeeder::class, ServicePointSeeder::class, ProcessSeeder::class,
             CharacteristicOptionSeeder::class, ReferenceCatalogSeeder::class, HolidaySeeder::class]);
 
         // Cargos del organigrama vigente (Talento Humano → Características → Cargos): los usuarios los referencian.
         $this->call(PositionSeeder::class);
 
-        // Datos reales desde database/DB.xlsx (una hoja por tabla): usuarios, productos, proveedores y artículos.
+        // Datos reales desde database/DB.xlsx (una hoja por tabla). Aquí la hoja users; productos,
+        // proveedores y artículos se cargan más abajo con sus propios seeders.
         $this->call(UserSeeder::class);
 
         // Directores de cada proceso y reemplazos (hojas processes y process_substitutions): revisan requisiciones.
@@ -34,7 +54,7 @@ class DatabaseSeeder extends Seeder
         // Contacto de la empresa y oficial de cumplimiento principal (requiere los usuarios).
         $this->call(CompanySettingsSeeder::class);
 
-        // Catálogo real desde database/DB.xlsx (o factory si el archivo no existe).
+        // Catálogo de productos (hoja shopping_products de DB.xlsx; ProductSeeder usa la factory si el archivo no existe).
         $this->call(ShoppingDatabaseSeeder::class);
 
         // Histórico 2024-2025 del FO-300-01 (archivos de doc/, solo si están en el equipo). Va antes de los
@@ -49,10 +69,12 @@ class DatabaseSeeder extends Seeder
         // Proveedores (básicos y FO-300-01 2026 vigentes), con COODESCOR.
         $this->call(ProviderSeeder::class);
 
-        // Artículos de aseo, papelería y cafetería (requiere los proveedores).
+        // Artículos de aseo, papelería y cafetería (requiere los proveedores), listas de precios, períodos,
+        // gestores de requisiciones, historial de consumo y reevaluaciones; demos solo fuera de producción.
         $this->call(AdministrativeDatabaseSeeder::class);
 
         // Cargos que verifican cada tipo de proveedor (Datos de la empresa → Revisión del FO-300-01).
+        // Solo requiere los cargos; va al final porque no lo necesita ningún otro seeder.
         $this->call(ProviderVerifierSeeder::class);
     }
 }

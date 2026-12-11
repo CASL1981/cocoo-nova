@@ -34,7 +34,7 @@ Para asignar o cambiar el director:
 
 ![Formulario del proceso con su director](images/admin-processes/02-process-form.png)
 
-El estado del proceso se cambia desde el listado, con **Activar / inactivar seleccionados**. Un proceso con usuarios asignados no se puede eliminar: primero reasigna a esas personas (ver [Usuarios](guide:admin-users)).
+El estado del proceso se cambia desde el listado, con **Activar / inactivar seleccionados**. Un proceso en uso no se puede eliminar: con usuarios (ver [Usuarios](guide:admin-users)), reemplazos de director, cargos de Talento Humano o requisiciones, aunque estén eliminados. **Gerencia**, **Administrativo** y **Comercial** tampoco se eliminan, porque el sistema los usa por su nombre para las aprobaciones. Si un proceso ya no se usa, inactívalo.
 
 ## Registrar un reemplazo de director
 

@@ -17,7 +17,16 @@ final class UpdateCompanySettings
 {
     public function __construct(private readonly CompanySettings $settings) {}
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Guarda los datos de la empresa y gestiona el logo (disco public, carpeta company).
+     *
+     * - Con $logo: guarda el archivo nuevo y reemplaza la ruta.
+     * - Sin $logo y $removeLogo = true: quita el logo.
+     * - Sin ninguno de los dos: conserva el logo actual.
+     * El archivo anterior se borra solo después de guardar y solo si la ruta cambió.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function execute(array $data, ?UploadedFile $logo = null, bool $removeLogo = false): CompanySettings
     {
         $previousLogo = $this->settings->logo_path;

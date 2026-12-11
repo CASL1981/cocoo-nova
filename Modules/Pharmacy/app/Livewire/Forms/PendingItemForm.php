@@ -25,6 +25,8 @@ use Modules\Shopping\App\Models\Product;
  * El usuario elige un genérico (nombre + código) y no una presentación: product_id es el
  * producto representativo del grupo. Al editar, el producto no cambia; si es otro, se
  * elimina el ítem y se agrega el correcto.
+ *
+ * Lo usa la página pharmacy::pages.pending-show (captura en línea bajo el encabezado).
  */
 final class PendingItemForm extends Form
 {
@@ -36,12 +38,14 @@ final class PendingItemForm extends Form
     // Ítem en edición; null cuando se agrega uno nuevo.
     public ?PendingItem $item = null;
 
+    // Id del producto representativo del genérico elegido en el buscador (texto del input).
     public string $product_id = '';
 
     public ?string $brand = null;
 
     public string $quantity = '';
 
+    // C.C.: código de la sede destino de la línea (service_points.code).
     public string $destination_code = '';
 
     /**
@@ -71,7 +75,13 @@ final class PendingItemForm extends Form
         $this->resetValidation();
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas según el modo: al crear se valida el producto y la repetición del genérico
+     * cuelga de product_id; al editar product_id no tiene reglas (no se envía al guardar)
+     * y la repetición se revisa al cambiar el C.C. Cantidad: entero 1..9.999.999.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $editing = $this->item !== null;
@@ -127,6 +137,8 @@ final class PendingItemForm extends Form
     /**
      * Un genérico (nombre + código) no se repite en el pendiente para el mismo C.C.
      * Al editar se toma el genérico del ítem; al crear, el del producto elegido.
+     * Al editar se excluye el propio ítem de la búsqueda. Si el producto no existe la regla
+     * no falla: ese error ya lo reporta Rule::exists.
      */
     private function uniqueGenericRule(): Closure
     {
@@ -153,6 +165,7 @@ final class PendingItemForm extends Form
 
     /**
      * Oficina Principal puede registrar cualquier sede; el resto, solo el destino del encabezado.
+     * Su mensaje propio está en messages() ('destination_code.in').
      *
      * @return array<int, In>
      */

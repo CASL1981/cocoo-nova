@@ -28,12 +28,19 @@ use Livewire\WithPagination;
  * Listado de usuarios con la interfaz estándar: filtros por columna, selección,
  * acciones masivas (eliminar, restaurar, habilitar solicitudes de suministros),
  * auditoría y exportación.
+ *
+ * Tabla users; permisos users-*. Crear/editar en el modal de clase que emite `user-saved`.
+ * El rol mostrado es el primario (users.role_id), sincronizado con Spatie por UserObserver.
  */
 new #[Layout('layouts.app')] #[Title('Lista de usuarios')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions,
         HasColumnFilters, HasColumnVisibility, ExportsRows, Notifies;
 
+    // Filtros, tamaño de página, columnas ocultas y orden recordados por usuario ({authId}).
+    // Texto (identificación, nombre, apellido, correo) con LIKE %valor%; proceso, rol, sede,
+    // "Solicita suministros" ('1'/'0') y estado por igualdad. Vacío = no filtra.
+    // Por defecto 10 filas, orden por nombre A→Z.
     #[Session(key: 'users.index.filterIdentification-{authId}')] public string $filterIdentification = '';
     #[Session(key: 'users.index.filterName-{authId}')] public string $filterName = '';
     #[Session(key: 'users.index.filterLastname-{authId}')] public string $filterLastname = '';
@@ -48,15 +55,30 @@ new #[Layout('layouts.app')] #[Title('Lista de usuarios')] class extends Compone
     #[Session(key: 'users.index.sortBy-{authId}')] public string $sortBy = 'name';
     #[Session(key: 'users.index.sortDirection-{authId}')] public string $sortDirection = 'asc';
 
+    // Modelo y propiedad computada que usan las acciones masivas de HasBulkRowActions.
     protected function rowModelClass(): string { return User::class; }
     protected function computedRowsProperty(): string { return 'users'; }
 
+    /** Proceso, Rol y Sede se ordenan por su nombre, no por su id (2026-12-10). */
+    protected function sortExpressions(): array
+    {
+        return [
+            'process_id' => Process::withTrashed()->select('name')->whereColumn('processes.id', 'users.process_id'),
+            'role_id' => Role::query()->select('name')->whereColumn('roles.id', 'users.role_id'),
+            'service_point_id' => ServicePoint::withTrashed()->select('name')->whereColumn('service_points.id', 'users.service_point_id'),
+        ];
+    }
+
+    /** Exige users-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', User::class);
     }
 
-    /** Consulta base del listado y la exportación, incluidos los eliminados. */
+    /**
+     * Consulta base del listado y la exportación, incluidos los eliminados.
+     * Carga rol, sede y proceso solo con id y nombre (evita carga diferida en la tabla).
+     */
     protected function baseQuery(): Builder
     {
         return $this->applyColumnFilters(
@@ -64,12 +86,14 @@ new #[Layout('layouts.app')] #[Title('Lista de usuarios')] class extends Compone
         );
     }
 
+    /** Página actual: consulta base + orden; tamaño validado (10/25/50/100, si no 10). */
     #[Computed]
     public function users(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Recalcula la página cuando el modal crea o edita un usuario. */
     #[On('user-saved')]
     public function refreshUsers(): void
     {
@@ -79,6 +103,11 @@ new #[Layout('layouts.app')] #[Title('Lista de usuarios')] class extends Compone
     /**
      * Habilita o deshabilita las requisiciones de suministros de los usuarios seleccionados.
      * Para habilitar, el usuario debe tener proceso (define quién aprueba) y sede (su C.U.).
+     *
+     * Cada usuario exige el permiso `update` (users-update); deshabilitar no pide proceso
+     * ni sede. Los omitidos se cuentan en el aviso. Ej.: 5 seleccionados, 1 sin sede →
+     * "4 habilitado(s)…" y 1 omitido. Los usuarios eliminados seleccionados no se tocan
+     * ni se cuentan (la consulta no incluye eliminados).
      */
     public function setSupplyRequests(bool $enabled): void
     {
@@ -101,12 +130,17 @@ new #[Layout('layouts.app')] #[Title('Lista de usuarios')] class extends Compone
 
     protected function exportFileName(): string { return 'usuarios'; }
 
+    /** Encabezados = etiquetas de columns() en el mismo orden, más "Eliminado". */
     protected function exportHeadings(): array
     {
         return [...array_column($this->columns(), 'label'), 'Eliminado'];
     }
 
-    /** @param User $row */
+    /**
+     * Una fila del Excel/CSV, en el orden de columns(); creado en formato Y-m-d.
+     *
+     * @param User $row
+     */
     protected function exportRow(Model $row): array
     {
         return [
@@ -116,7 +150,11 @@ new #[Layout('layouts.app')] #[Title('Lista de usuarios')] class extends Compone
         ];
     }
 
-    /** Fuente única de verdad: encabezado, filtro, orden y exportación de cada columna. */
+    /**
+     * Fuente única de verdad: encabezado, filtro, orden y exportación de cada columna.
+     * Las opciones de Proceso, Rol y Sede se consultan en cada llamada (solo registros no
+     * eliminados, id => nombre, A→Z). Proceso, Rol y Sede se ordenan por su id, no por nombre.
+     */
     protected function columns(): array
     {
         return [

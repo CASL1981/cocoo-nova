@@ -18,6 +18,15 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
+/**
+ * Modal de creación y edición de opciones de una Característica general (tabla characteristic_options).
+ *
+ * Escucha: 'characteristic-selected' (parámetro characteristicId) para recordar la característica
+ * activa; 'open-characteristic-option-create' (characteristicId opcional) y
+ * 'open-characteristic-option-edit' (parámetro optionId).
+ * Emite: 'characteristic-option-saved' (sin parámetros), que refresca CharacteristicOptionList.
+ * Permisos: los de la línea characteristics (misma Policy que el padre, más parentIsActive al editar).
+ */
 class CharacteristicOptionFormModal extends Component
 {
     use ManagesModal, Notifies;
@@ -28,6 +37,7 @@ class CharacteristicOptionFormModal extends Component
     #[Locked]
     public ?int $selectedCharacteristicId = null;
 
+    /** Guarda la característica que el usuario eligió en el panel izquierdo. */
     #[On('characteristic-selected')]
     public function rememberCharacteristic(int $characteristicId): void
     {
@@ -37,6 +47,8 @@ class CharacteristicOptionFormModal extends Component
     /**
      * El botón Agregar estándar no envía parámetros: se usa la característica activa del panel izquierdo
      * (o la indicada), que debe existir sin eliminar.
+     * Sin característica válida no abre el modal: muestra un toast de error.
+     * Una característica Inactiva (no eliminada) sí admite opciones nuevas.
      */
     #[On('open-characteristic-option-create')]
     public function openCreate(?int $characteristicId = null): void
@@ -55,6 +67,7 @@ class CharacteristicOptionFormModal extends Component
         $this->form->characteristicId = $characteristicId;
     }
 
+    /** Abre la opción para editar; 404 si no existe o está eliminada, 403 si la Policy lo niega (ej. padre eliminado). */
     #[On('open-characteristic-option-edit')]
     public function openEdit(int $optionId): void
     {
@@ -71,6 +84,10 @@ class CharacteristicOptionFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /**
+     * Valida y guarda con SaveCharacteristicOption. La característica padre va en el payload
+     * (form.characteristicId); un error de base de datos se registra y se avisa con un toast.
+     */
     public function save(SaveCharacteristicOption $saveOption): void
     {
         $option = $this->form->option;

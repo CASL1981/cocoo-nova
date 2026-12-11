@@ -15,7 +15,8 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsurePasswordIsNotTemporary
 {
     /**
-     * Handle an incoming request.
+     * Redirige a password.force-change mientras el usuario tenga la clave temporal;
+     * los invitados y quienes ya la cambiaron siguen normalmente.
      *
      * @param  Closure(Request): (Response)  $next
      */

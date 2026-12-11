@@ -30,6 +30,7 @@ use Modules\Shopping\Database\Factories\ProductFactory;
  */
 class Product extends Model implements Duplicable, HasToggleableStatus
 {
+    /** @use HasFactory<ProductFactory> */
     use GeneratesCopyValues, HasFactory, SoftDeletes, Userstamps;
 
     protected $table = 'shopping_products';
@@ -69,6 +70,13 @@ class Product extends Model implements Duplicable, HasToggleableStatus
         $this->save();
     }
 
+    /**
+     * Búsqueda libre del listado y la exportación: ítem, descripción o nombre genérico que contengan el texto;
+     * sin texto (null o vacío) no filtra.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeSearch(Builder $query, ?string $term): Builder
     {
         return $query->when($term, fn (Builder $q) => $q->where(function (Builder $q) use ($term) {

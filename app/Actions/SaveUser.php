@@ -22,7 +22,16 @@ use Illuminate\Support\Str;
  */
 final class SaveUser
 {
-    /** @param array<string, mixed> $data */
+    /**
+     * Guarda el usuario y, si se envía, su foto de perfil.
+     *
+     * La foto nueva se guarda en el disco public (carpeta profile-photos) y la anterior se
+     * borra solo después de guardar el usuario, para no dejarlo sin foto si algo falla antes.
+     *
+     * @param  array<string, mixed>  $data  Datos ya validados del formulario (sin contraseña).
+     * @param  User|null  $user  null = crear; un usuario existente = editar.
+     * @param  UploadedFile|null  $photo  Foto nueva; null conserva la actual.
+     */
     public function execute(array $data, ?User $user = null, ?UploadedFile $photo = null): User
     {
         $isCreating = $user === null;
@@ -72,6 +81,12 @@ final class SaveUser
      * Genera una contraseña temporal sin símbolos, para que sea fácil de
      * transcribir a mano si el correo se abre en un dispositivo distinto
      * al que se usará para iniciar sesión.
+     *
+     * 12 caracteres de letras y números: 62^12 ≈ 3,2 × 10^21 combinaciones, suficiente
+     * para una clave de un solo uso que el usuario debe cambiar al primer ingreso.
+     * Str::password() garantiza al menos una letra y un número, pero no mayúscula y
+     * minúscula a la vez (PasswordPolicy no se aplica aquí porque la clave no la escribe
+     * el usuario; sí se exige al cambiarla).
      */
     private function generateTemporaryPassword(): string
     {

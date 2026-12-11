@@ -6,10 +6,17 @@ use Illuminate\Database\Seeder;
 
 /**
  * Datos iniciales del módulo Administrativo. Requiere los proveedores (ProviderSeeder), los usuarios
- * y las características (CharacteristicSeeder) ya sembrados.
+ * y las características (CharacteristicOptionSeeder) ya sembrados: DatabaseSeeder lo llama después de
+ * ProviderSeeder y antes de ProviderVerifierSeeder. EvaluationCriterionSeeder también es del módulo, pero
+ * DatabaseSeeder lo llama aparte, antes de ProviderSeeder (la hoja providers trae el criterio de cada proveedor).
  */
 class AdministrativeDatabaseSeeder extends Seeder
 {
+    /**
+     * Orquesta los seeders del módulo en orden de dependencia: artículos → listas de precios (buscan el artículo
+     * por nombre) → períodos → cargos gestores → historial (necesita artículos y períodos) → reevaluaciones →
+     * datos de prueba (solo fuera de producción).
+     */
     public function run(): void
     {
         // RequisitionManagerSeeder requiere los cargos (PositionSeeder corre antes en DatabaseSeeder).

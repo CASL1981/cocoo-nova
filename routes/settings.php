@@ -2,7 +2,9 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth'])->group(function () {
+// Mi cuenta exige, como el resto de la aplicación, usuario activo y sin clave temporal pendiente de cambio
+// (2026-12-10): un usuario inactivo o con clave temporal no edita su perfil ni sus preferencias.
+Route::middleware(['auth', 'ensure.active', 'force.password.change'])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
     Route::livewire('settings/profile', 'pages::settings.profile')->name('profile.edit');
@@ -12,7 +14,7 @@ Route::middleware(['auth'])->group(function () {
     Route::livewire('settings/notifications', 'pages::settings.notifications')->name('notifications.edit');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'ensure.active', 'force.password.change', 'verified'])->group(function () {
     Route::livewire('settings/appearance', 'pages::settings.appearance')->name('appearance.edit');
 
     Route::livewire('settings/security', 'pages::settings.security')

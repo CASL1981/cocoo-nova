@@ -27,15 +27,26 @@ use Livewire\WithPagination;
 
 /**
  * Configuración → Ubicación geográfica: países, departamentos y ciudades en una sola tabla.
+ *
+ * Tabla jerárquica geographic_locations (país → departamento → ciudad por parent_id).
+ * Listado estándar con filtros, orden, acciones masivas, importación y exportación;
+ * crear/editar en el modal de clase que emite `geographic-location-saved`. Permisos
+ * geographic-locations-*; las reglas de bloqueo (en uso, con hijas, padre eliminado)
+ * viven en GeographicLocationPolicy y SaveGeographicLocation.
  */
 new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions, HasColumnVisibility,
         ExportsRows, ImportsRows, Notifies;
+    // Se renombra el método del trait para envolverlo: el filtro "Pertenece a" no es una
+    // columna real y se aplica aparte en applyColumnFilters() de esta página.
     use HasColumnFilters {
         applyColumnFilters as applyStandardColumnFilters;
     }
 
+    // Filtros, tamaño de página, columnas ocultas y orden recordados por usuario ({authId}).
+    // Vacío = no filtra; Nivel y Estado por igualdad, el resto con LIKE %valor%.
+    // Por defecto: 10 filas, orden alfabético por nombre ascendente.
     #[Session(key: 'geographic-locations.index.filterLevel-{authId}')] public string $filterLevel = '';
     #[Session(key: 'geographic-locations.index.filterCode-{authId}')] public string $filterCode = '';
     #[Session(key: 'geographic-locations.index.filterName-{authId}')] public string $filterName = '';
@@ -46,9 +57,11 @@ new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Co
     #[Session(key: 'geographic-locations.index.sortBy-{authId}')] public string $sortBy = 'name';
     #[Session(key: 'geographic-locations.index.sortDirection-{authId}')] public string $sortDirection = 'asc';
 
+    // Modelo y propiedad computada que usan las acciones masivas de HasBulkRowActions.
     protected function rowModelClass(): string { return GeographicLocation::class; }
     protected function computedRowsProperty(): string { return 'locations'; }
 
+    /** Exige geographic-locations-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', GeographicLocation::class);
@@ -64,6 +77,13 @@ new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Co
     }
 
     /**
+     * Aplica los filtros estándar y luego "Pertenece a".
+     *
+     * Vacía filterParent un momento para que el trait no intente filtrar una columna
+     * `parent` inexistente y lo restaura enseguida. Luego busca el texto en el nombre del
+     * padre o del abuelo, incluidos eliminados. Ej.: "Colombia" trae sus departamentos
+     * (padre = Colombia) y sus ciudades (abuelo = Colombia).
+     *
      * @param  Builder<GeographicLocation>  $query
      * @return Builder<GeographicLocation>
      */
@@ -83,7 +103,14 @@ new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Co
         return $query;
     }
 
-    /** "Pertenece a" se ordena por el nombre del padre. */
+    /**
+     * Orden del listado (reemplaza el de HasSortableColumns).
+     *
+     * Columna real: ordena por ella (una no permitida cae a `name`) y desempata por id
+     * para que la paginación sea estable. "Pertenece a": subconsulta con el nombre del
+     * padre (incluidos eliminados) y desempate por nombre; los países, sin padre, quedan
+     * con valor nulo (primero en ascendente en MySQL/SQLite).
+     */
     protected function applySort(Builder $query): Builder
     {
         if ($this->sortBy !== 'parent') {
@@ -100,23 +127,27 @@ new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Co
         )->orderBy('name');
     }
 
+    /** Página actual: consulta base + orden; tamaño validado (10/25/50/100, si no 10). */
     #[Computed]
     public function locations(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Recalcula la página cuando el modal crea o edita una ubicación. */
     #[On('geographic-location-saved')]
     public function refreshLocations(): void
     {
         unset($this->locations);
     }
 
+    /** Importador: clave `code`, padre por `parent_code`; celda vacía conserva el valor. */
     protected function importer(): RowImporter
     {
         return new GeographicLocationImporter;
     }
 
+    /** Tras importar: limpia la selección y recarga la página. */
     protected function afterImport(): void
     {
         $this->clearSelection();
@@ -130,7 +161,11 @@ new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Co
         return ['Nivel', 'Código', 'Nombre', 'Código del padre', 'Pertenece a', 'Población', 'Estado', 'Eliminado'];
     }
 
-    /** @param GeographicLocation $row */
+    /**
+     * Una fila del Excel/CSV. "Pertenece a" es la ruta completa del padre (parentPath()).
+     *
+     * @param GeographicLocation $row
+     */
     protected function exportRow(Model $row): array
     {
         return [
@@ -139,7 +174,11 @@ new #[Layout('layouts.app')] #[Title('Ubicación geográfica')] class extends Co
         ];
     }
 
-    /** Fuente única de verdad: encabezado, filtro y orden de cada columna. */
+    /**
+     * Fuente única de verdad: encabezado, filtro y orden de cada columna.
+     * `parent` no existe en la tabla: su filtro y orden los resuelve esta página.
+     * Población no tiene filtro (null) pero sí se ordena.
+     */
     protected function columns(): array
     {
         return [

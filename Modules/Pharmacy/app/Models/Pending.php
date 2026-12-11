@@ -26,6 +26,20 @@ use Modules\Pharmacy\Database\Factories\PendingFactory;
  * Farmacia lo arma mientras está Activo; al terminarlo queda bloqueado para
  * farmacia y oficina principal gestiona sus ítems.
  *
+ * Tabla: pharmacy_pendings. Pantallas: listado pendings.index y detalle pendings.show;
+ * las reglas de quién edita, elimina, termina o reabre están en PendingPolicy.
+ *
+ * Campos clave:
+ * - type: PD Pedido, RQ Requisiciones, MI Mensaje Interno (PendingType).
+ * - category, eps, contracting_modality, invoicing_method: texto plano elegido de las
+ *   Characteristics indicadas en las constantes *_CHARACTERISTIC_CODE (no son FK: si la
+ *   opción cambia después, el pendiente conserva el texto con que se guardó).
+ * - destination_id: sede destino (FK a service_points). Solo Oficina Principal puede elegir
+ *   una sede distinta a la suya (PendingForm::destinationScopeRule()).
+ * - user_id: solicitante; manager: texto libre con la persona externa que autoriza.
+ * - status: Activo o Terminado (PendingStatus). El valor por defecto 'active' lo pone la
+ *   base de datos, no el modelo.
+ *
  * @property int $id
  * @property PendingType $type
  * @property string $category
@@ -112,6 +126,8 @@ final class Pending extends Model implements Duplicable
      * Aplica la preferencia de visualización del usuario:
      * sin sede configurada ve todos los pendientes; con sede, solo los de ese destino.
      * Es una preferencia de consulta, no una restricción de seguridad.
+     * La sede se elige en el perfil (users.pending_service_point_id; null = todas).
+     * Ejemplo: usuario con pending_service_point_id = 5 → solo pendientes con destination_id = 5.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -126,7 +142,8 @@ final class Pending extends Model implements Duplicable
 
     /**
      * La copia es un pendiente nuevo: Activo, con quien duplica como solicitante.
-     * Los ítems no se copian.
+     * Los ítems no se copian. El resto del encabezado (tipo, categoría, destino, EPS...)
+     * se conserva tal cual; DuplicateRecord hace el replicate() y guarda.
      */
     public function prepareDuplicate(User $actor): void
     {
@@ -134,18 +151,26 @@ final class Pending extends Model implements Duplicable
         $this->status = PendingStatus::Active;
     }
 
+    /** Activo = farmacia todavía lo arma (se puede editar, eliminar y terminar). */
     public function isActive(): bool
     {
         return $this->status === PendingStatus::Active;
     }
 
-    /** Envía la solicitud: farmacia deja de poder editarla. */
+    /**
+     * Envía la solicitud: farmacia deja de poder editarla y sus ítems pasan a ser
+     * asignables por Oficina Principal (PendingItem::scopeAssignable()).
+     * No valida permisos ni que tenga ítems: eso lo hace PendingPolicy::finish() antes.
+     */
     public function finish(): void
     {
         $this->update(['status' => PendingStatus::Finished]);
     }
 
-    /** Reabre una solicitud terminada para que farmacia la corrija. */
+    /**
+     * Reabre una solicitud terminada para que farmacia la corrija; mientras esté Activa sus
+     * ítems dejan de ser asignables. No valida permisos: eso lo hace PendingPolicy::reopen().
+     */
     public function reopen(): void
     {
         $this->update(['status' => PendingStatus::Active]);

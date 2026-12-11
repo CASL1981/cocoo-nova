@@ -10,6 +10,14 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea administrative_evaluation_criteria y agrega la llave foránea provider_linkages.evaluation_criterion_id.
+     *
+     * - description unique en la base: como los eliminados conservan su fila, la descripción de un criterio
+     *   eliminado no se reutiliza (SaveEvaluationCriterion además la compara sin distinguir mayúsculas).
+     * - impact guarda el valor del enum ProviderImpact; su puntaje (2/1/0) lo da score(), no se guarda.
+     * - Llave con restrictOnDelete: un criterio asignado a una vinculación no se puede borrar físicamente.
+     */
     public function up(): void
     {
         Schema::create('administrative_evaluation_criteria', function (Blueprint $table): void {
@@ -31,6 +39,7 @@ return new class extends Migration
         });
     }
 
+    /** Quita primero la llave foránea de provider_linkages (tabla de app/, que se conserva) y luego la tabla. */
     public function down(): void
     {
         Schema::table('provider_linkages', function (Blueprint $table): void {

@@ -29,6 +29,11 @@ use Livewire\WithPagination;
  * Panel derecho de /characteristics: opciones de la Characteristic activa, con la interfaz estándar.
  * $characteristicId llega por el evento 'characteristic-selected' que dispara CharacteristicList:
  * no tiene ruta propia, vive siempre dentro del contexto de una característica seleccionada.
+ *
+ * Escucha: 'characteristic-selected' (parámetro characteristicId) y 'characteristic-option-saved'
+ * (sin parámetros, de CharacteristicOptionFormModal). No emite eventos propios.
+ * Si la característica está eliminada, la vista bloquea la gestión de sus opciones (parentTrashed)
+ * y la Policy lo vuelve a exigir en el servidor.
  */
 class CharacteristicOptionList extends Component
 {
@@ -58,6 +63,7 @@ class CharacteristicOptionList extends Component
     #[Session(key: 'characteristics.options.sortDirection-{authId}')]
     public string $sortDirection = 'asc';
 
+    /** 403 sin characteristics-read. Empieza sin característica: la tabla aparece al elegir una. */
     public function mount(): void
     {
         Gate::authorize('viewAny', CharacteristicOption::class);
@@ -73,6 +79,10 @@ class CharacteristicOptionList extends Component
         return 'options';
     }
 
+    /**
+     * Cambia la característica mostrada: olvida la cacheada y limpia filtros, página y selección
+     * (resetFilters() hace las tres cosas).
+     */
     #[On('characteristic-selected')]
     public function setCharacteristic(int $characteristicId): void
     {
@@ -107,7 +117,11 @@ class CharacteristicOptionList extends Component
             ->where('characteristic_id', $this->characteristicId));
     }
 
-    /** @return LengthAwarePaginator<int, CharacteristicOption>|null */
+    /**
+     * Página actual de opciones; null mientras no se haya elegido característica.
+     *
+     * @return LengthAwarePaginator<int, CharacteristicOption>|null
+     */
     #[Computed]
     public function options(): ?LengthAwarePaginator
     {
@@ -118,13 +132,14 @@ class CharacteristicOptionList extends Component
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Tras guardar en el modal, vuelve a consultar la página. */
     #[On('characteristic-option-saved')]
     public function refresh(): void
     {
         unset($this->options);
     }
 
-    /** El código de la característica identifica el archivo descargado. */
+    /** El código de la característica identifica el archivo descargado (ej. opciones-vat_rates-2026-12-10_153045.xlsx). */
     protected function exportFileName(): string
     {
         return 'opciones-'.($this->characteristic()->code ?? 'caracteristica');
@@ -145,6 +160,7 @@ class CharacteristicOptionList extends Component
         return [$row->name, $row->status->label(), $row->trashed() ? 'Sí' : 'No', $row->created_at?->format('Y-m-d')];
     }
 
+    /** Columnas: Detalle (no se oculta, filtro parcial) y Estado (filtro exacto). */
     protected function columns(): array
     {
         return [

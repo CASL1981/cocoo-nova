@@ -14,6 +14,13 @@ use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
+/**
+ * Modal de creación y edición de sedes / centros de costos (ServicePoint).
+ *
+ * Escucha: 'open-service-point-create' (sin parámetros) y 'open-service-point-edit'
+ * (parámetro servicePointId). Emite: 'service-point-saved' (sin parámetros), que refresca
+ * service-point-index. Permisos: service-points-create / -update.
+ */
 class ServicePointFormModal extends Component
 {
     use ManagesModal, Notifies;
@@ -43,6 +50,7 @@ class ServicePointFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /** Valida y guarda con SaveServicePoint; errores de base de datos: log + toast. */
     public function save(SaveServicePoint $saveServicePoint): void
     {
         $servicePoint = $this->form->servicePoint;

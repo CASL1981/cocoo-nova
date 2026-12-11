@@ -11,6 +11,16 @@ use Spatie\LaravelSettings\Migrations\SettingsMigration;
  */
 return new class extends SettingsMigration
 {
+    /**
+     * Crea las claves en el grupo "company" (CompanySettings).
+     *
+     * - provider_pep_management_approval: valor inicial 'physical' (ManagementApprovalMode::Physical): quien
+     *   tiene el permiso process registra la firma física de Gerencia y no bloquea la aprobación. Con 'system'
+     *   el director de Gerencia debe usar "Aprobar como Gerencia" y sin esa firma la versión no queda aprobada.
+     *   Un valor desconocido se trata como 'physical' (CompanySettings::managementApprovalMode()).
+     * - provider_verifier_positions: arreglo por alcance (administrative, commercial) con listas de ids de
+     *   cargos; valor inicial ambas listas vacías = verifica cualquiera con el permiso process de ese alcance.
+     */
     public function up(): void
     {
         $this->migrator->add('company.provider_pep_management_approval', 'physical');

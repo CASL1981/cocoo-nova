@@ -17,8 +17,8 @@ use Maatwebsite\Excel\Concerns\WithMapping;
  * arreglo de encabezados legibles, y una función que convierte cada modelo
  * en una fila. Así, agregar "Exportar" a un CRUD nuevo no exige crear una
  * clase de exportación por módulo — solo estos tres datos.
- */
-/**
+ * Lo usa el trait ExportsRows (export('xlsx'|'csv')); FromQuery lee la consulta por bloques.
+ *
  * @implements WithMapping<Model>
  */
 class GenericExport implements FromQuery, ShouldAutoSize, WithHeadings, WithMapping
@@ -26,6 +26,8 @@ class GenericExport implements FromQuery, ShouldAutoSize, WithHeadings, WithMapp
     /**
      * @param  Builder<covariant Model>  $query
      * @param  list<string>  $headings
+     *
+     * $mapRow recibe un modelo y devuelve sus valores en el mismo orden de $headings.
      */
     public function __construct(
         private readonly Builder $query,

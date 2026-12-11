@@ -6,7 +6,8 @@ namespace Modules\Pharmacy\App\Enums;
 
 /**
  * Tipo de solicitud pendiente de farmacia.
- * Los valores son los códigos cortos usados históricamente por la organización.
+ * Los valores son los códigos cortos usados históricamente por la organización
+ * (PD = Pedido, RQ = Requisición, MI = Mensaje interno) y se guardan tal cual en pharmacy_pendings.type.
  */
 enum PendingType: string
 {

@@ -54,7 +54,7 @@ it('guarda el cargo de quien verifica y de quien aprueba', function (): void {
 
     Livewire::actingAs($verifier)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->sign('verify');
+        ->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify');
 
     Livewire::actingAs(reviewDirector('Comercial', $this->director))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
@@ -81,14 +81,14 @@ it('solo verifican los cargos configurados para el tipo de proveedor', function 
 
     Livewire::actingAs($withoutPosition)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->sign('verify')
+        ->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify')
         ->assertForbidden();
 
     $withoutPosition->update(['position_id' => $this->buyer->id]);
 
     Livewire::actingAs($withoutPosition->refresh())
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->sign('verify');
+        ->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify');
 
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Approval);
 });

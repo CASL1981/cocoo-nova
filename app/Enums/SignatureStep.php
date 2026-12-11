@@ -8,21 +8,30 @@ use App\Enums\Concerns\HasLabelOptions;
 
 /**
  * Paso de un documento que se firma electrónicamente (con reautenticación por contraseña): FO-300-01 y orden de compra.
+ *
+ * Se guarda en electronic_signatures.step (RecordElectronicSignature). Al devolver el documento a
+ * Borrador o corregir un rechazo, las firmas de todos los pasos se anulan (voidAll).
  */
 enum SignatureStep: string
 {
     use HasLabelOptions;
 
+    // FO-300-01: quien diligencia envía a verificación.
     case Submit = 'submit';
+    // FO-300-01: el verificador confirma la información.
     case Verify = 'verify';
+    // FO-300-01: visto bueno del oficial de cumplimiento (proveedores PEP).
     case Compliance = 'compliance';
+    // FO-300-01: un paso de aprobación por cada vinculación (ver approvalFor()).
     case ApprovalAdministrative = 'approval_administrative';
     case ApprovalCommercial = 'approval_commercial';
+    // FO-300-01: "Aprobar como Gerencia" (solo PEP con ManagementApprovalMode::System).
     case Management = 'management';
     // Orden de compra FO-400-28 (solo con la firma electrónica de órdenes activa, AdministrativeSettings).
     case PurchaseOrderReview = 'purchase_order_review';
     case PurchaseOrderApproval = 'purchase_order_approval';
 
+    /** Texto del paso en el sello del PDF y en la consulta por código de verificación. */
     public function label(): string
     {
         return match ($this) {

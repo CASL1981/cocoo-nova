@@ -14,6 +14,13 @@ use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
+/**
+ * Modal de creación y edición de usuarios.
+ *
+ * Escucha: 'open-user-create' (sin parámetros) y 'open-user-edit' (parámetro userId).
+ * Emite: 'user-saved' (sin parámetros), que refresca user-index. Permisos: users-create / -update.
+ * La contraseña no se captura aquí: al crear, SaveUser genera una temporal y obliga a cambiarla.
+ */
 class UserFormModal extends Component
 {
     use ManagesModal, Notifies;
@@ -43,6 +50,7 @@ class UserFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /** Valida y guarda con SaveUser (el rol de Spatie lo sincroniza UserObserver); errores de BD: log + toast. */
     public function save(SaveUser $saveUser): void
     {
         $user = $this->form->user;

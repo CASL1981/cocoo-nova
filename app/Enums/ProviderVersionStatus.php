@@ -11,18 +11,27 @@ use App\Enums\Concerns\HasLabelOptions;
  *
  * Borrador → En verificación → (Cumplimiento si es PEP) → En aprobación → Aprobada.
  * Cualquier revisión puede rechazarla, y "Devolver" la regresa a Borrador.
+ * Una Rechazada no se reemplaza: "Corregir FO-300-01" la vuelve a Borrador con el mismo número.
+ * Cada paso se firma electrónicamente (SignatureStep) y volver a Borrador anula esas firmas.
  */
 enum ProviderVersionStatus: string
 {
     use HasLabelOptions;
 
+    // Se diligencia y edita; único estado editable.
     case Draft = 'draft';
+    // Enviada: la revisa un verificador (permiso process + cargo autorizado).
     case Verification = 'verification';
+    // Solo si es PEP: visto bueno del oficial de cumplimiento (o su suplente).
     case Compliance = 'compliance';
+    // La aprueba el director del proceso de cada vinculación (o su reemplazo vigente).
     case Approval = 'approval';
+    // Terminal: pasa a ser la versión vigente del proveedor.
     case Approved = 'approved';
+    // Terminal salvo "Corregir FO-300-01"; se conserva el motivo.
     case Rejected = 'rejected';
 
+    /** Texto del estado en la ficha, el historial por años y el PDF. */
     public function label(): string
     {
         return match ($this) {
@@ -35,6 +44,7 @@ enum ProviderVersionStatus: string
         };
     }
 
+    /** Clases Bootstrap del badge según el estado. */
     public function badgeClass(): string
     {
         return match ($this) {
@@ -60,7 +70,8 @@ enum ProviderVersionStatus: string
     }
 
     /**
-     * Estados abiertos, para consultas.
+     * Estados abiertos, para consultas (whereIn). Debe coincidir con isOpen(): todos menos
+     * Aprobada y Rechazada.
      *
      * @return list<self>
      */

@@ -19,6 +19,10 @@ use Livewire\Component;
 
 /**
  * Modal de creación y edición de actividades económicas CIIU.
+ *
+ * Escucha: 'open-economic-activity-create' (sin parámetros) y 'open-economic-activity-edit'
+ * (parámetro activityId). Emite: 'economic-activity-saved' (sin parámetros), que refresca el
+ * listado economic-activity-index. Permisos: economic-activities-create / -update.
  */
 final class EconomicActivityFormModal extends Component
 {
@@ -50,6 +54,10 @@ final class EconomicActivityFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /**
+     * Valida y guarda con SaveEconomicActivity, que rechaza cambiar el código de una actividad
+     * usada por un FO-300-01 (el error se muestra en el campo). Errores de base de datos: log + toast.
+     */
     public function save(SaveEconomicActivity $saveActivity): void
     {
         $activity = $this->form->activity;

@@ -49,6 +49,10 @@ final class HolidayImporter implements RowImporter
     /**
      * Fecha a Y-m-d: Excel entrega las celdas de fecha como número de serie; en texto se acepta
      * Y-m-d o d/m/Y. Si no se reconoce se deja tal cual para que la validación rechace la fila.
+     *
+     * Ejemplos: 46023 (serie de Excel = días desde el 30/12/1899) → "2026-01-01";
+     * "6/1/2026" → "2026-01-06"; "31/02/2026" → se deja igual y la fila falla
+     * (aquí no se corre al mes siguiente); "2026-01-06" pasa sin cambios.
      */
     public function prepare(array $row): array
     {
@@ -69,6 +73,7 @@ final class HolidayImporter implements RowImporter
         return $row;
     }
 
+    /** Guarda con SaveHoliday; una fecha existente (aunque esté eliminada) solo cambia su nombre. */
     public function save(array $data, ?Model $existing): void
     {
         $this->saveHoliday->execute($data, $existing instanceof Holiday ? $existing : null);

@@ -26,7 +26,8 @@ it('firma con la contraseña en un modal y deja la evidencia con su código', fu
 
     Livewire::actingAs($verifier)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->call('openSignature', 'verify')
+        ->set('restrictiveListsCheckedOn', now()->toDateString())
+        ->call('startVerification')
         ->assertSet('showSignature', true)
         ->assertSee('Firmar electrónicamente')
         ->set('signaturePassword', 'password')
@@ -58,7 +59,7 @@ it('no firma con una contraseña incorrecta y bloquea tras cinco intentos', func
     }
 
     // Con el límite alcanzado, ni la contraseña correcta firma.
-    $component->sign('verify')->assertHasErrors(['signaturePassword']);
+    $component->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify')->assertHasErrors(['signaturePassword']);
 
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Verification)
         ->and(ElectronicSignature::count())->toBe(0);
@@ -84,7 +85,7 @@ it('anula las firmas al devolver a Borrador y detecta cambios posteriores del do
     $version = $linkage->provider->versions()->first();
     $workflow = app(ProviderWorkflow::class);
 
-    $workflow->verify($version, actingAsAdmin(), null);
+    $workflow->verify($version, actingAsAdmin(), null, now()->toDateString());
     $signature = ElectronicSignature::firstOrFail();
 
     // Un cambio en el contenido firmado rompe la correspondencia de la firma.
@@ -99,7 +100,7 @@ it('imprime el sello de la firma en el PDF y la consulta por código', function 
     $linkage = signatureProvider(ProviderVersionStatus::Verification);
     $version = $linkage->provider->versions()->first();
     $admin = actingAsAdmin();
-    app(ProviderWorkflow::class)->verify($version, $admin, null);
+    app(ProviderWorkflow::class)->verify($version, $admin, null, now()->toDateString());
     $code = ElectronicSignature::value('verification_code');
 
     $html = view('pdf.provider-version', [

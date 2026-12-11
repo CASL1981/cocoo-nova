@@ -15,10 +15,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Fortify;
 
+/**
+ * Configura Laravel Fortify (backend de autenticación): acciones, vistas Livewire de
+ * autenticación, límites de intentos y la regla de inicio de sesión.
+ */
 class FortifyServiceProvider extends ServiceProvider
 {
     /**
-     * Register any application services.
+     * Sin registros propios.
      */
     public function register(): void
     {
@@ -26,7 +30,7 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Bootstrap any application services.
+     * Registra acciones, vistas, límites y la autenticación personalizada.
      */
     public function boot(): void
     {
@@ -34,29 +38,30 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureViews();
         $this->configureRateLimiting();
 
+        // Inicio de sesión: credenciales válidas y usuario Activo. Un usuario Pendiente o Inactivo recibe un mensaje
+        // propio en lugar del genérico de credenciales inválidas.
         Fortify::authenticateUsing(function ($request) {
-        $user = User::where('email', $request->email)->first();
+            $user = User::where('email', $request->email)->first();
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
-            return null;   // Fortify traduce esto al mensaje genérico "credenciales inválidas"
-        }
+            if (! $user || ! Hash::check($request->password, $user->password)) {
+                return null;   // Fortify traduce esto al mensaje genérico "credenciales inválidas"
+            }
 
-        if ($user->status !== UserStatus::Active) {
-            throw ValidationException::withMessages([
-                'email' => match ($user->status) {
-                    UserStatus::Pending  => 'Tu cuenta está pendiente de activación. Contacta al administrador.',
-                    UserStatus::Inactive => 'Tu cuenta está inactiva. Contacta al administrador.',
-                    default => 'No puedes iniciar sesión en este momento.',
-                },
-            ]);
-        }
+            if ($user->status !== UserStatus::Active) {
+                throw ValidationException::withMessages([
+                    'email' => match ($user->status) {
+                        UserStatus::Pending => 'Tu cuenta está pendiente de activación. Contacta al administrador.',
+                        UserStatus::Inactive => 'Tu cuenta está inactiva. Contacta al administrador.',
+                    },
+                ]);
+            }
 
-        return $user;
-    });
+            return $user;
+        });
     }
 
     /**
-     * Configure Fortify actions.
+     * Acciones de Fortify: restablecer contraseña y registro público.
      */
     private function configureActions(): void
     {
@@ -65,7 +70,7 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Configure Fortify views.
+     * Vistas de autenticación (páginas SFC en resources/views/pages/auth).
      */
     private function configureViews(): void
     {
@@ -79,7 +84,11 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Configure rate limiting.
+     * Límites de intentos por minuto (protección contra fuerza bruta):
+     * - two-factor: 5 por minuto por usuario en proceso de inicio de sesión (login.id).
+     * - login: 5 por minuto por correo + IP. Ej.: "Ana@x.co|10.0.0.5" y "ana@x.co|10.0.0.5"
+     *   comparten contador (se pasa a minúsculas y se translitera).
+     * - passkeys: 10 por minuto por credencial (o sesión, si no viene) + IP.
      */
     private function configureRateLimiting(): void
     {

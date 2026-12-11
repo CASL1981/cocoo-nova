@@ -18,6 +18,7 @@ use Mattiverse\Userstamps\Traits\Userstamps;
 /**
  * Reemplazo del director de un proceso (vacaciones, licencias o asignación permanente).
  *
+ * Tabla `process_substitutions`, pantalla Reemplazos (permiso `process-substitutions-*`).
  * Reglas de negocio: lo registra el Administrador; durante la vigencia el reemplazo
  * aprueba junto con el director titular, que conserva la aprobación. Sin fecha de fin
  * es una asignación permanente (ej. Financiero aprueba las requisiciones de Gerencia). El alcance limita
@@ -64,6 +65,8 @@ final class ProcessSubstitution extends Model
 
     /**
      * Reemplazos vigentes en una fecha (por defecto hoy); sin fecha de fin no vencen.
+     * Vigente = starts_on ≤ día ≤ ends_on, ambos extremos incluidos (se compara solo la fecha, sin hora).
+     * Ej.: del 2026-12-01 al 2026-12-15 → vigente el 1 y el 15, no el 16. Los eliminados no cuentan.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -78,6 +81,7 @@ final class ProcessSubstitution extends Model
 
     /**
      * Reemplazos cuyo alcance cubre la función: requisiciones (todas o solo requisiciones) o el resto (solo todas).
+     * $forRequisitions = true → scope IN ('all', 'requisitions'); false → scope = 'all'.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>

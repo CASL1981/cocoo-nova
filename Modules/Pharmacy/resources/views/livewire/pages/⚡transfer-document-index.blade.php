@@ -28,6 +28,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * selecciona ítems de un mismo C.C., aunque sean de distintos pendientes, y les asigna
  * el número TB del ERP. Asignar: inventory-balances-process; cambiar o quitar un TB
  * ya asignado: inventory-balances-reverse. Reglas en AssignTransferDocument.
+ *
+ * Ruta inventory-balances.transfer-documents (consultar con inventory-balances-read). Un TB
+ * es un traslado a una sola farmacia: por eso todos los ítems de un TB deben compartir C.C.
  */
 new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Component
 {
@@ -41,6 +44,10 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
 
     /** without = sin TB (por defecto), with = con TB, all = todos. */
     #[Session(key: 'inventory-balances.tb.filterTb-{authId}')] public string $filterTb = 'without';
+    // C.C., búsqueda (genérico, código o producto) y TB: coincidencia parcial; N° de pendiente:
+    // exacto y solo si son dígitos; fechas de envío con extremos incluidos. Vacío = sin filtro.
+    // Por defecto 25 filas ordenadas por C.C. ascendente, para que los ítems de una misma
+    // farmacia queden juntos al seleccionarlos.
     #[Session(key: 'inventory-balances.tb.filterDestination-{authId}')] public string $filterDestination = '';
     #[Session(key: 'inventory-balances.tb.filterPendingId-{authId}')] public string $filterPendingId = '';
     #[Session(key: 'inventory-balances.tb.filterSearch-{authId}')] public string $filterSearch = '';
@@ -54,16 +61,19 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
     /** Número TB a asignar a los ítems seleccionados. */
     public string $docNumber = '';
 
+    /** Exige inventory-balances-read (Policy viewAny de InventoryBalance). */
     public function mount(): void
     {
         Gate::authorize('viewAny', InventoryBalance::class);
     }
 
+    /** Lista blanca de columnas ordenables. */
     protected function sortableColumns(): array
     {
         return ['destination_code', 'pending_id', 'generic_name', 'quantity', 'send_quantity', 'date_send', 'number_day', 'doc_number'];
     }
 
+    /** Cambiar un filtro vuelve a la página 1 y limpia la selección. */
     public function updated(string $property): void
     {
         if (in_array($property, self::FILTERS, true)) {
@@ -72,6 +82,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
         }
     }
 
+    /** Vuelve los filtros a sus valores por defecto (sin TB, 25 filas). */
     public function resetFilters(): void
     {
         $this->reset(self::FILTERS);
@@ -100,6 +111,10 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
             ->when($this->filterSendTo !== '', fn (Builder $q) => $q->whereDate('date_send', '<=', $this->filterSendTo));
     }
 
+    /**
+     * Página actual. Tamaño permitido 10/25/50/100 (otro valor → 25); orderBy('id') desempata
+     * para que la paginación sea estable.
+     */
     #[Computed]
     public function items(): LengthAwarePaginator
     {
@@ -110,6 +125,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
 
     /**
      * C.C. de los ítems seleccionados (un TB debe tener uno solo).
+     * La vista lo usa para avisar antes de asignar; la regla la valida AssignTransferDocument.
      *
      * @return list<string>
      */
@@ -124,13 +140,19 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
             ->pluck('destination_code')->all();
     }
 
+    /** Al cambiar la selección se recalculan sus C.C. y se limpia el error del TB. */
     public function updatedSelected(): void
     {
         unset($this->selectedDestinations);
         $this->resetValidation('docNumber');
     }
 
-    /** Asigna el TB digitado a los ítems seleccionados. */
+    /**
+     * Asigna el TB digitado a los ítems seleccionados (inventory-balances-process).
+     * TB = solo dígitos, de 1 a 50. Con inventory-balances-reverse también puede reemplazar un
+     * TB distinto ya asignado (tercer argumento). Los errores de negocio de la Action (C.C.
+     * mezclados, ítems no Cumplidos) se muestran bajo el campo del TB.
+     */
     public function assign(AssignTransferDocument $action): void
     {
         Gate::authorize('process', InventoryBalance::class);
@@ -158,13 +180,18 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
         $this->afterChange();
     }
 
+    /**
+     * Exporta todas las filas filtradas y ordenadas (no solo la página), xlsx o csv (otro → 404).
+     * "Días" = number_day: días calendario entre la creación del ítem y su envío.
+     */
     public function export(string $format): BinaryFileResponse
     {
         Gate::authorize('viewAny', InventoryBalance::class);
         abort_unless(in_array($format, ['xlsx', 'csv'], true), 404);
 
         $export = new GenericExport(
-            query: $this->applySort($this->baseQuery()),
+            // Mismo desempate por id que la tabla: el Excel sale en el mismo orden que la pantalla.
+            query: $this->applySort($this->baseQuery())->orderBy('id'),
             headings: ['C.C.', 'N° pendiente', 'Tipo', 'Ítem', 'Genérico', 'Cód. genérico', 'Cantidad', 'Enviado', 'Fecha envío', 'Días', 'TB'],
             mapRow: fn (PendingItem $row) => [
                 $row->destination_code, $row->pending_id, $row->pending?->type->value, $row->product?->item,
@@ -176,11 +203,13 @@ new #[Layout('layouts.app')] #[Title('Asignación de TB')] class extends Compone
         return Excel::download($export, 'asignacion-tb-'.now()->format('Y-m-d_His').'.'.$format);
     }
 
+    /** Flecha del encabezado de la columna ordenada (▲ ascendente, ▼ descendente). */
     public function sortIndicator(string $column): string
     {
         return $this->sortBy === $column ? ($this->sortDirection === 'asc' ? ' ▲' : ' ▼') : '';
     }
 
+    /** Tras asignar o quitar: limpia el TB, errores y selección, y recarga la tabla. */
     private function afterChange(): void
     {
         $this->reset('docNumber');

@@ -25,6 +25,7 @@ enum MailAudience: string
         };
     }
 
+    /** Ícono Bootstrap Icons del encabezado del grupo. */
     public function icon(): string
     {
         return match ($this) {
@@ -39,6 +40,9 @@ enum MailAudience: string
      * - solicitante: puede hacer requisiciones (users.can_request_supplies y activo);
      * - revisor: director o reemplazo vigente que cubre requisiciones de algún proceso;
      * - Administrativa: quien recibe los avisos de gestión (RequisitionReviewRules::isManager).
+     *
+     * MailPreferences::visibleTo() evalúa esta habilidad con Gate::forUser(): si el usuario pierde el perfil,
+     * deja de ver el grupo; sus apagados guardados se conservan y vuelven a aplicar si recupera el perfil.
      */
     public function ability(): string
     {

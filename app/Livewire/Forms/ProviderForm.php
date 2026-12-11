@@ -27,6 +27,10 @@ use Livewire\Form;
  * Los campos obligatorios dependen del tipo de persona y de las respuestas (ocupación
  * "Otro", PEP, moneda extranjera, cuentas en el exterior, menor de edad). Las declaraciones se exigen al enviar
  * a verificación (ProviderWorkflow::submit), no al guardar el Borrador.
+ *
+ * Patrón de las reglas: $requiredNatural / $requiredLegal valen 'required' para el tipo de persona
+ * que usa el campo y 'nullable' para el otro; los campos del tipo que no aplica los limpia
+ * SaveProviderVersion. La escritura (cálculo de PEP y riesgo) también vive en SaveProviderVersion.
  */
 final class ProviderForm extends Form
 {
@@ -41,6 +45,7 @@ final class ProviderForm extends Form
     // Proveedor aprobado o ya en uso: su identificación y tipo de persona no se editan.
     public bool $identityLocked = false;
 
+    // Por defecto persona jurídica con NIT; al cambiar a natural el modal ajusta el documento.
     public string $person_type = 'legal';
 
     public string $document_type = 'NIT';
@@ -55,10 +60,12 @@ final class ProviderForm extends Form
 
     public ?string $address = null;
 
+    // Ids de geographic_locations como texto (valor del select); se validan como enteros.
     public ?string $department_id = null;
 
     public ?string $municipality_id = null;
 
+    // País de residencia (natural) o de constitución (jurídica).
     public ?string $country_id = null;
 
     public ?string $economic_activity_id = null;
@@ -99,8 +106,10 @@ final class ProviderForm extends Form
 
     public ?string $minor_representative_identification = null;
 
+    // Autorización de consulta en centrales de riesgo (declaración solo del formato natural).
     public bool $accepts_risk_bureau = false;
 
+    // Valor de PepType; solo natural y solo si declara PEP.
     public ?string $pep_type = null;
 
     // Persona jurídica.
@@ -114,21 +123,27 @@ final class ProviderForm extends Form
 
     public ?string $legal_representative_identification = null;
 
+    // Cifras en pesos enteros sin formato (las envía <x-forms.money>). No se copian al iniciar
+    // una actualización anual (ProviderVersion::FINANCIAL_FIELDS) y submit las exige.
     public ?string $total_assets = null;
 
     public ?string $total_liabilities = null;
 
+    // Puede ser negativo (patrimonio negativo); no se calcula como activos − pasivos, se digita.
     public ?string $total_equity = null;
 
     public bool $in_insolvency = false;
 
+    // Jurídica: ingresos derivados de otra actividad (distinto de other_income).
     public ?string $other_activity_income = null;
 
     // Información financiera y moneda extranjera.
     public ?string $monthly_income = null;
 
+    // Natural: otros ingresos; jurídica: otros ingresos no operacionales.
     public ?string $other_income = null;
 
+    // Actividad (natural) o concepto (jurídica) de other_income; obligatorio si other_income > 0.
     public ?string $other_income_activity = null;
 
     public bool $foreign_currency_operations = false;
@@ -144,7 +159,7 @@ final class ProviderForm extends Form
 
     public ?string $foreign_account_type = null;
 
-    // PEP.
+    // PEP. Si declara PEP, SaveProviderVersion marca is_pep y el riesgo queda Alto (PersonType::riskLevel).
     public bool $manages_public_resources = false;
 
     public bool $declares_pep = false;
@@ -171,12 +186,13 @@ final class ProviderForm extends Form
 
     public ?string $pep_relation_relationship = null;
 
-    // Contactos y declaraciones.
+    // Contactos y declaraciones. Contactos indexados por el valor de ProviderContactRole (ver emptyContacts()).
     /** @var array<string, array{name: ?string, job_title: ?string, phone: ?string, email: ?string}> */
     public array $contacts = [];
 
     public ?string $dispatch_schedule = null;
 
+    // Declaraciones: falsas por defecto; guardar el Borrador no las exige, enviar sí.
     public bool $accepts_truthfulness = false;
 
     public bool $accepts_data_processing = false;
@@ -187,6 +203,12 @@ final class ProviderForm extends Form
 
     public bool $accepts_electronic_means = false;
 
+    /**
+     * Carga una versión para editar. Recorre ProviderVersion::FORM_FIELDS y adapta cada valor al
+     * tipo del campo: booleanos y arreglos tal cual, enums por su valor, fechas como Y-m-d,
+     * números como texto; un nulo toma el valor neutro del campo (false, [] o null).
+     * Los contactos parten de emptyContacts() y se llenan con los guardados, por rol.
+     */
     public function setVersion(ProviderVersion $version): void
     {
         $this->version = $version;
@@ -217,11 +239,13 @@ final class ProviderForm extends Form
         }
     }
 
+    /** Tipo de persona elegido; un valor inválido se trata como jurídica. */
     public function personType(): PersonType
     {
         return PersonType::tryFrom($this->person_type) ?? PersonType::Legal;
     }
 
+    /** El formulario es el de persona natural (FO-300-01 V10). */
     public function isNatural(): bool
     {
         return $this->personType() === PersonType::Natural;
@@ -247,13 +271,24 @@ final class ProviderForm extends Form
         return in_array($this->document_type, [IdentityDocumentType::ForeignerId->value, IdentityDocumentType::Passport->value], true);
     }
 
-    /** Documento de menor de edad: exige representante legal o apoderado. */
+    /** Documento de menor de edad (RC o TI): exige representante legal o apoderado. */
     public function isMinor(): bool
     {
         return in_array($this->document_type, [IdentityDocumentType::CivilRegistry->value, IdentityDocumentType::IdentityCard->value], true);
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas condicionales principales:
+     * - Natural: expedición, nacimiento, educación, zona, grupos de protección y ocupación son
+     *   obligatorios; nacionalidad solo con CE o pasaporte; representante del menor con RC o TI.
+     * - Jurídica: régimen, tipo de empresa, representante legal y activos/pasivos/patrimonio.
+     * - Ambos: ingresos mensuales; concepto de otros ingresos si son > 0; detalle de moneda
+     *   extranjera y datos de la cuenta si responde Sí; cargo público e inicio si administra
+     *   recursos públicos o declara PEP; datos del PEP relacionado solo en jurídica.
+     * - Listas de Características: solo opciones activas; CIIU activos más el ya guardado.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $natural = $this->isNatural();
@@ -263,7 +298,8 @@ final class ProviderForm extends Form
         return [
             'person_type' => ['required', Rule::enum(PersonType::class)],
             'document_type' => ['required', Rule::in(array_map(fn (IdentityDocumentType $type) => $type->value, $this->personType()->documentTypes()))],
-            // Solo dígitos y sin DV para NIT; pasaporte y CE admiten letras. Único entre proveedores, incluidos eliminados.
+            // Letras y números sin puntos, guiones ni DV, para todo tipo de documento (la regla no
+            // distingue NIT de pasaporte o CE). Único entre proveedores, incluidos eliminados.
             'identification' => [
                 'required', 'string', 'max:20', 'regex:/^[0-9A-Za-z]+$/',
                 Rule::unique(Provider::class, 'identification')->ignore($this->version?->provider_id),
@@ -312,12 +348,14 @@ final class ProviderForm extends Form
             'legal_representative_identification' => [$requiredLegal, 'nullable', 'string', 'max:20', 'regex:/^[0-9A-Za-z]+$/'],
             'total_assets' => [$requiredLegal, 'nullable', 'numeric', 'min:0', 'max:9999999999999999'],
             'total_liabilities' => [$requiredLegal, 'nullable', 'numeric', 'min:0', 'max:9999999999999999'],
+            // Topes de 16 dígitos (columnas decimales); el patrimonio admite negativos.
             'total_equity' => [$requiredLegal, 'nullable', 'numeric', 'min:-9999999999999999', 'max:9999999999999999'],
             'in_insolvency' => ['boolean'],
             'other_activity_income' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999'],
 
             'monthly_income' => ['required', 'numeric', 'min:0', 'max:9999999999999999'],
             'other_income' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999'],
+            // Comparación numérica del texto: "0", vacío o null no exigen el concepto.
             'other_income_activity' => [$this->other_income > 0 ? 'required' : 'nullable', 'string', 'max:255'],
             'foreign_currency_operations' => ['boolean'],
             'foreign_currency_detail' => [$this->foreign_currency_operations ? 'required' : 'nullable', 'string', 'max:255'],
@@ -330,7 +368,9 @@ final class ProviderForm extends Form
             'declares_pep' => ['boolean'],
             'public_office' => [$this->requiresPublicOffice() ? 'required' : 'nullable', 'string', 'max:150'],
             'pep_starts_on' => [$this->requiresPublicOffice() ? 'required' : 'nullable', 'date', 'before_or_equal:today'],
+            // Fin del cargo vacío = sigue en el cargo; si se llena, no puede ser anterior al inicio.
             'pep_ends_on' => ['nullable', 'date', 'after_or_equal:pep_starts_on'],
+            // En natural, Sí exige al enviar una fila del grupo familiar marcada como PEP (ProviderWorkflow::submit).
             'has_pep_relationship' => ['boolean'],
             // Datos del PEP con quien tiene relación (jurídica): obligatorios si responde Sí (el fin es opcional: vigente).
             'pep_relation_name' => [$this->requiresPepRelation() ? 'required' : 'nullable', 'string', 'min:3', 'max:255'],
@@ -340,6 +380,7 @@ final class ProviderForm extends Form
             'pep_relation_ends_on' => ['nullable', 'date', 'after_or_equal:pep_relation_starts_on'],
             'pep_relation_relationship' => [$this->requiresPepRelation() ? 'required' : 'nullable', Rule::in($this->options(ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE))],
 
+            // Ningún contacto es obligatorio al guardar; un rol sin datos se omite.
             'contacts' => ['array'],
             'contacts.*.name' => ['nullable', 'string', 'max:150'],
             // El cargo es obligatorio en todo contacto diligenciado.
@@ -348,6 +389,7 @@ final class ProviderForm extends Form
             'contacts.*.email' => ['nullable', 'email:rfc', 'max:150'],
             'dispatch_schedule' => ['nullable', 'string', 'max:1000'],
 
+            // Declaraciones: aquí solo booleanas; aceptarlas se exige en ProviderWorkflow::submit.
             'accepts_truthfulness' => ['boolean'],
             'accepts_data_processing' => ['boolean'],
             'accepts_information_received' => ['boolean'],
@@ -422,13 +464,17 @@ final class ProviderForm extends Form
             ->all();
     }
 
-    /** @return list<string> */
+    /**
+     * Nombres de las opciones activas de una característica (lista blanca para Rule::in).
+     *
+     * @return list<string>
+     */
     private function options(string $characteristicCode): array
     {
         return array_values(CharacteristicOption::forCharacteristicCode($characteristicCode)->keys()->map(fn ($name) => (string) $name)->values()->all());
     }
 
-    /** El municipio debe pertenecer al departamento elegido. */
+    /** El municipio debe ser una ciudad hija del departamento elegido (sin departamento, falla). */
     private function municipalityOf(?string $departmentId): Exists
     {
         return GeographicLocation::existsRule(GeographicLevel::City, $departmentId, withParent: true);

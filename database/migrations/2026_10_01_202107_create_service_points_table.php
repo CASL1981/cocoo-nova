@@ -4,10 +4,24 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Sedes (centros de costos, C.U./C.C.) de la organización: Oficina Principal, farmacias y otras.
+ *
+ * La sede con code '1' (ServicePoint::HEADQUARTERS_CODE) es la Oficina Principal: en Farmacia abarca todas
+ * las sedes y en Administrativo agrupa las órdenes de compra por ServicePointType::Headquarters.
+ * Migración anterior a la regla de comentarios de columna (regla solo hacia adelante) y a auditColumns().
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea service_points.
+     *
+     * - code y abbreviation únicos: el código identifica la sede en pendientes e importaciones y la
+     *   abreviatura encabeza las columnas por sede de los reportes, así que no pueden repetirse.
+     * - type por defecto 'other' (ServicePointType: headquarters, pharmacy, other).
+     * - status por defecto 'active' (ServicePointStatus).
+     * - softDeletes + userstamps + userstampSoftDeletes equivalen a lo que hoy hace auditColumns():
+     *   deleted_at, created_by, updated_by y deleted_by.
      */
     public function up(): void
     {
@@ -32,7 +46,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de sedes.
      */
     public function down(): void
     {

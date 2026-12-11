@@ -19,11 +19,21 @@ use Modules\Pharmacy\App\Models\PendingItem;
  * - Cambiar o quitar un TB ya asignado es una corrección: requiere $canOverwrite
  *   (permiso inventory-balances-reverse, lo decide la pantalla).
  *
+ * La usa la pantalla Asignación de TB (inventory-balances.transfer-documents): asignar
+ * exige inventory-balances-process y cambiar/quitar exige inventory-balances-reverse.
+ *
  * Los errores de negocio se lanzan como ValidationException sobre el campo "docNumber".
  */
 final class AssignTransferDocument
 {
     /**
+     * Asigna el mismo número TB a todos los ítems seleccionados (todo o nada).
+     *
+     * El número se recorta y debe tener de 1 a 50 dígitos (se guarda como texto para
+     * conservar ceros a la izquierda). Rechaza si algún ítem no existe o no está Cumplido,
+     * si hay ítems de más de un C.C. (destination_code) o si, sin $canOverwrite, algún ítem
+     * ya tiene un TB distinto. Reasignar el mismo TB que ya tiene no cuenta como cambio.
+     *
      * @param  list<int>  $itemIds
      * @return int Ítems actualizados.
      */
@@ -54,6 +64,8 @@ final class AssignTransferDocument
     /**
      * Quita el TB de los ítems (corrección).
      *
+     * Solo ítems Cumplidos; el permiso de reversar lo valida la pantalla. Devuelve los ítems actualizados.
+     *
      * @param  list<int>  $itemIds
      */
     public function remove(array $itemIds): int
@@ -65,6 +77,9 @@ final class AssignTransferDocument
 
     /**
      * Ítems seleccionados, bloqueados y validados como Cumplidos.
+     *
+     * Si la cantidad encontrada difiere de los ids únicos recibidos, algún ítem se eliminó
+     * entre la selección y la acción: se rechaza toda la operación.
      *
      * @param  list<int>  $itemIds
      * @return Collection<int, PendingItem>

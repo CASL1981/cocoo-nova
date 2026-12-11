@@ -70,7 +70,7 @@ Baja dentro de la ventana para ver las siguientes secciones.
 
 ![Actividad económica, información financiera y preguntas PEP](images/providers-form/03-form-financial-pep.png)
 
-1. **CIIU:** escribe el código o parte de la actividad (por ejemplo, 4761) y elige una opción de la lista. Es obligatorio. La lista muestra solo los códigos activos de [Actividades económicas (CIIU)](guide:admin-economic-activities).
+1. **CIIU:** escribe el código o parte de la actividad (por ejemplo, 4761) y elige una opción de la lista. Es obligatorio. La lista muestra solo los códigos activos de [Actividades económicas (CIIU)](guide:admin-economic-activities). Al elegirlo, **Descripción de la actividad** se llena sola con la descripción de ese código y no se edita: para cambiarla, elige otro CIIU.
 2. **Información financiera ($):**
    - Ingresos mensuales (obligatorio).
    - Persona natural: otros ingresos y su actividad.

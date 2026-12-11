@@ -9,6 +9,21 @@ use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * Acciones masivas estándar de los listados (botones de <x-table.actions>): eliminar,
+ * activar/inactivar y restaurar las filas marcadas, más el color de fila por estado.
+ *
+ * Qué declara el componente que lo usa:
+ * - rowModelClass(): clase del modelo de las filas (ej. Characteristic::class).
+ * - computedRowsProperty(): nombre de la propiedad #[Computed] con el paginador, para
+ *   refrescarla al terminar (ej. 'characteristics').
+ * - baseQuery() (lo pide HasRowSelection, incluido aquí) y el trait Notifies (toasts).
+ * - Opcional: restoreDeniedMessage() con el motivo propio de las restauraciones negadas.
+ *
+ * Cada fila se autoriza por separado con su Policy (delete, toggle, restore): las no
+ * autorizadas se omiten y se cuentan, sin detener las demás. Al terminar se limpia la
+ * selección, se refresca el paginador y se muestran los toasts.
+ */
 trait HasBulkRowActions
 {
     use HasRowSelection;
@@ -23,11 +38,20 @@ trait HasBulkRowActions
     // nunca deben vivir en el trait.
     abstract protected function computedRowsProperty(): string;
 
+    /**
+     * Elimina (soft delete) las filas marcadas que la Policy deje eliminar ('delete').
+     * Las ya eliminadas no se vuelven a procesar: la consulta las excluye por SoftDeletes.
+     */
     public function deleteSelected(): void
     {
         $this->runBulkAction('delete', fn ($row) => $row->delete(), 'eliminado(s)');
     }
 
+    /**
+     * Activa las inactivas e inactiva las activas (habilidad 'toggle'). Solo cambia filas
+     * cuyo modelo implementa HasToggleableStatus; en las demás no hace nada, pero igual
+     * cuentan como "actualizadas" en el mensaje.
+     */
     public function toggleSelected(): void
     {
         $this->runBulkAction('toggle', function ($row) {
@@ -37,6 +61,11 @@ trait HasBulkRowActions
         }, 'actualizado(s)');
     }
 
+    /**
+     * Restaura las filas eliminadas marcadas (habilidad 'restore' = permiso reverse más las
+     * reglas de cada Policy, ej. padre no eliminado). Solo busca entre las eliminadas, así que
+     * las filas vigentes marcadas se ignoran sin contarse.
+     */
     public function restoreSelected(): void
     {
         $model = $this->rowModelClass();
@@ -54,6 +83,10 @@ trait HasBulkRowActions
         $this->finishBulkAction($count, 'restaurado(s)', $denied, $this->restoreDeniedMessage());
     }
 
+    /**
+     * Hay exactamente una fila marcada y no está eliminada: habilita Editar y Duplicar en
+     * <x-table.actions> (prop single-active). Mira solo las casillas, no la selección ampliada.
+     */
     public function singleActiveSelected(): bool
     {
         if (count($this->selected) !== 1) {
@@ -65,7 +98,11 @@ trait HasBulkRowActions
         return $model::whereKey($this->selectedIds())->whereNull('deleted_at')->exists();
     }
 
-    /** Clase de la fila: roja si está eliminada, amarilla si está inactiva. */
+    /**
+     * Clase de la fila: roja si está eliminada, amarilla si está inactiva.
+     * "Inactiva" = su columna status es un enum cuyo valor es 'inactive' (Status y similares);
+     * los enums con otros valores (ej. estados de documentos) no se colorean.
+     */
     public function rowStatusClass(mixed $row): string
     {
         if (! $row instanceof Model) {
@@ -83,6 +120,7 @@ trait HasBulkRowActions
         return '';
     }
 
+    /** Clase del modelo de las filas del listado (ej. Characteristic::class). */
     abstract protected function rowModelClass(): string;
 
     /**
@@ -116,10 +154,17 @@ trait HasBulkRowActions
         return null;
     }
 
+    /**
+     * Cierra una acción masiva: limpia la selección, refresca el paginador y avisa.
+     * Mensajes: éxito si se procesó al menos una fila o no hubo omitidas (por eso, sin filas
+     * procesables, muestra "0 registro(s) ..."); error aparte con la cantidad omitida.
+     * Ejemplo: 5 marcadas, 3 autorizadas → "3 registro(s) eliminado(s)" y "2 registro(s) omitido(s): ...".
+     */
     private function finishBulkAction(int $count, string $verb, int $denied = 0, ?string $deniedMessage = null): void
     {
         $this->clearSelection();
-        unset($this->{$this->computedRowsProperty()});   // ← ahora es llamada de método, con ()
+        // Olvida el #[Computed] del paginador para que la tabla se vuelva a consultar.
+        unset($this->{$this->computedRowsProperty()});
 
         if ($count > 0 || $denied === 0) {
             $this->toastSuccess("{$count} registro(s) {$verb}");

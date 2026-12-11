@@ -13,9 +13,12 @@ enum ProviderRequestType: string
 {
     use HasLabelOptions;
 
+    // Primera versión del proveedor (casilla "Vinculación" del formato).
     case Linkage = 'linkage';
+    // Versión creada por ProviderWorkflow::startUpdate (actualización anual, máximo una por año).
     case Update = 'update';
 
+    /** Texto de la casilla "Tipo de solicitud" en el formulario y el PDF. */
     public function label(): string
     {
         return match ($this) {

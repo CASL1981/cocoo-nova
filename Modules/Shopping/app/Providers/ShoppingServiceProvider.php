@@ -2,9 +2,9 @@
 
 namespace Modules\Shopping\Providers;
 
-use Nwidart\Modules\Support\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Livewire\Livewire;
+use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class ShoppingServiceProvider extends ModuleServiceProvider
 {
@@ -38,17 +38,16 @@ class ShoppingServiceProvider extends ModuleServiceProvider
     /**
      * Define module schedules.
      *
-     * @param $schedule
+     * @param  $schedule
      */
     // protected function configureSchedules(Schedule $schedule): void
     // {
     //     $schedule->command('inspire')->hourly();
     // }
 
-
     public function register(): void
     {
-         parent::register();
+        parent::register();
     }
 
     public function boot(): void

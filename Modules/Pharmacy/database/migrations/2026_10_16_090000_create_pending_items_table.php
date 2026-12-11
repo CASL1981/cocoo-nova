@@ -4,10 +4,24 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Ítems (detalle) de los pendientes de farmacia (modelo PendingItem). Excepción a la regla 5: sin SoftDeletes ni
+ * Userstamps; eliminar un ítem lo borra definitivamente.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea pharmacy_pending_items.
+     *
+     * - pending_id con restrictOnDelete: un encabezado con ítems no se borra físicamente (se elimina lógicamente).
+     * - product_id con restrictOnDelete: el producto del catálogo no se puede borrar si un ítem lo usa; el nombre,
+     *   código y nombre genérico se copian (snapshot) para que el ítem no cambie si el catálogo cambia.
+     * - status por defecto 'unreviewed' (Sin revisión). Al guardar, si hay un agotado activo con el mismo
+     *   generic_code queda Agotado con su circular_number (SavePendingItem).
+     * - number_day = días calendario entre created_at y date_send, solo al quedar Cumplido.
+     *   Ej.: creado el 01/10/2026 y enviado el 08/10/2026 → 7.
+     * - load_assigned_quantity / load_assigned_at: lo descontado de la carga de inventario vigente. Al corregir el
+     *   enviado solo se devuelve al saldo esa parte (lo enviado antes de la carga ya lo reflejó el ERP).
      */
     public function up(): void
     {
@@ -26,6 +40,10 @@ return new class extends Migration
             $table->unsignedInteger('quantity')->comment('Cantidad solicitada.');
             $table->unsignedInteger('send_quantity')->nullable()->comment('Cantidad enviada; la asigna Oficina Principal.');
             $table->date('date_send')->nullable()->comment('Fecha en que Oficina Principal asignó la cantidad enviada.');
+            $table->unsignedInteger('load_assigned_quantity')->default(0)
+                ->comment('Unidades del enviado descontadas del saldo de la carga de inventario indicada en load_assigned_at (las que se pueden devolver al corregir).');
+            $table->timestamp('load_assigned_at')->nullable()
+                ->comment('Momento de importación de la carga de inventario a la que pertenece load_assigned_quantity.');
             $table->string('doc_number', 50)->nullable()->comment('Número TB del ERP u orden de compra.');
             $table->unsignedInteger('number_day')->nullable()->comment('Días entre la creación y el envío; se calcula al pasar a Cumplido.');
             $table->string('circular_number', 50)->nullable()->comment('Número de circular del agotado vigente al registrar el ítem (texto, no FK).');
@@ -46,7 +64,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de ítems.
      */
     public function down(): void
     {

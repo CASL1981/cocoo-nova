@@ -22,6 +22,9 @@ use Modules\Pharmacy\App\Models\Pending;
  * Exclusivo de Oficina Principal: exige pendings-import y que el usuario trabaje en
  * la sede de Oficina Principal; cada pendiente del archivo se valida además con
  * PendingItemPolicy::create (activo y permiso de editar).
+ *
+ * Formato del archivo y reglas por fila: ver PendingItemImporter (columnas de
+ * doc/detallepedido.xlsx). Se incluye en pharmacy::pages.pending-index; no emite eventos.
  */
 final class PendingItemsImport extends Component
 {
@@ -33,11 +36,16 @@ final class PendingItemsImport extends Component
         return $this->actor()->worksAtHeadquarters();
     }
 
+    /** Importador en modo varios pendientes (sin pendiente fijo: null). */
     protected function importer(): RowImporter
     {
         return new PendingItemImporter(null, $this->actor());
     }
 
+    /**
+     * Sobrescribe la autorización estándar de ImportsRows: además del permiso
+     * pendings-import exige trabajar en Oficina Principal (403 si no).
+     */
     protected function authorizeImport(): void
     {
         Gate::authorize('import', Pending::class);

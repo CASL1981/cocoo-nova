@@ -141,6 +141,7 @@
     "Two Factor Authentication": "Autenticación de dos factores",
     "Two-factor authentication": "Verificación en dos pasos",
     "Two-factor authentication enabled": "Verificación en dos pasos activada",
+    "Two-factor authentication is now enabled.": "La verificación en dos pasos quedó activada. Guarda tus códigos de recuperación en un lugar seguro.",
     "Two-factor authentication is now enabled. Scan the QR code or enter the setup key in your authenticator app.": "La verificación en dos pasos quedó activada. Escanea el código QR o digita la clave en tu aplicación de autenticación.",
     "Update Password": "Actualizar contraseña",
     "Update password": "Cambiar contraseña",

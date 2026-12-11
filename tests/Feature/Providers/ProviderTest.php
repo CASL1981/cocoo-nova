@@ -3,6 +3,7 @@
 use App\Actions\Providers\ProviderWorkflow;
 use App\Actions\Providers\SaveProviderVersion;
 use App\Enums\GeographicLevel;
+use App\Enums\PersonType;
 use App\Enums\ProviderLinkageStatus;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
@@ -20,12 +21,14 @@ use App\Models\ProviderVersion;
 use App\Models\ProviderVersionDocument;
 use App\Models\User;
 use App\Settings\CompanySettings;
+use App\Support\ProviderDeclarations;
 use App\Support\ProviderVersionPdf;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Database\Seeders\ReferenceCatalogSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -99,7 +102,11 @@ it('registra una persona jurídica en Borrador con su vinculación pendiente', f
         ->set('form.department_id', (string) $this->catalog['department']->id)
         ->set('form.municipality_id', (string) $this->catalog['municipality']->id)
         ->set('form.country_id', (string) $this->catalog['country']->id)
-        ->set('form.economic_activity_id', (string) $this->catalog['activity']->id)
+        // Elegir el CIIU llena la descripción de la actividad con la del código.
+        ->call('selectActivity', (string) $this->catalog['activity']->id)
+        ->assertSet('form.economic_activity_description', $this->catalog['activity']->description)
+        // Aunque llegue otro texto, se guarda la descripción del CIIU.
+        ->set('form.economic_activity_description', 'Texto escrito a mano')
         ->set('form.tax_regime', 'Responsable de IVA')
         // Tipo de empresa desde Características (incluye Unión temporal) y RL con NIT.
         ->set('form.company_type', 'Unión temporal')
@@ -138,6 +145,7 @@ it('registra una persona jurídica en Borrador con su vinculación pendiente', f
 
     expect($provider->risk_level)->toBe(RiskLevel::Low)
         ->and($version->status)->toBe(ProviderVersionStatus::Draft)
+        ->and($version->economic_activity_description)->toBe($this->catalog['activity']->description)
         ->and($version->company_type)->toBe('Unión temporal')
         ->and($version->legal_representative_document_type?->value)->toBe('NIT')
         // Cuentas en moneda extranjera aplica también a persona jurídica.
@@ -231,6 +239,24 @@ it('exige las declaraciones para enviar a verificación', function (): void {
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Draft);
 });
 
+it('conserva en Condiciones la condición y el plazo de pago guardados aunque su opción ya no esté activa', function (): void {
+    $linkage = providerInStatus(ProviderVersionStatus::Draft);
+    $linkage->update(['commercial_segment' => 'Fabricante', 'payment_condition' => 'CREDITO ANTIGUO', 'payment_term' => '120 DIAS ANTIGUO']);
+
+    Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-update']))
+        ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->call('openTerms')
+        ->assertSeeHtml('value="CREDITO ANTIGUO"')
+        ->call('saveTerms')
+        ->assertHasNoErrors()
+        ->call('openTerms')
+        ->set('termsForm.payment_condition', 'OTRA INVENTADA')
+        ->call('saveTerms')
+        ->assertHasErrors('termsForm.payment_condition');
+
+    expect($linkage->fresh()->payment_condition)->toBe('CREDITO ANTIGUO');
+});
+
 it('exige el segmento comercial para enviar y en las condiciones de la vinculación comercial', function (): void {
     $linkage = providerInStatus(ProviderVersionStatus::Draft);
     $linkage->update(['commercial_segment' => null]);
@@ -239,6 +265,14 @@ it('exige el segmento comercial para enviar y en las condiciones de la vinculaci
     Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->sign('submit');
     expect($linkage->provider->versions()->first()->status)->toBe(ProviderVersionStatus::Draft);
+
+    // Alterar desde el navegador las banderas del formulario no salta el segmento obligatorio.
+    Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->call('openTerms')
+        ->set('termsForm.commercial', false)
+        ->set('termsForm.savedSegment', 'Inventado')
+        ->call('saveTerms')
+        ->assertHasErrors(['termsForm.commercial_segment' => 'required']);
 
     Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->call('openTerms')
@@ -268,7 +302,7 @@ it('completa el flujo: enviar, verificar y aprobar por el director Comercial', f
     Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-process']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
         ->set('reviewNotes', 'RUT y cámara de comercio verificados')
-        ->sign('verify');
+        ->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify');
 
     $version = $linkage->provider->versions()->first();
     expect($version->status)->toBe(ProviderVersionStatus::Approval);
@@ -313,7 +347,7 @@ it('pasa un PEP por el oficial de cumplimiento y lo aprueba el director del proc
 
     Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-process']))
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
-        ->sign('verify');
+        ->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify');
 
     $version = $linkage->provider->versions()->first();
     expect($version->status)->toBe(ProviderVersionStatus::Compliance);
@@ -633,4 +667,63 @@ it('pide los datos del PEP con quien tiene relación y solo documento, nombre y 
 
     expect($linkage->provider->versions()->first()->pepRelatives()->firstOrFail()->only(['identification', 'name', 'relationship']))
         ->toBe(['identification' => '1065123456', 'name' => 'Laura Martínez', 'relationship' => 'Hermano(a)']);
+});
+
+it('exige la fecha de consulta en listas restrictivas para verificar y la imprime en el PDF', function (): void {
+    $linkage = providerInStatus(ProviderVersionStatus::Verification);
+    $user = userWith(['commercial-providers-read', 'commercial-providers-process']);
+
+    // Sin fecha o con fecha futura no se abre la firma.
+    Livewire::actingAs($user)->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->call('startVerification')
+        ->assertHasErrors('restrictiveListsCheckedOn')
+        ->assertSet('showSignature', false)
+        ->set('restrictiveListsCheckedOn', now()->addDay()->toDateString())
+        ->call('startVerification')
+        ->assertHasErrors('restrictiveListsCheckedOn')
+        ->set('restrictiveListsCheckedOn', '2026-12-01')
+        ->call('startVerification')
+        ->assertHasNoErrors()
+        ->assertSet('showSignature', true);
+
+    // El flujo también la exige aunque se llame directo.
+    $version = $linkage->provider->versions()->first();
+    expect(fn () => app(ProviderWorkflow::class)->verify($version, actingAsAdmin(), null))
+        ->toThrow(ValidationException::class, 'listas restrictivas');
+
+    app(ProviderWorkflow::class)->verify($version, actingAsAdmin(), null, '2026-12-01');
+    expect($version->fresh()->restrictive_lists_checked_on->toDateString())->toBe('2026-12-01');
+
+    $html = view('pdf.provider-version', [
+        'version' => $version->fresh()->load(ProviderVersionPdf::RELATIONS), 'company' => app(CompanySettings::class), 'logo' => null, 'sensitive' => true,
+    ])->render();
+    expect($html)->toContain('Consulta en listas restrictivas')->toContain('01/12/2026');
+
+    // Devolver a Borrador borra la fecha: hay que volver a consultar.
+    app(ProviderWorkflow::class)->returnToDraft($version->fresh());
+    expect($version->fresh()->restrictive_lists_checked_on)->toBeNull();
+});
+
+it('el PDF y las declaraciones usan la razón social, la web y la dirección de Datos de la empresa', function (): void {
+    $settings = app(CompanySettings::class);
+    $settings->legal_name = 'Empresa Ficticia de Prueba SAS';
+    $settings->website = 'https://ficticia.test';
+    $settings->address = 'Calle Falsa 123';
+    $settings->city = 'Ciudad Prueba';
+    $settings->save();
+
+    $text = ProviderDeclarations::for(PersonType::Legal)['accepts_data_processing']['text'];
+    expect($text)->toContain('responsabilidad de Empresa Ficticia de Prueba SAS')
+        ->toContain('página web ficticia.test')
+        ->toContain('Calle Falsa 123, Ciudad Prueba')
+        ->not->toContain('COOPERATIVA DE ENTIDADES');
+
+    $version = ProviderVersion::factory()->create();
+    $html = view('pdf.provider-version', [
+        'version' => $version->load(ProviderVersionPdf::RELATIONS), 'company' => app(CompanySettings::class), 'logo' => null, 'sensitive' => true,
+    ])->render();
+
+    expect($html)->toContain('EMPRESA FICTICIA DE PRUEBA SAS')
+        ->toContain('USO EXCLUSIVO DE EMPRESA FICTICIA DE PRUEBA SAS')
+        ->not->toContain('COOPERATIVA DE');
 });

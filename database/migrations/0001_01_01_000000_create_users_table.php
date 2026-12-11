@@ -13,6 +13,18 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea users, password_reset_tokens y sessions.
+     *
+     * Valores por defecto de users: status 'active' (UserStatus::Active), can_request_supplies false (el
+     * Administrador lo habilita usuario por usuario) y must_change_password false (el sistema lo enciende al
+     * asignar una contraseña temporal). Los JSON dashboard_shortcuts y mail_opt_outs en null significan
+     * "configuración predeterminada" (DashboardShortcuts::DEFAULT_KEYS y todos los correos activos).
+     * auditColumns() agrega created_at/updated_at, deleted_at y created_by/updated_by/deleted_by comentados.
+     *
+     * sessions.user_id es un índice sin llave foránea (tabla estándar de Laravel): una sesión de invitado
+     * no tiene usuario.
+     */
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table): void {
@@ -65,6 +77,10 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina las tres tablas. En la práctica solo se usa con migrate:fresh: antes deben haberse revertido
+     * las migraciones posteriores cuyas llaves foráneas apuntan a users.
+     */
     public function down(): void
     {
         Schema::dropIfExists('users');

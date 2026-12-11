@@ -10,6 +10,16 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea administrative_articles.
+     *
+     * - code y name con unique() en la base: como los eliminados conservan su fila (SoftDeletes), un código o
+     *   nombre usado por un artículo eliminado no se puede reutilizar (lo valida antes SaveArticle).
+     * - preferred_provider_id con restrictOnDelete: un proveedor con artículos no se puede borrar físicamente
+     *   (los proveedores solo se eliminan lógicamente).
+     * - stock_quantity inicia en 0 y nunca es negativo (unsigned; RegisterKardexMovement lo impide antes).
+     * - max_request_quantity: tope por mes. Ej.: tope 5 en un período bimestral → hasta 10 por requisición.
+     */
     public function up(): void
     {
         Schema::create('administrative_articles', function (Blueprint $table): void {
@@ -34,6 +44,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina la tabla (las tablas que la referencian deben eliminarse antes: kardex, listas, requisiciones, OC). */
     public function down(): void
     {
         Schema::dropIfExists('administrative_articles');

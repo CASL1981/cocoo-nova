@@ -1,11 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Pharmacy\Http\Controllers\PharmacyController;
-
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::resource('pharmacies', PharmacyController::class)->names('pharmacy');
-});
 
 // El nombre de ruta inicia con el slug del módulo de permisos (stock-outs)
 // para que el middleware module.permission infiera el permiso requerido.

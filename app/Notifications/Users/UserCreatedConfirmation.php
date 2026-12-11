@@ -17,7 +17,7 @@ class UserCreatedConfirmation extends Notification
     use Queueable;
 
     /**
-     * Create a new notification instance.
+     * Recibe el usuario recién creado (se muestran nombre, apellido y correo).
      */
     public function __construct(private readonly User $createdUser)
     {
@@ -25,7 +25,7 @@ class UserCreatedConfirmation extends Notification
     }
 
     /**
-     * Get the notification's delivery channels.
+     * Solo correo, al administrador que creó el usuario; no aparece en la campana.
      *
      * @return array<int, string>
      */
@@ -35,7 +35,7 @@ class UserCreatedConfirmation extends Notification
     }
 
     /**
-     * Get the mail representation of the notification.
+     * Correo de confirmación con nombre y correo del usuario creado, sin su contraseña.
      */
     public function toMail(User $notifiable): MailMessage
     {
@@ -47,7 +47,7 @@ class UserCreatedConfirmation extends Notification
     }
 
     /**
-     * Get the array representation of the notification.
+     * Sin representación en arreglo: no usa el canal database.
      *
      * @return array<string, mixed>
      */

@@ -4,10 +4,21 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Encabezado de los pendientes de farmacia (Farmacia → Pendientes, slug pendings, modelo Pending). Sus ítems
+ * están en pharmacy_pending_items.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea pharmacy_pendings.
+     *
+     * - type: valores de PendingType (PD, RQ, MI); status: PendingStatus (active = Activo, finished = Terminado).
+     * - category, eps, contracting_modality e invoicing_method guardan el TEXTO de la opción de Características
+     *   (no FK): el pendiente conserva lo elegido aunque la opción cambie o se elimine.
+     * - destination_id y user_id con restrictOnDelete: una sede o un usuario con pendientes no se borran físicamente.
+     * - Permisos (PendingPolicy): editar, eliminar y terminar exigen que el destino sea la sede del usuario,
+     *   salvo Oficina Principal (código 1), que abarca todas.
      */
     public function up(): void
     {
@@ -38,7 +49,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de pendientes (antes deben eliminarse sus ítems).
      */
     public function down(): void
     {

@@ -2,8 +2,23 @@
 
 namespace App\Support;
 
+/**
+ * Fuente única de los permisos de Spatie: cada permiso es "{módulo}-{acción}" (ej. stock-outs-toggle) y se
+ * siembra para TODOS los módulos × TODAS las acciones (SeedModulePermissions desde AllModulePermissionsSeeder,
+ * también en el beforeEach de las pruebas). Con 25 módulos y 8 acciones hay 200 permisos.
+ *
+ * Nada se deriva de las rutas: un módulo nuevo se agrega en MODULES, MODULE_ICONS y en un grupo de GROUPS.
+ * Lo usan las Policies (ChecksModulePermissions), el middleware module.permission (EnsureModulePermission,
+ * con ROUTE_ACTION_MAP) y la matriz de permisos de Roles (groupedModules()).
+ */
 final class PermissionCatalog
 {
+    /**
+     * Acciones de cada módulo => etiqueta corta de la columna en la matriz de Roles. Significado general:
+     * read consultar, create crear (y duplicar), update editar, delete eliminar (lógico), toggle activar o
+     * inactivar, process ejecutar el paso del proceso (verificar, asignar, finalizar…), reverse deshacer
+     * (restaurar eliminados, reabrir, devolver a borrador) e import cargar desde Excel/CSV.
+     */
     public const ACTIONS = [
         'read' => 'Leer',
         'create' => 'Crear',
@@ -15,7 +30,8 @@ final class PermissionCatalog
         'import' => 'Impor.',
     ];
 
-    // Agrega aquí cada módulo nuevo del sistema
+    // Agrega aquí cada módulo nuevo del sistema (slug => nombre visible). El slug es el prefijo del permiso y
+    // debe ser el primer segmento del nombre de ruta (stock-outs.index) para que module.permission lo verifique.
     public const MODULES = [
         'users' => 'Usuarios',
         'roles' => 'Roles',
@@ -67,7 +83,7 @@ final class PermissionCatalog
         'hr-characteristics' => 'Características de talento humano',
     ];
 
-    // íconos por acción, mismo criterio que ya tenías en la vista
+    // Íconos de Bootstrap Icons por acción (encabezados de la matriz de permisos de Roles).
     public const ACTION_ICONS = [
         'read' => 'bi-eye',
         'create' => 'bi-plus-circle',
@@ -79,7 +95,7 @@ final class PermissionCatalog
         'import' => 'bi-upload',
     ];
 
-    // íconos por módulo
+    // Íconos por módulo en la matriz de Roles; un módulo sin ícono usa bi-grid-3x3-gap-fill en la vista.
     public const MODULE_ICONS = [
         'users' => 'bi-people-fill',
         'roles' => 'bi-shield-lock-fill',
@@ -107,7 +123,9 @@ final class PermissionCatalog
         'hr-characteristics' => 'bi-person-badge',
     ];
 
-    //  traduce el último segmento del nombre de ruta a una acción del catálogo
+    // Traduce el último segmento del nombre de ruta a una acción del catálogo (middleware module.permission).
+    // Ej.: stock-outs.index → stock-outs-read; pendings.destroy → pendings-delete. Un segmento que no está
+    // aquí (ej. supply-periods.consolidation) pasa sin verificación: la pantalla debe autorizar con su Policy.
     public const ROUTE_ACTION_MAP = [
         'index' => 'read',
         'show' => 'read',
@@ -124,6 +142,8 @@ final class PermissionCatalog
     /**
      * Áreas del menú que agrupan los módulos en la matriz de permisos de Roles (mismos nombres
      * del sidebar). Todo módulo de MODULES va en un solo grupo: RolePermissionsTest lo verifica.
+     * RoleSeeder también los usa para dar permisos por área (ej. "Analista de servicio farmacéutico" recibe
+     * todos los permisos del grupo Farmacia): mover un módulo de grupo cambia esos roles en la próxima siembra.
      */
     public const GROUPS = [
         'Usuarios' => ['users', 'roles'],
@@ -138,6 +158,8 @@ final class PermissionCatalog
     /**
      * Módulos agrupados por área con su nombre, en el orden de GROUPS. Un módulo que aún no
      * tenga grupo aparece en "Otros" para que nunca quede fuera de la matriz.
+     * Ej.: ['Usuarios' => ['users' => 'Usuarios', 'roles' => 'Roles'], 'Utilidades' => [...], ...].
+     * Un slug de GROUPS que no exista en MODULES provoca error (índice indefinido): ambos deben coincidir.
      *
      * @return array<string, array<string, string>>
      */
@@ -160,12 +182,18 @@ final class PermissionCatalog
         return $grouped;
     }
 
+    /** Nombre del permiso de Spatie: permissionName('stock-outs', 'toggle') = "stock-outs-toggle". */
     public static function permissionName(string $module, string $action): string
     {
         return "{$module}-{$action}";
     }
 
-    /** @return list<string> */
+    /**
+     * Los 8 permisos de un módulo en el orden de ACTIONS: allForModule('kardex') =
+     * ['kardex-read', 'kardex-create', …, 'kardex-import'].
+     *
+     * @return list<string>
+     */
     public static function allForModule(string $module): array
     {
         return array_map(

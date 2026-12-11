@@ -7,6 +7,7 @@ use App\Livewire\Characteristics\CharacteristicOptionList;
 use App\Models\Characteristic;
 use App\Models\CharacteristicOption;
 use App\Models\User;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 it('crea una característica', function () {
@@ -220,4 +221,46 @@ it('el botón Agregar de opciones usa la característica activa y no abre sin un
         ->assertHasNoErrors();
 
     expect($characteristic->options()->where('name', 'NUEVA')->exists())->toBeTrue();
+});
+
+it('activa e inactiva características y opciones con el permiso de activar/inactivar', function (): void {
+    $characteristic = Characteristic::factory()->create(['status' => 'active']);
+    $option = CharacteristicOption::factory()->create(['characteristic_id' => $characteristic->id, 'status' => 'active']);
+    $user = userWith(['characteristics-read', 'characteristics-toggle']);
+
+    Livewire::actingAs($user)->test(CharacteristicList::class)
+        ->set('selected', [(string) $characteristic->id])
+        ->call('toggleSelected');
+
+    Livewire::actingAs($user)->test(CharacteristicOptionList::class)
+        ->dispatch('characteristic-selected', characteristicId: $characteristic->id)
+        ->set('selected', [(string) $option->id])
+        ->call('toggleSelected');
+
+    expect($characteristic->fresh()->status->value)->toBe('inactive')
+        ->and($option->fresh()->status->value)->toBe('inactive');
+});
+
+it('las opciones de una característica inactiva no se ofrecen, salvo la ya guardada', function (): void {
+    $characteristic = Characteristic::factory()->create(['code' => 'demo_list', 'status' => 'active']);
+    CharacteristicOption::factory()->create(['characteristic_id' => $characteristic->id, 'name' => 'UNO', 'status' => 'active']);
+    CharacteristicOption::factory()->create(['characteristic_id' => $characteristic->id, 'name' => 'VIEJA', 'status' => 'inactive']);
+
+    expect(CharacteristicOption::forCharacteristicCode('demo_list')->all())->toBe(['UNO' => 'UNO'])
+        ->and(CharacteristicOption::forCharacteristicCode('demo_list', 'VIEJA')->keys()->all())->toBe(['VIEJA', 'UNO']);
+
+    $characteristic->update(['status' => 'inactive']);
+    expect(CharacteristicOption::forCharacteristicCode('demo_list')->all())->toBe([]);
+});
+
+it('no permite cambiar desde el navegador la característica de una opción', function (): void {
+    $characteristic = Characteristic::factory()->create();
+    $option = CharacteristicOption::factory()->create(['characteristic_id' => $characteristic->id]);
+
+    expect(fn () => Livewire::actingAs(actingAsAdmin())->test(CharacteristicOptionFormModal::class)
+        ->call('openEdit', $option->id)
+        ->set('form.characteristicId', Characteristic::factory()->create()->id))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+
+    expect($option->fresh()->characteristic_id)->toBe($characteristic->id);
 });

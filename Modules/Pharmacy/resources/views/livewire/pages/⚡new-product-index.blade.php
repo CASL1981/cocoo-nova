@@ -27,12 +27,19 @@ use Modules\Pharmacy\App\Models\NewProduct;
  * Las farmacias registran productos que nunca han existido en el inventario (nombre,
  * marca opcional, cantidad y C.C.) y los editan o eliminan mientras estén Sin asignar.
  * Se listan las solicitudes de todas las sedes para que cada farmacia vea si ya se pidió.
+ *
+ * Ruta new-products.index (slug new-products). Crear/editar vive en el modal de productos
+ * nuevos (evento new-product-saved); SaveNewProduct impide duplicados por nombre normalizado.
+ * La gestión de Oficina Principal (asociar ítem, asignar, TB) está en new-products.management.
  */
 new #[Layout('layouts.app')] #[Title('Productos nuevos')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions,
         HasColumnFilters, HasColumnVisibility, ExportsRows, Notifies;
 
+    // Filtros, paginación, columnas ocultas y orden recordados por usuario en la sesión.
+    // Por defecto: 10 filas y las solicitudes más recientes primero (id descendente).
+    // Los filtros de texto (incluido N°) buscan por coincidencia parcial; Estado es exacto.
     #[Session(key: 'new-products.index.filterId-{authId}')] public string $filterId = '';
     #[Session(key: 'new-products.index.filterName-{authId}')] public string $filterName = '';
     #[Session(key: 'new-products.index.filterBrand-{authId}')] public string $filterBrand = '';
@@ -47,12 +54,17 @@ new #[Layout('layouts.app')] #[Title('Productos nuevos')] class extends Componen
     protected function rowModelClass(): string { return NewProduct::class; }
     protected function computedRowsProperty(): string { return 'newProducts'; }
 
+    /** Exige new-products-read (Policy viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', NewProduct::class);
     }
 
-    /** Consulta base del listado y la exportación, incluidos los eliminados. */
+    /**
+     * Consulta base del listado y la exportación, incluidos los eliminados.
+     * Carga el solicitante y el ítem asociado (solo las columnas que se muestran) para evitar
+     * la carga diferida.
+     */
     protected function baseQuery(): Builder
     {
         $query = NewProduct::query()->withTrashed()
@@ -61,19 +73,25 @@ new #[Layout('layouts.app')] #[Title('Productos nuevos')] class extends Componen
         return $this->applyColumnFilters($query);
     }
 
+    /** Página actual del listado (filtros + orden + tamaño de página validado). */
     #[Computed]
     public function newProducts(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** El modal guardó: se descarta el computed para recargar la tabla. */
     #[On('new-product-saved')]
     public function refreshNewProducts(): void
     {
         unset($this->newProducts);
     }
 
-    /** Una única solicitud seleccionada que el usuario pueda editar (la Policy decide estado y sede). */
+    /**
+     * Una única solicitud seleccionada que el usuario pueda editar (la Policy decide estado y sede).
+     * Habilita el botón Editar: falso con 0 o varias filas, o si la fila está eliminada
+     * (find() no trae eliminados).
+     */
     public function singleEditableSelected(): bool
     {
         if (count($this->selected) !== 1) {
@@ -85,13 +103,18 @@ new #[Layout('layouts.app')] #[Title('Productos nuevos')] class extends Componen
         return $newProduct !== null && Gate::allows('update', $newProduct);
     }
 
+    /**
+     * Sobrescribe la eliminación masiva para explicar por qué se omiten filas: la Policy
+     * (delete) solo permite Sin asignar, sin ítem asociado y de la sede del usuario
+     * (Oficina Principal, todas). Las demás se omiten y se informan en el aviso.
+     */
     public function deleteSelected(): void
     {
         $this->runBulkAction('delete', fn (NewProduct $row) => $row->delete(), 'eliminado(s)',
             'solo puedes eliminar solicitudes Sin asignar, sin ítem asociado y de tu sede (Oficina Principal puede eliminar las de cualquier sede).');
     }
 
-    /** Las filas Rechazadas se distinguen como las inactivas del resto de listados. */
+    /** Las filas Rechazadas se distinguen como las inactivas del resto de listados (amarillo); eliminadas en rojo. */
     public function rowStatusClass($row): string
     {
         if ($row->trashed()) {
@@ -111,6 +134,8 @@ new #[Layout('layouts.app')] #[Title('Productos nuevos')] class extends Componen
         ];
     }
 
+    // Fila del Excel en el orden de exportHeadings(); los datos opcionales (solicitante, ítem,
+    // fecha de envío) salen vacíos si no existen.
     /** @param NewProduct $row */
     protected function exportRow(Model $row): array
     {

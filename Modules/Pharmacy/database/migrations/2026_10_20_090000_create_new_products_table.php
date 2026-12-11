@@ -4,10 +4,20 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Solicitudes de productos nuevos (sin codificar) de las farmacias (Farmacia → Productos nuevos, slug new-products,
+ * modelo NewProduct). Proceso independiente de los pendientes.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea pharmacy_new_products.
+     *
+     * - normalized_name: nombre en mayúsculas, sin tildes y con espacios simples. Ej.: "  Acetaminofén   500 mg"
+     *   → "ACETAMINOFEN 500 MG". SaveNewProduct lo usa para bloquear duplicados (no es índice único porque la
+     *   regla depende del estado y de si ya tiene ítem asociado).
+     * - status por defecto 'unassigned' (Sin asignar). send_quantity no descuenta pharmacy_inventory_balances.
+     * - user_id y product_id con restrictOnDelete: no se borran físicamente usuarios ni productos en uso.
      */
     public function up(): void
     {
@@ -40,7 +50,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de productos nuevos.
      */
     public function down(): void
     {

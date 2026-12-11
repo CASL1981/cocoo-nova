@@ -25,11 +25,20 @@ use Modules\Shopping\App\Models\Product;
  * - Rechazar: solo solicitudes Sin asignar sin unidades; Reabrir devuelve una Rechazada a Sin asignar.
  * - TB: numérico, solo solicitudes Cumplidas de una misma farmacia; cambiarlo requiere $canOverwrite.
  *
+ * La usa la pantalla de gestión (new-products.management, solo Oficina Principal):
+ * process para asociar, asignar, rechazar y asignar TB; reverse para corregir, desasociar,
+ * cambiar/quitar TB y reabrir. Los permisos los valida la pantalla, no esta clase.
+ *
  * Los errores de negocio se lanzan como ValidationException sobre el campo indicado en cada método.
  */
 final class ManageNewProducts
 {
     /**
+     * Asocia el ítem activo $productId del catálogo a las solicitudes seleccionadas.
+     *
+     * Solo solicitudes abiertas (Sin asignar o Parcial). Reasociar el mismo ítem no es cambio;
+     * asociar uno distinto al ya asociado exige $canOverwrite. Devuelve las solicitudes actualizadas.
+     *
      * @param  list<int>  $ids
      * @return int Solicitudes actualizadas.
      */
@@ -53,7 +62,11 @@ final class ManageNewProducts
         });
     }
 
-    /** @param  list<int>  $ids */
+    /**
+     * Quita el ítem asociado; rechaza si alguna solicitud tiene unidades enviadas.
+     *
+     * @param  list<int>  $ids
+     */
     public function unlink(array $ids): int
     {
         return DB::transaction(function () use ($ids): int {
@@ -67,6 +80,13 @@ final class ManageNewProducts
         });
     }
 
+    /**
+     * Suma $quantity a lo ya enviado, sin tocar InventoryBalance (el saldo es solo informativo).
+     *
+     * Falta = solicitado − enviado; no se puede enviar más que eso.
+     * Ej.: solicitado 10, enviado 3 → falta 7; asignar 7 → Cumplido, asignar 8 → error.
+     * Exige solicitud abierta, ítem asociado y cantidad ≥ 1. La fecha de envío queda en hoy.
+     */
     public function assign(NewProduct $newProduct, int $quantity): NewProduct
     {
         if ($quantity < 1) {
@@ -94,6 +114,12 @@ final class ManageNewProducts
         });
     }
 
+    /**
+     * Fija el TOTAL enviado correcto (no suma), entre 0 y lo solicitado.
+     *
+     * Solo con enviado > 0 y sin TB. Conserva la fecha de envío original; total 0 la deja
+     * Sin asignar. Ej.: solicitado 10, enviado 10 (Cumplido), total 6 → Parcial con 6.
+     */
     public function correct(NewProduct $newProduct, int $total): NewProduct
     {
         return DB::transaction(function () use ($newProduct, $total): NewProduct {
@@ -115,7 +141,11 @@ final class ManageNewProducts
         });
     }
 
-    /** @param  list<int>  $ids */
+    /**
+     * Rechaza solicitudes Sin asignar sin unidades enviadas (pueden tener ítem asociado).
+     *
+     * @param  list<int>  $ids
+     */
     public function reject(array $ids): int
     {
         return DB::transaction(function () use ($ids): int {
@@ -129,7 +159,11 @@ final class ManageNewProducts
         });
     }
 
-    /** @param  list<int>  $ids */
+    /**
+     * Devuelve solicitudes Rechazadas a Sin asignar (conservan el ítem asociado, si lo tenían).
+     *
+     * @param  list<int>  $ids
+     */
     public function reopen(array $ids): int
     {
         return DB::transaction(function () use ($ids): int {
@@ -143,7 +177,12 @@ final class ManageNewProducts
         });
     }
 
-    /** @param  list<int>  $ids */
+    /**
+     * Asigna el mismo TB (1 a 50 dígitos) a solicitudes Cumplidas de una sola farmacia.
+     * Cambiar un TB distinto al ya asignado exige $canOverwrite. Mismas reglas que AssignTransferDocument.
+     *
+     * @param  list<int>  $ids
+     */
     public function assignTransferDocument(array $ids, string $docNumber, bool $canOverwrite): int
     {
         $docNumber = trim($docNumber);
@@ -168,7 +207,11 @@ final class ManageNewProducts
         });
     }
 
-    /** @param  list<int>  $ids */
+    /**
+     * Quita el TB de solicitudes Cumplidas (corrección; permiso reverse en la pantalla).
+     *
+     * @param  list<int>  $ids
+     */
     public function removeTransferDocument(array $ids): int
     {
         return DB::transaction(fn (): int => NewProduct::query()
@@ -176,7 +219,11 @@ final class ManageNewProducts
             ->update(['doc_number' => null]));
     }
 
-    /** Fija el total enviado y recalcula estado y fecha de envío. */
+    /**
+     * Fija el total enviado y recalcula estado y fecha de envío.
+     * Total 0 → Sin asignar (sin enviado ni fecha); total ≥ solicitado → Cumplido; en otro caso Parcial.
+     * A diferencia de los ítems de pendientes, aquí no se calculan días (number_day).
+     */
     private function applyTotal(NewProduct $row, int $total, CarbonImmutable $dateSend): NewProduct
     {
         if ($total === 0) {
@@ -196,6 +243,8 @@ final class ManageNewProducts
 
     /**
      * Solicitudes seleccionadas (no eliminadas), bloqueadas para la operación.
+     * $field es el campo del formulario donde se muestra el error.
+     * Si falta alguna (eliminada entre la selección y la acción) se rechaza todo.
      *
      * @param  list<int>  $ids
      * @return Collection<int, NewProduct>
@@ -216,6 +265,8 @@ final class ManageNewProducts
     }
 
     /**
+     * Solicitudes bloqueadas y validadas como Cumplidas (requisito para asignar o quitar TB).
+     *
      * @param  list<int>  $ids
      * @return Collection<int, NewProduct>
      */

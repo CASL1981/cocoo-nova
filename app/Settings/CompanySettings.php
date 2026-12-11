@@ -13,14 +13,21 @@ use Spatie\LaravelSettings\Settings;
  *
  * Se editan en Configuración → Empresa; nunca se escriben fijos en plantillas.
  * Se obtienen por inyección o con app(CompanySettings::class).
+ *
+ * Paquete spatie/laravel-settings: grupo 'company' en la tabla settings. Los valores iniciales los fijan
+ * las migraciones de database/settings (se indican en cada propiedad como "Defecto"); después mandan los
+ * datos guardados en pantalla. Lo transversal de proveedores, firmas y días hábiles también vive aquí.
  */
 final class CompanySettings extends Settings
 {
+    // Razón social. Defecto: 'COODESCOR'.
     public string $legal_name;
 
-    // NIT tal como debe aparecer en los documentos (puede incluir el dígito de verificación).
+    // NIT tal como debe aparecer en los documentos (puede incluir el dígito de verificación). Defecto: '812001561'.
     public string $nit;
 
+    // Dirección, ciudad, teléfono, correo y sitio web de contacto: null por defecto (los fija
+    // CompanySettingsSeeder o la pantalla). Dirección y ciudad son el sitio de entrega de respaldo de las OC.
     public ?string $address;
 
     public ?string $city;
@@ -31,51 +38,65 @@ final class CompanySettings extends Settings
 
     public ?string $website;
 
-    // Ruta del logo en el disco public; null si no se ha cargado.
+    // Ruta del logo en el disco public; null si no se ha cargado (defecto). Se embebe en los PDF.
     public ?string $logo_path;
 
-    // Usuario oficial de cumplimiento: verifica a los proveedores PEP y puede observar a los demás.
+    // Usuario oficial de cumplimiento: da el visto bueno a los proveedores PEP y puede dejar observación a los
+    // demás. Defecto: null (sin oficial; CompanySettingsSeeder lo fija por identificación).
     public ?int $compliance_officer_id;
 
-    // Oficial de cumplimiento suplente: mismas facultades del principal (actúa en su ausencia).
+    // Oficial de cumplimiento suplente: mismas facultades del principal (actúa en su ausencia). Defecto: null.
     public ?int $compliance_alternate_officer_id;
 
     /**
      * Salario mínimo mensual legal vigente por año (ej. ['2026' => 1750905]).
+     * Defecto: solo 2026 = $1.750.905. Cada enero hay que agregar el del año nuevo en Datos de la empresa:
+     * sin él, ProviderPurchaseRules::threshold() rechaza las compras de ese año.
      *
      * @var array<int|string, int>
      */
     public array $minimum_wages;
 
-    // Múltiplo del SMMLV desde el cual una orden (o el acumulado mensual) exige el FO-300-01.
+    // Múltiplo del SMMLV desde el cual una orden (o el acumulado mensual) exige el FO-300-01. Defecto: 2.
+    // Tope = SMMLV del año × múltiplo; ej. 2026: 1.750.905 × 2 = $3.501.810. Una orden de $3.501.810 aún no
+    // lo exige; una de $3.501.811 sí (se exige al SUPERAR el tope, ver ProviderPurchaseRules).
     public int $provider_form_wage_multiplier;
 
     // Cómo aprueba la Gerencia a los proveedores PEP: physical (registro informativo) o system (ManagementApprovalMode).
+    // Defecto: 'physical' (la firma de Gerencia se hace en papel y solo se registra; no bloquea la aprobación).
     public string $provider_pep_management_approval;
 
     /**
      * Cargos (ids de Talento Humano → Cargos) que verifican cada tipo de proveedor; vacío = cualquier cargo.
+     * Llave = ProviderScope ('administrative', 'commercial'). Defecto: ['administrative' => [], 'commercial' => []]
+     * (sin restricción; ProviderVerifierSeeder carga los cargos iniciales). El permiso `process` se exige aparte.
      *
      * @phpstan-var array<string, list<int>>
      */
     public array $provider_verifier_positions;
 
-    // Sitio de entrega por defecto de las órdenes de compra; null = dirección y ciudad de la empresa.
+    // Sitio de entrega por defecto de las órdenes de compra; null (defecto) = dirección y ciudad de la empresa.
     public ?string $purchase_delivery_place;
 
-    // Tiempo de entrega por defecto de las órdenes de compra (ej. "5 días hábiles").
+    // Tiempo de entrega por defecto de las órdenes de compra. Defecto: '5 días hábiles' (texto libre, no se calcula).
     public ?string $purchase_delivery_time;
 
     // Calendario laboral: el sábado cuenta como día hábil (hoy no). Se edita en Configuración → Festivos
-    // (UpdateWorkingDays) y lo usa App\Support\BusinessDays.
+    // (UpdateWorkingDays) y lo usa App\Support\BusinessDays. Defecto: false (la empresa no labora sábados en
+    // lo administrativo): de viernes, 1 día hábil después es el lunes siguiente (si no es festivo).
     public bool $saturday_is_business_day;
 
+    /** Grupo de spatie/laravel-settings: las llaves se guardan como 'company.{propiedad}'. */
     public static function group(): string
     {
         return 'company';
     }
 
-    /** Sitio de entrega que traen las órdenes de compra: el configurado o la dirección de la empresa. */
+    /**
+     * Sitio de entrega que traen las órdenes de compra: el configurado o la dirección de la empresa.
+     * Ej.: sin sitio configurado, dirección "Calle 1 # 2-3" y ciudad "Montería" → "Calle 1 # 2-3, Montería";
+     * sin ninguno de los dos → '' (cadena vacía).
+     */
     public function purchaseDeliveryPlace(): string
     {
         return $this->purchase_delivery_place
@@ -84,6 +105,7 @@ final class CompanySettings extends Settings
 
     /**
      * Usuarios que actúan como oficial de cumplimiento: el principal y el suplente configurados.
+     * Omite los vacíos: ej. principal 7 y sin suplente → [7]; ninguno → [] (nadie da el visto bueno PEP).
      *
      * @return list<int>
      */
@@ -92,12 +114,16 @@ final class CompanySettings extends Settings
         return array_values(array_filter([$this->compliance_officer_id, $this->compliance_alternate_officer_id]));
     }
 
-    /** SMMLV del año indicado, o null si aún no está configurado. */
+    /**
+     * SMMLV del año indicado, o null si aún no está configurado. La llave guardada '2026' (texto) y el
+     * entero 2026 son la misma llave en un arreglo PHP, por eso se busca con el entero.
+     */
     public function minimumWage(int $year): ?int
     {
         return $this->minimum_wages[$year] ?? null;
     }
 
+    /** Modo de aprobación de Gerencia como enum; un valor guardado desconocido se trata como Physical. */
     public function managementApprovalMode(): ManagementApprovalMode
     {
         return ManagementApprovalMode::tryFrom($this->provider_pep_management_approval) ?? ManagementApprovalMode::Physical;
@@ -105,6 +131,7 @@ final class CompanySettings extends Settings
 
     /**
      * Cargos que verifican el tipo de proveedor indicado; vacío = sin restricción por cargo.
+     * Convierte a entero los ids (pueden llegar como texto desde el formulario).
      *
      * @return list<int>
      */
@@ -113,7 +140,7 @@ final class CompanySettings extends Settings
         return array_map('intval', $this->provider_verifier_positions[$scope->value] ?? []);
     }
 
-    /** URL pública del logo, o null si no hay logo cargado. */
+    /** URL pública del logo (/storage/{ruta}, requiere storage:link), o null si no hay logo cargado. */
     public function logoUrl(): ?string
     {
         return $this->logo_path ? asset('storage/'.$this->logo_path) : null;

@@ -17,7 +17,11 @@ use Illuminate\Validation\ValidationException;
  */
 final class DashboardShortcuts
 {
-    /** Selección predeterminada: claves de MenuCatalog::ITEMS, en el orden en que se muestran. */
+    /**
+     * Selección predeterminada (users.dashboard_shortcuts = null): 15 claves de MenuCatalog::ITEMS, en el
+     * orden en que se muestran. Cubre las pantallas más usadas por área; cada usuario solo ve las que su
+     * permiso le deja abrir (ej. un auxiliar de farmacia ve Pendientes, Agotados… y la Guía).
+     */
     public const DEFAULT_KEYS = [
         // Administrativo
         'my-requisitions', 'supply-articles', 'kardex', 'price-lists', 'administrative-providers',
@@ -34,11 +38,16 @@ final class DashboardShortcuts
     /** Pantallas que no se ofrecen como acceso directo (Inicio es la propia pantalla). */
     private const EXCLUDED_KEYS = ['dashboard'];
 
-    /** Máximo de accesos por usuario, para que Inicio siga siendo una vista rápida. */
+    /**
+     * Máximo de accesos por usuario, para que Inicio siga siendo una vista rápida. Se cuenta después de
+     * quitar repetidos (ej. 25 claves distintas se rechazan; 24 se guardan).
+     */
     public const MAX = 24;
 
     /**
-     * Accesos del usuario que puede abrir, en su orden.
+     * Accesos del usuario que puede abrir, en su orden. Toma las claves elegidas (o DEFAULT_KEYS) y descarta
+     * las que ya no están disponibles (permiso perdido, pantalla retirada del catálogo o ruta inexistente),
+     * sin modificar lo guardado: si recupera el permiso, el acceso vuelve a aparecer.
      *
      * @return list<array{key: string, label: string, path: list<string>, url: string, icon: string, keywords: list<string>}>
      */
@@ -50,7 +59,8 @@ final class DashboardShortcuts
     }
 
     /**
-     * Claves elegidas por el usuario, o las predeterminadas si no ha elegido.
+     * Claves elegidas por el usuario, o las predeterminadas si no ha elegido (null). Una lista vacía
+     * guardada significa "sin accesos" y no vuelve a las predeterminadas.
      *
      * @return list<string>
      */
@@ -60,7 +70,8 @@ final class DashboardShortcuts
     }
 
     /**
-     * Pantallas que el usuario puede elegir como acceso directo (las del buscador que puede abrir).
+     * Pantallas que el usuario puede elegir como acceso directo (las del buscador que puede abrir), menos
+     * las de EXCLUDED_KEYS.
      *
      * @return list<array{key: string, label: string, path: list<string>, url: string, icon: string, keywords: list<string>}>
      */
@@ -70,7 +81,10 @@ final class DashboardShortcuts
     }
 
     /**
-     * Guarda la selección del usuario (en el orden dado). Solo acepta pantallas que puede abrir.
+     * Guarda la selección del usuario (en el orden dado). Quita repetidos conservando la primera aparición
+     * y rechaza con ValidationException (campo "shortcuts") si alguna clave no es una pantalla que puede
+     * abrir (protege contra claves manipuladas en el navegador) o si quedan más de MAX.
+     * Ejemplo: ['kardex', 'users', 'kardex'] se guarda como ['kardex', 'users'].
      *
      * @param  list<string>  $keys
      */
@@ -90,7 +104,7 @@ final class DashboardShortcuts
         $user->forceFill(['dashboard_shortcuts' => $keys])->save();
     }
 
-    /** Vuelve a la selección predeterminada. */
+    /** Vuelve a la selección predeterminada: guarda null para que selectedKeys() use DEFAULT_KEYS. */
     public static function reset(User $user): void
     {
         $user->forceFill(['dashboard_shortcuts' => null])->save();

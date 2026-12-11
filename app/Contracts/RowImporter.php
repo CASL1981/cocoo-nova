@@ -37,6 +37,8 @@ interface RowImporter
 
     /**
      * Reglas de validación aplicadas a cada fila ya normalizada.
+     * Con clave, ImportRows aplica a todas las filas solo las reglas de las columnas presentes
+     * en el archivo, y a las filas nuevas además las de las columnas ausentes.
      *
      * @return array<string, mixed>
      */
@@ -52,6 +54,8 @@ interface RowImporter
 
     /**
      * Guarda una fila válida; $existing es el registro con la misma clave, si existe.
+     * Debe delegar en la Action de escritura del modelo (punto único de reglas de negocio).
+     * Se ejecuta dentro de la transacción de ImportRows: lanzar una excepción revierte todo.
      *
      * @param  array<string, mixed>  $data
      */

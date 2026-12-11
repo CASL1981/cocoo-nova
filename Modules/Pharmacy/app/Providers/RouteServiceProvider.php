@@ -5,6 +5,10 @@ namespace Modules\Pharmacy\Providers;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
 
+/**
+ * Carga las rutas del módulo: routes/web.php (middleware web) y routes/api.php
+ * (prefijo /api y nombres api.*). Los permisos se aplican en cada grupo de web.php.
+ */
 class RouteServiceProvider extends ServiceProvider
 {
     protected string $name = 'Pharmacy';

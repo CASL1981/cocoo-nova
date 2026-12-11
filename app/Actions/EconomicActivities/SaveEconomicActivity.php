@@ -18,6 +18,12 @@ final class SaveEconomicActivity
     public const CODE_LOCKED_MESSAGE = 'No se puede cambiar el código: la actividad ya está en uso en proveedores.';
 
     /**
+     * Crea o actualiza una actividad CIIU.
+     *
+     * El código se compara como texto ("0111" ≠ "111"): si cambia y la actividad está en uso
+     * (economic_activity_id o employer_economic_activity_id de algún FO-300-01), se rechaza
+     * con CODE_LOCKED_MESSAGE en el campo "code". Una actividad nueva nunca está bloqueada.
+     *
      * @param  array<string, mixed>  $data
      */
     public function execute(array $data, ?EconomicActivity $activity = null): EconomicActivity

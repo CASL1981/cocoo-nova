@@ -9,13 +9,18 @@ use App\Models\Process;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
+ * Fábrica de procesos (tabla `processes`) para las pruebas.
+ *
  * @extends Factory<Process>
  */
 final class ProcessFactory extends Factory
 {
     /**
-     * Nombres ficticios con rango amplio para no chocar con el índice único;
-     * los procesos reales se siembran en ProcessSeeder.
+     * Estado por defecto: proceso Activo sin director (director_id null), así nadie lo aprueba
+     * hasta que la prueba asigne uno (Process::isApprover() se basa en el director y sus reemplazos).
+     *
+     * Nombres ficticios con rango amplio ("Proceso 1" a "Proceso 999999") para no chocar con el
+     * índice único; los procesos reales (Gerencia, Administrativo, Comercial...) se siembran en ProcessSeeder.
      *
      * @return array<string, mixed>
      */
@@ -28,6 +33,7 @@ final class ProcessFactory extends Factory
         ];
     }
 
+    /** Proceso Inactivo. */
     public function inactive(): static
     {
         return $this->state(fn () => ['status' => Status::Inactive]);

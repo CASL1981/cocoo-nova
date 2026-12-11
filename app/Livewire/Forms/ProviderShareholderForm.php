@@ -20,6 +20,7 @@ final class ProviderShareholderForm extends Form
 {
     use SanitizesPayload;
 
+    // Por defecto cédula de ciudadanía (accionista persona natural).
     public string $document_type = 'CC';
 
     public string $identification = '';
@@ -30,6 +31,7 @@ final class ProviderShareholderForm extends Form
 
     public ?string $legal_representative_identification = null;
 
+    // Porcentaje de participación como texto del input (ej. "12.5"); se valida numérico.
     public string $ownership_percentage = '';
 
     /** El accionista es una persona jurídica (NIT) y debe registrar su representante legal. */
@@ -38,7 +40,13 @@ final class ProviderShareholderForm extends Form
         return $this->document_type === IdentityDocumentType::Nit->value;
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Representante legal: 'required' con NIT y 'prohibited' con cualquier otro documento.
+     * La participación va de MIN_OWNERSHIP_PERCENTAGE (5) a 100 por fila; que la suma de todos
+     * los accionistas no pase de 100 lo controla ManageProviderVersionLines al agregar.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $representative = $this->requiresLegalRepresentative() ? 'required' : 'prohibited';
@@ -76,7 +84,11 @@ final class ProviderShareholderForm extends Form
         ];
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Datos validados y saneados del accionista, listos para ManageProviderVersionLines.
+     *
+     * @return array<string, mixed>
+     */
     public function payload(): array
     {
         return $this->sanitize($this->validate());

@@ -11,6 +11,20 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea administrative_kardex_movements. Solo escribe aquí RegisterKardexMovement.
+     *
+     * Saldo: balance = balance del movimiento anterior + quantity. Ej.: saldo 10, salida −3 → balance 7.
+     * Una anulación (void) registra la cantidad contraria: anular esa salida = +3 → balance 10.
+     *
+     * - article_id con restrictOnDelete: el historial del kardex nunca se pierde por borrar un artículo.
+     * - received_by con nullOnDelete: si un usuario se borrara físicamente, el movimiento se conserva sin él.
+     * - source_type/source_id: referencia polimórfica sin llave foránea (puede apuntar a distintas tablas).
+     * - voided_movement_id unique: un movimiento se anula una sola vez; restrictOnDelete protege la pareja.
+     * - Índice (article_id, moved_on, id): recorre el kardex de un artículo en orden cronológico y obtiene el
+     *   último movimiento (saldo y fecha mínima del siguiente). Índice (source_type, source_id): busca los
+     *   movimientos generados por una entrega o recepción.
+     */
     public function up(): void
     {
         Schema::create('administrative_kardex_movements', function (Blueprint $table): void {
@@ -36,6 +50,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina la tabla del kardex. */
     public function down(): void
     {
         Schema::dropIfExists('administrative_kardex_movements');

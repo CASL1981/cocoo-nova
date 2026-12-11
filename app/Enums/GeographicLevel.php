@@ -7,7 +7,9 @@ namespace App\Enums;
 use App\Enums\Concerns\HasLabelOptions;
 
 /**
- * Nivel de una ubicación geográfica. La jerarquía es fija: país → departamento → ciudad.
+ * Nivel de una ubicación geográfica (columna geographic_locations.level). La jerarquía es fija:
+ * país → departamento → ciudad. SaveGeographicLocation usa parentLevel() para exigir que el padre
+ * elegido sea del nivel inmediatamente superior (ej. una ciudad solo cuelga de un departamento).
  */
 enum GeographicLevel: string
 {
@@ -36,6 +38,7 @@ enum GeographicLevel: string
         };
     }
 
+    /** Clase Bootstrap del distintivo del nivel en el listado. */
     public function badgeClass(): string
     {
         return match ($this) {

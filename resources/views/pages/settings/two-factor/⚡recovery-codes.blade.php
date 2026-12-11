@@ -1,46 +1,66 @@
 <?php
 
 use Laravel\Fortify\Actions\GenerateNewRecoveryCodes;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
+/**
+ * Panel de códigos de recuperación del doble factor (Mi cuenta → Seguridad, cuando el 2FA está activo):
+ * los muestra y permite regenerarlos. Cada código sirve una sola vez para entrar si se pierde el dispositivo.
+ */
 new class extends Component {
+    // El usuario pidió ver los códigos. Los códigos no se guardan en propiedades públicas (2026-12-10): se
+    // descifran en cada render con recoveryCodes(), así nunca viajan en el estado del componente, y solo se
+    // pintan en la página después de pulsar "Ver códigos de recuperación".
     #[Locked]
-    public array $recoveryCodes = [];
+    public bool $revealed = false;
 
-    /**
-     * Mount the component.
-     */
-    public function mount(): void
+    /** Muestra los códigos (botón "Ver códigos de recuperación"). */
+    public function reveal(): void
     {
-        $this->loadRecoveryCodes();
+        $this->revealed = true;
+    }
+
+    /** Oculta los códigos y deja de pintarlos en la página. */
+    public function hide(): void
+    {
+        $this->revealed = false;
     }
 
     /**
-     * Generate new recovery codes for the user.
+     * Genera un juego nuevo de códigos con la acción de Fortify (invalida todos los anteriores) y los muestra.
      */
     public function regenerateRecoveryCodes(GenerateNewRecoveryCodes $generateNewRecoveryCodes): void
     {
         $generateNewRecoveryCodes(auth()->user());
 
-        $this->loadRecoveryCodes();
+        $this->revealed = true;
+        unset($this->recoveryCodes);
     }
 
     /**
-     * Load the recovery codes for the user.
+     * Códigos del usuario, solo si los pidió ver y el 2FA está activo: two_factor_recovery_codes se guarda
+     * cifrado como JSON (lista de cadenas), por eso se descifra y decodifica. Si falla, deja el error
+     * 'recoveryCodes' y devuelve [].
+     *
+     * @return list<string>
      */
-    private function loadRecoveryCodes(): void
+    #[Computed]
+    public function recoveryCodes(): array
     {
         $user = auth()->user();
 
-        if ($user->hasEnabledTwoFactorAuthentication() && $user->two_factor_recovery_codes) {
-            try {
-                $this->recoveryCodes = json_decode(decrypt($user->two_factor_recovery_codes), true);
-            } catch (Exception) {
-                $this->addError('recoveryCodes', 'No se pudieron cargar los códigos de recuperación.');
+        if (! $this->revealed || ! $user->hasEnabledTwoFactorAuthentication() || ! $user->two_factor_recovery_codes) {
+            return [];
+        }
 
-                $this->recoveryCodes = [];
-            }
+        try {
+            return array_values((array) json_decode(decrypt($user->two_factor_recovery_codes), true));
+        } catch (Exception) {
+            $this->addError('recoveryCodes', 'No se pudieron cargar los códigos de recuperación.');
+
+            return [];
         }
     }
 }; ?>
@@ -68,6 +88,7 @@ new class extends Component {
                 icon:variant="outline"
                 variant="primary"
                 @click="showRecoveryCodes = true;"
+                wire:click="reveal"
                 aria-expanded="false"
                 aria-controls="recovery-codes-section"
             >
@@ -80,13 +101,14 @@ new class extends Component {
                 icon:variant="outline"
                 variant="primary"
                 @click="showRecoveryCodes = false"
+                wire:click="hide"
                 aria-expanded="true"
                 aria-controls="recovery-codes-section"
             >
                 {{ __('Hide recovery codes') }}
             </flux:button>
 
-            @if (filled($recoveryCodes))
+            @if (filled($this->recoveryCodes))
                 <flux:button
                     x-show="showRecoveryCodes"
                     icon="arrow-path"
@@ -110,13 +132,13 @@ new class extends Component {
                     <flux:callout variant="danger" icon="x-circle" heading="{{$message}}"/>
                 @enderror
 
-                @if (filled($recoveryCodes))
+                @if (filled($this->recoveryCodes))
                     <div
                         class="grid gap-1 p-4 font-mono text-sm rounded-lg bg-zinc-100 dark:bg-white/5"
                         role="list"
                         aria-label="{{ __('Recovery codes') }}"
                     >
-                        @foreach($recoveryCodes as $code)
+                        @foreach($this->recoveryCodes as $code)
                             <div
                                 role="listitem"
                                 class="select-text"

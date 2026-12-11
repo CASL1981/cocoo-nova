@@ -12,6 +12,11 @@ use App\Enums\Concerns\HasLabelOptions;
  * Sin FO-300-01: proveedor básico (compras menores a 2 SMMLV). En trámite: su primera versión
  * aún no se aprueba. Vigente: tiene versión aprobada dentro del año. Vencido: pasó la fecha de
  * la actualización anual; no puede recibir órdenes de compra hasta actualizarlo.
+ *
+ * Cálculo (Provider::formStatus()): sin versión vigente (current_version_id nulo) → En trámite
+ * si hay una versión abierta, si no Sin FO-300-01; con versión vigente → Vencido cuando
+ * next_update_on ≤ hoy, si no Vigente. Ej.: aprobada el 10/03/2026 → next_update_on 10/03/2027;
+ * el 09/03/2027 es Vigente y desde el 10/03/2027 es Vencido.
  */
 enum ProviderFormStatus: string
 {
@@ -22,6 +27,7 @@ enum ProviderFormStatus: string
     case Current = 'current';
     case Expired = 'expired';
 
+    /** Texto de la columna "FO-300-01" del listado y su filtro. */
     public function label(): string
     {
         return match ($this) {
@@ -32,6 +38,7 @@ enum ProviderFormStatus: string
         };
     }
 
+    /** Clases Bootstrap del badge: gris claro sin formato, azul en trámite, verde vigente, rojo vencido. */
     public function badgeClass(): string
     {
         return match ($this) {

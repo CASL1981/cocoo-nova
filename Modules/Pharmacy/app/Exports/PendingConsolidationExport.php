@@ -23,8 +23,10 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
  */
 final class PendingConsolidationExport implements FromArray, ShouldAutoSize, WithEvents, WithTitle
 {
+    /** Azul del informe de referencia: fila 1, "PRODUCTO" y "TOTALES" (texto blanco). */
     private const HEADER_FILL = '227ACB';
 
+    /** Verde del informe de referencia: encabezados de las sedes (fila 2). */
     private const SERVICE_POINT_FILL = '92D050';
 
     /**
@@ -33,7 +35,12 @@ final class PendingConsolidationExport implements FromArray, ShouldAutoSize, Wit
      */
     public function __construct(private readonly array $report, private readonly string $title = 'INFORME') {}
 
-    /** @return list<list<int|string|null>> */
+    /**
+     * Filas de la hoja. Con N sedes: fila 1 = [vacío, "CANTIDAD", N vacíos] (se combina B1 hasta
+     * la última sede); fila 2 = ["PRODUCTO", abreviaturas…, "TOTALES"]; desde la 3, una por producto.
+     *
+     * @return list<list<int|string|null>>
+     */
     public function array(): array
     {
         $columns = $this->report['columns'];
@@ -55,7 +62,12 @@ final class PendingConsolidationExport implements FromArray, ShouldAutoSize, Wit
         return $this->title;
     }
 
-    /** @return array<class-string, callable> */
+    /**
+     * Formato al terminar la hoja. Columnas: A = producto, B..(N+1) = sedes, (N+2) = TOTALES.
+     * Ej.: 3 sedes → combina B1:D1, sedes en B2:D2 y totales en E. Inmoviliza producto y encabezados (B3).
+     *
+     * @return array<class-string, callable>
+     */
     public function registerEvents(): array
     {
         return [

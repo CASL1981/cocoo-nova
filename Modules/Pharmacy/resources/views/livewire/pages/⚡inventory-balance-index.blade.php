@@ -29,12 +29,19 @@ use Modules\Pharmacy\App\Models\InventoryBalance;
  *
  * Carga el archivo del ERP (reemplaza la carga anterior) y muestra los ítems
  * homologados con el catálogo, con su saldo, y aparte los no homologados.
+ *
+ * Ruta inventory-balances.index, línea de permisos inventory-balances (read consulta,
+ * import carga el archivo). Saldo de cada ítem = disponible − asignado
+ * (ej. disponible 100, asignado 30 → saldo 70); lo asignado lo suma AssignSentQuantity
+ * cada vez que se envía mercancía a un pendiente desde la pantalla de asignación.
  */
 new #[Layout('layouts.app')] #[Title('Inventario disponible')] class extends Component
 {
     use WithPagination, WithFileUploads, HasAuthScopedSession, HasSortableColumns,
         HasColumnFilters, HasColumnVisibility, ExportsRows, Notifies;
 
+    // Filtros, paginación, columnas ocultas y orden de la tabla de homologados, recordados por
+    // usuario en la sesión. Por defecto: 10 filas, orden por nombre de producto ascendente.
     #[Session(key: 'inventory-balances.index.filterItem-{authId}')] public string $filterItem = '';
     #[Session(key: 'inventory-balances.index.filterProductName-{authId}')] public string $filterProductName = '';
     #[Session(key: 'inventory-balances.index.filterGenericCode-{authId}')] public string $filterGenericCode = '';
@@ -49,13 +56,16 @@ new #[Layout('layouts.app')] #[Title('Inventario disponible')] class extends Com
     /** Modal de carga del archivo del ERP. */
     public bool $showImport = false;
 
+    /** Archivo del ERP subido en el modal (temporal de Livewire hasta importar). */
     public ?TemporaryUploadedFile $importFile = null;
 
+    /** Fecha de corte del inventario (Y-m-d); al abrir el modal se propone la de hoy. */
     public string $cutOffDate = '';
 
     /** @var list<string> Errores por fila de la última carga fallida. */
     public array $importErrors = [];
 
+    /** Exige inventory-balances-read (Policy viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', InventoryBalance::class);
@@ -63,18 +73,24 @@ new #[Layout('layouts.app')] #[Title('Inventario disponible')] class extends Com
 
     protected function rowModelClass(): string { return InventoryBalance::class; }
 
-    /** Ítems homologados con el catálogo; misma consulta para la tabla y la exportación. */
+    /** Ítems homologados con el catálogo (product_id no nulo); misma consulta para la tabla y la exportación. */
     protected function baseQuery(): Builder
     {
         return $this->applyColumnFilters(InventoryBalance::query()->matched());
     }
 
+    /** Página actual de homologados con filtros y orden aplicados. */
     #[Computed]
     public function balances(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /**
+     * Ítems del ERP sin producto en el catálogo (product_id nulo), buscados por coincidencia
+     * parcial en ítem o nombre; 10 por página con su propio paginador (unmatchedPage) para
+     * no interferir con la tabla principal. No se exportan.
+     */
     #[Computed]
     public function unmatched(): LengthAwarePaginator
     {
@@ -94,17 +110,20 @@ new #[Layout('layouts.app')] #[Title('Inventario disponible')] class extends Com
         return InventoryBalance::currentLoad();
     }
 
+    /** Total de no homologados (sin el filtro de búsqueda), para el aviso y el mensaje de carga. */
     #[Computed]
     public function unmatchedCount(): int
     {
         return InventoryBalance::query()->unmatched()->count();
     }
 
+    /** Al cambiar la búsqueda de no homologados se vuelve a su primera página. */
     public function updatedUnmatchedSearch(): void
     {
         $this->resetPage('unmatchedPage');
     }
 
+    /** Abre el modal de carga (requiere inventory-balances-import) con el formulario limpio. */
     public function openImport(): void
     {
         Gate::authorize('import', InventoryBalance::class);
@@ -122,7 +141,15 @@ new #[Layout('layouts.app')] #[Title('Inventario disponible')] class extends Com
         $this->resetValidation();
     }
 
-    /** Valida el archivo y la fecha de corte y reemplaza la carga vigente. */
+    /**
+     * Valida el archivo y la fecha de corte y reemplaza la carga vigente.
+     *
+     * Reglas: fecha de corte obligatoria y no futura; archivo .xlsx o .csv de hasta 20 MB
+     * (max:20480 está en KB). ImportInventoryBalances suma "Disponible" por ítem del ERP y
+     * homologa contra shopping_products.item; si el archivo tiene errores no se toca la carga
+     * anterior y se listan los errores en el modal. Al terminar bien se reinician ambos
+     * paginadores y se descartan los computed para mostrar la carga nueva.
+     */
     public function import(ImportInventoryBalances $action): void
     {
         Gate::authorize('import', InventoryBalance::class);
@@ -170,6 +197,8 @@ new #[Layout('layouts.app')] #[Title('Inventario disponible')] class extends Com
         return ['Ítem', 'Producto (ERP)', 'Cód. genérico', 'Disponible', 'Asignado', 'Saldo', 'Fecha de corte'];
     }
 
+    // Fila del Excel: además de las columnas de la tabla incluye Saldo = disponible − asignado
+    // (balance()) y la fecha de corte de la carga.
     /** @param InventoryBalance $row */
     protected function exportRow(Model $row): array
     {

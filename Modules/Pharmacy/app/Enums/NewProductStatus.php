@@ -11,6 +11,7 @@ namespace Modules\Pharmacy\App\Enums;
  * Parcial / Cumplido: los calcula la asignación manual de Oficina Principal
  * (enviado >= solicitado → Cumplido; enviado > 0 y menor → Parcial).
  * Rechazado: Oficina Principal decide no codificar el producto; se puede reabrir.
+ * Corregir el enviado a 0 la devuelve a Sin asignar. Transiciones en ManageNewProducts.
  */
 enum NewProductStatus: string
 {

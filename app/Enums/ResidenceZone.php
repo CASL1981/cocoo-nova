@@ -7,7 +7,7 @@ namespace App\Enums;
 use App\Enums\Concerns\HasLabelOptions;
 
 /**
- * Zona del domicilio de una persona natural.
+ * Zona del domicilio de una persona natural (campo del FO-300-01 para proveedores persona natural).
  */
 enum ResidenceZone: string
 {

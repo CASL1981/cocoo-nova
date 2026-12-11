@@ -4,6 +4,7 @@ namespace Modules\Shopping\App\Livewire\Products;
 
 use App\Livewire\Concerns\ManagesModal;
 use App\Livewire\Concerns\Notifies;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -52,6 +53,7 @@ class ProductFormModal extends Component
         } catch (QueryException $e) {
             Log::error('products.save_failed', ['id' => $product?->getKey(), 'error' => $e->getMessage()]);
             $this->toastError('No se pudo guardar el producto. Inténtalo de nuevo.');
+
             return;
         }
 
@@ -60,7 +62,7 @@ class ProductFormModal extends Component
         $this->closeModal();
     }
 
-    public function render()
+    public function render(): View
     {
         return view('shopping::livewire.products.product-form-modal');
     }

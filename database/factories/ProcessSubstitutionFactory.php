@@ -11,29 +11,53 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
+ * Fábrica de reemplazos de director de proceso (tabla `process_substitutions`).
+ *
  * @extends Factory<ProcessSubstitution>
  */
 final class ProcessSubstitutionFactory extends Factory
 {
-    /** @return array<string, mixed> */
+    /**
+     * Estado por defecto: reemplazo de 15 días con alcance "Todas las funciones" (`all`) para un
+     * proceso y un usuario nuevos.
+     *
+     * Fechas (2026-12-10: antes eran al azar y la vigencia variaba entre ejecuciones): vigente hoy, desde hace
+     * 5 días hasta dentro de 10 (ej. hoy 2026-12-10 → 2026-12-05 a 2026-12-20). Para otros casos usar
+     * expired() o upcoming().
+     *
+     * @return array<string, mixed>
+     */
     public function definition(): array
     {
-        $startsOn = fake()->dateTimeBetween('-1 month', '+1 month');
-
         return [
             'process_id' => Process::factory(),
             'substitute_id' => User::factory(),
-            'starts_on' => $startsOn->format('Y-m-d'),
-            'ends_on' => (clone $startsOn)->modify('+15 days')->format('Y-m-d'),
+            'starts_on' => now()->subDays(5)->toDateString(),
+            'ends_on' => now()->addDays(10)->toDateString(),
             'scope' => SubstitutionScope::All,
             'observations' => fake()->optional()->sentence(),
         ];
     }
 
-    /** Solo revisa requisiciones (ej. Financiero por Gerencia). */
+    /**
+     * Alcance "Solo requisiciones" (ej. Financiero por Gerencia): revisa requisiciones pero no
+     * aprueba proveedores ni órdenes como director (ProcessSubstitution::covering()).
+     */
     public function onlyRequisitions(): static
     {
         return $this->state(fn () => ['scope' => SubstitutionScope::Requisitions]);
+    }
+
+    /** Reemplazo que ya terminó (ayer): no aprueba. */
+    public function expired(): static
+    {
+        return $this->state(fn () => ['starts_on' => now()->subDays(20)->toDateString(), 'ends_on' => now()->subDay()->toDateString()]);
+    }
+
+    /** Reemplazo que aún no empieza (desde mañana): no aprueba. */
+    public function upcoming(): static
+    {
+        return $this->state(fn () => ['starts_on' => now()->addDay()->toDateString(), 'ends_on' => now()->addDays(15)->toDateString()]);
     }
 
     /** Asignación permanente: sin fecha de fin. */

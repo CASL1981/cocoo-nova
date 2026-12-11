@@ -33,7 +33,7 @@ Esta pantalla todavía usa botones en cada fila en lugar de la barra estándar d
 
 > **Regla:** la sede con **código 1** es la **Oficina Principal**. Sus usuarios ven y gestionan los pendientes y productos nuevos de **todas** las sedes, y solo ellos pueden elegir un destino distinto a su propia sede. No le cambies ese código.
 
-> **Importante:** una sede con usuarios asignados no se puede eliminar; por eso la Oficina Principal del ejemplo no muestra el botón **Eliminar**. Primero reasigna a esas personas. Las sedes eliminadas no se muestran en este listado.
+> **Importante:** una sede en uso no se puede eliminar y no muestra el botón **Eliminar**: con usuarios (incluso eliminados), pendientes o productos nuevos de farmacia, requisiciones u órdenes de compra. La **Oficina Principal** (código 1) nunca se elimina. Si ya no se usa, inactívala. Las sedes eliminadas no se muestran en este listado.
 
 ## Características y sus opciones
 
@@ -65,7 +65,7 @@ Los botones de cada panel actúan sobre las filas marcadas con la casilla de ese
 3. Escribe el **Nombre** del valor tal como debe verse en los formularios y elige el **Estado**.
 4. Pulsa **Guardar**.
 
-Una opción **Inactiva** deja de ofrecerse en los formularios, pero los registros que ya la tienen la conservan. Prefiere inactivar antes que eliminar.
+Una opción **Inactiva** deja de ofrecerse en los formularios, pero los registros que ya la tienen la conservan y al editarlos se sigue mostrando. Prefiere inactivar antes que eliminar. Para activar o inactivar varias a la vez, márcalas y pulsa **Activar / inactivar seleccionados**; también funciona con las características. Si inactivas una característica, ninguna de sus opciones se ofrece en los formularios.
 
 > **Importante:** si la característica está eliminada, sus opciones quedan bloqueadas y el panel muestra «La característica está eliminada: restáurala para gestionar sus opciones.».
 

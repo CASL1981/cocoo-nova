@@ -93,6 +93,19 @@ it('no permite asignar más que el saldo, sumando todos los ítems del ERP del g
     expect($item->refresh()->send_quantity)->toBeNull();
 });
 
+it('al marcar Pendiente sin ningún ítem disponible solo avisa los omitidos', function (): void {
+    $fulfilled = finishedItem(['status' => PendingItemStatus::Fulfilled, 'send_quantity' => 10]);
+
+    Livewire::actingAs(assignmentUser())
+        ->test('pharmacy::pages.stock-assignment-index')
+        ->set('selected', [(string) $fulfilled->id])
+        ->call('markPendingSelected')
+        ->assertNotDispatched('toast', type: 'success')
+        ->assertDispatched('toast', type: 'error', message: '1 ítem(s) omitido(s): ya no están disponibles para asignación.');
+
+    expect($fulfilled->refresh()->status)->toBe(PendingItemStatus::Fulfilled);
+});
+
 it('marca Pendiente en bloque sin tocar lo enviado', function (): void {
     $partial = finishedItem(['status' => PendingItemStatus::Partial, 'send_quantity' => 2]);
     $new = finishedItem();
@@ -239,8 +252,20 @@ it('la asignación automática exige inventory-balances-process', function (): v
         ->assertForbidden();
 });
 
-it('no ofrece la asignación automática si el stock es igual a lo que falta (debe ser mayor)', function (): void {
+it('ofrece la asignación automática si el stock es igual a lo que falta (mayor o igual)', function (): void {
     stockFor('G1', 10);
+    $item = finishedItem(['quantity' => 10]);
+
+    Livewire::actingAs(assignmentUser())
+        ->test('pharmacy::pages.stock-assignment-index')
+        ->assertSeeHtml("autoAssign({$item->id})")
+        ->call('autoAssign', $item->id);
+
+    expect($item->refresh()->send_quantity)->toBe(10);
+});
+
+it('no ofrece la asignación automática si el stock es menor que lo que falta', function (): void {
+    stockFor('G1', 9);
     $item = finishedItem(['quantity' => 10]);
 
     Livewire::actingAs(assignmentUser())

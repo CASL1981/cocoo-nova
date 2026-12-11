@@ -17,6 +17,15 @@ use Illuminate\Validation\ValidationException;
 final class SaveGeographicLocation
 {
     /**
+     * Crea o actualiza una ubicación validando primero los bloqueos y luego la jerarquía.
+     *
+     * 1. lockedChanges(): si está en uso por proveedores o tiene hijas, rechaza cambios de
+     *    código, nivel o padre (errores por campo).
+     * 2. Nivel y padre efectivos: los enviados o, si no vienen, los actuales (la importación
+     *    puede omitir columnas). El nivel acepta el enum o su valor en texto.
+     * 3. hierarchyError(): el padre debe existir y ser del nivel esperado.
+     * 4. Un país (sin nivel padre) siempre se guarda con parent_id = null.
+     *
      * @param  array<string, mixed>  $data
      */
     public function execute(array $data, ?GeographicLocation $location = null): GeographicLocation
@@ -45,6 +54,12 @@ final class SaveGeographicLocation
 
     /**
      * Error de jerarquía para un nivel y un padre dados; null si son coherentes.
+     *
+     * Ejemplos: ciudad con padre departamento → null; ciudad con padre país → "La ciudad
+     * debe pertenecer a un departamento."; país con cualquier padre → null (el padre se
+     * ignora y execute() lo deja en null). El padre no puede ser la misma ubicación
+     * ($selfId) ni estar eliminado (find() excluye eliminados por SoftDeletes).
+     * Público y estático para que el importador lo use antes de guardar.
      */
     public static function hierarchyError(?GeographicLevel $level, ?int $parentId, ?int $selfId = null): ?string
     {

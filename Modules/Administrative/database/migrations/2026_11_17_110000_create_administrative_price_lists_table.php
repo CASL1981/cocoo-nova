@@ -11,6 +11,18 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea administrative_price_lists (encabezado) y administrative_price_list_items (precios).
+     *
+     * - Todas las llaves con restrictOnDelete: proveedores, listas y artículos se eliminan solo lógicamente y
+     *   un precio no debe quedar huérfano.
+     * - Sin unique en (price_list_id, article_id): la regla "un artículo una vez por lista" ignora los ítems
+     *   eliminados lógicamente, algo que un índice único no puede expresar; la valida SavePriceListItem. El
+     *   índice simple acelera esa búsqueda y la del precio vigente.
+     * - Precio con IVA = unit_price × (1 + vat_rate / 100). Ej.: 10.000 con IVA 19 → 11.900.
+     * - Índice (provider_id, status): búsqueda de listas activas de un proveedor (cruces de vigencia y
+     *   precio vigente, PriceListItem::currentFor()).
+     */
     public function up(): void
     {
         Schema::create('administrative_price_lists', function (Blueprint $table): void {
@@ -40,6 +52,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina primero los ítems (dependen del encabezado) y luego las listas. */
     public function down(): void
     {
         Schema::dropIfExists('administrative_price_list_items');

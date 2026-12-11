@@ -10,6 +10,7 @@ use App\Livewire\Concerns\Notifies;
 use App\Enums\SubstitutionScope;
 use App\Models\Process;
 use App\Models\ProcessSubstitution;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -23,14 +24,24 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 /**
- * Reemplazos de directores de proceso: quién aprueba requisiciones en lugar del
- * director (vacaciones, licencias) o de forma permanente (sin fecha de fin).
+ * Reemplazos de directores de proceso: quién aprueba en lugar del director
+ * (vacaciones, licencias) o de forma permanente (sin fecha de fin).
+ *
+ * El alcance (SubstitutionScope) define qué aprueba el reemplazo: `all` = todas las
+ * funciones del director (requisiciones, proveedores, órdenes de compra) y
+ * `requisitions` = solo revisa requisiciones (filtro ProcessSubstitution::covering()). Un
+ * reemplazo cuenta mientras hoy esté entre starts_on y ends_on, ambos inclusive; ends_on
+ * vacío = permanente (scope activeOn()). Tabla process_substitutions;
+ * permisos process-substitutions-*; crear/editar en el modal que emite `process-substitution-saved`.
  */
 new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions,
         HasColumnFilters, HasColumnVisibility, ExportsRows, Notifies;
 
+    // Filtros, tamaño de página, columnas ocultas y orden recordados por usuario ({authId}).
+    // Proceso y alcance se filtran por igualdad, observaciones con LIKE %valor%.
+    // Por defecto 10 filas y los reemplazos más recientes primero (starts_on descendente).
     #[Session(key: 'process-substitutions.index.filterProcessId-{authId}')] public string $filterProcessId = '';
     #[Session(key: 'process-substitutions.index.filterScope-{authId}')] public string $filterScope = '';
     #[Session(key: 'process-substitutions.index.filterObservations-{authId}')] public string $filterObservations = '';
@@ -39,15 +50,33 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
     #[Session(key: 'process-substitutions.index.sortBy-{authId}')] public string $sortBy = 'starts_on';
     #[Session(key: 'process-substitutions.index.sortDirection-{authId}')] public string $sortDirection = 'desc';
 
+    // Modelo y propiedad computada que usan las acciones masivas de HasBulkRowActions.
     protected function rowModelClass(): string { return ProcessSubstitution::class; }
     protected function computedRowsProperty(): string { return 'substitutions'; }
 
+    /** Proceso y Reemplazo se ordenan por su nombre, no por su id (2026-12-10). */
+    protected function sortExpressions(): array
+    {
+        return [
+            'process_id' => Process::withTrashed()->select('name')->whereColumn('processes.id', 'process_substitutions.process_id'),
+            'substitute_id' => [
+                User::query()->select('name')->whereColumn('users.id', 'process_substitutions.substitute_id'),
+                User::query()->select('lastname')->whereColumn('users.id', 'process_substitutions.substitute_id'),
+            ],
+        ];
+    }
+
+    /** Exige process-substitutions-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', ProcessSubstitution::class);
     }
 
-    /** Consulta base del listado y la exportación, incluidos los eliminados. */
+    /**
+     * Consulta base del listado y la exportación, incluidos los eliminados.
+     * Carga el proceso aunque esté eliminado (para no perder su nombre), su director actual
+     * y el reemplazo, solo con las columnas que se muestran.
+     */
     protected function baseQuery(): Builder
     {
         return $this->applyColumnFilters(
@@ -57,12 +86,14 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
         );
     }
 
+    /** Página actual: consulta base + orden; tamaño validado (10/25/50/100, si no 10). */
     #[Computed]
     public function substitutions(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Recalcula la página cuando el modal crea o edita un reemplazo. */
     #[On('process-substitution-saved')]
     public function refreshSubstitutions(): void
     {
@@ -71,12 +102,17 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
 
     protected function exportFileName(): string { return 'reemplazos-directores'; }
 
+    /** Encabezados del Excel/CSV: agrega Director (no es columna del listado) y Eliminado. */
     protected function exportHeadings(): array
     {
         return ['Proceso', 'Director', 'Reemplazo', 'Desde', 'Hasta', 'Alcance', 'Observaciones', 'Creado', 'Eliminado'];
     }
 
-    /** @param ProcessSubstitution $row */
+    /**
+     * Una fila del Excel/CSV; fechas en Y-m-d y "Permanente" cuando no hay fecha de fin.
+     *
+     * @param ProcessSubstitution $row
+     */
     protected function exportRow(Model $row): array
     {
         return [
@@ -86,7 +122,10 @@ new #[Layout('layouts.app')] #[Title('Reemplazos de directores')] class extends 
         ];
     }
 
-    /** Fuente única de verdad: encabezado, filtro y orden de cada columna. */
+    /**
+     * Fuente única de verdad: encabezado, filtro y orden de cada columna.
+     * El filtro de Proceso ofrece solo procesos no eliminados (id => nombre, A→Z).
+     */
     protected function columns(): array
     {
         return [

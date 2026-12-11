@@ -9,5 +9,11 @@ parameters:
         - config/
         - database/
         - routes/
+        # Lógica de los módulos (nwidart). Sin ellos PHPStan no revisa su código ni ve el uso de traits
+        # compartidos como ImportsRows.
+        - Modules/Administrative/app/
+        - Modules/HumanResources/app/
+        - Modules/Pharmacy/app/
+        - Modules/Shopping/app/
 
     level: 7

@@ -18,7 +18,8 @@ class TemporaryPasswordAssigned extends Notification
     use Queueable;
 
     /**
-     * Create a new notification instance.
+     * Recibe la contraseña temporal en texto plano solo para el correo: no se guarda en la notificación
+     * (canal mail únicamente) ni en logs.
      */
     public function __construct(private readonly string $temporaryPassword)
     {
@@ -26,7 +27,7 @@ class TemporaryPasswordAssigned extends Notification
     }
 
     /**
-     * Get the notification's delivery channels.
+     * Solo correo: no aparece en la campana. No está en MailNotification, así que no se puede apagar.
      *
      * @return array<int, string>
      */
@@ -36,7 +37,8 @@ class TemporaryPasswordAssigned extends Notification
     }
 
     /**
-     * Get the mail representation of the notification.
+     * Correo con la contraseña temporal y el enlace al inicio de sesión; al entrar, force.password.change
+     * le pide definir una contraseña propia.
      */
     public function toMail(User $notifiable): MailMessage
     {
@@ -51,7 +53,7 @@ class TemporaryPasswordAssigned extends Notification
     }
 
     /**
-     * Get the array representation of the notification.
+     * Sin representación en arreglo: no usa el canal database.
      *
      * @return array<string, mixed>
      */

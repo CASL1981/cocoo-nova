@@ -5,7 +5,6 @@ namespace Modules\Administrative\Database\Seeders;
 use App\Enums\Status;
 use App\Models\Provider;
 use App\Support\VatRates;
-use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseWorkbook;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +13,6 @@ use Modules\Administrative\App\Actions\SavePriceListItem;
 use Modules\Administrative\App\Models\Article;
 use Modules\Administrative\App\Models\PriceList;
 use Modules\Administrative\App\Models\PriceListItem;
-use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use RuntimeException;
 
 /**
@@ -27,9 +25,20 @@ use RuntimeException;
  * (doc/articulos.csv, última actualización feb. 2025) y queda vigente para probar; los precios reales
  * se cargan después con la importación de la pantalla. COODESCOR no lleva lista (inventario propio).
  * Es idempotente: no repite listas (proveedor + nombre) ni artículos dentro de una lista.
+ *
+ * Corre después de AdministrativeArticleSeeder (busca el artículo por nombre) y de ProviderSeeder (proveedor por NIT).
+ * Todo va en una transacción: cualquier fila que no casa (proveedor, lista o artículo inexistente, tarifa de IVA
+ * fuera del catálogo, lista inactiva) lanza una excepción y no queda ninguna lista ni precio a medias.
  */
 class PriceListSeeder extends Seeder
 {
+    /**
+     * Primero crea (o reutiliza, incluso si está eliminada) cada lista de la hoja de encabezados y la indexa por
+     * "NIT|NOMBRE EN MAYÚSCULA"; luego agrega cada precio a su lista con SavePriceListItem (que valida que la lista
+     * admita cambios, artículo único por lista y tarifa). Nombre de lista y list_name se comparan en MAYÚSCULA; status = Inactivo
+     * solo si la celda dice "inactivo". unit_price es el valor unitario antes de IVA y vat_rate el porcentaje
+     * (ej. 19 → precio con IVA = unit_price × 1,19).
+     */
     public function run(SavePriceList $saveList, SavePriceListItem $saveItem): void
     {
         $providers = Provider::query()->pluck('id', 'identification');
@@ -40,7 +49,7 @@ class PriceListSeeder extends Seeder
         DB::transaction(function () use ($providers, $articles, $saveList, $saveItem, &$lists, &$created): void {
             foreach (DatabaseWorkbook::rows('administrative_price_lists') as $index => $row) {
                 $nit = (string) $row['provider_nit'];
-                $providerId = $providers[$nit] ?? throw new RuntimeException('administrative_price_lists, fila '.($index + 2).": no existe el proveedor {$nit}.");
+                $providerId = $providers[$nit] ?? throw new RuntimeException('administrative_price_lists, fila '.$index.": no existe el proveedor {$nit}.");
                 $name = mb_strtoupper((string) $row['name']);
 
                 $list = PriceList::withTrashed()->where('provider_id', $providerId)->where('name', $name)->first()
@@ -56,17 +65,21 @@ class PriceListSeeder extends Seeder
             }
 
             foreach (DatabaseWorkbook::rows('administrative_price_list_items') as $index => $row) {
-                $line = 'administrative_price_list_items, fila '.($index + 2);
+                $line = 'administrative_price_list_items, fila '.$index;
                 $list = $lists[$row['provider_nit'].'|'.mb_strtoupper((string) $row['list_name'])]
                     ?? throw new RuntimeException("{$line}: la lista \"{$row['list_name']}\" no está en administrative_price_lists.");
                 $articleId = $articles[Article::normalizeName((string) $row['article_name'])]
                     ?? throw new RuntimeException("{$line}: no existe el artículo \"{$row['article_name']}\".");
 
-                if (! $list->pricesEditable()) {
-                    throw new RuntimeException("{$line}: la lista \"{$list->name}\" está inactiva o eliminada; sus precios no se modifican.");
+                if (PriceListItem::query()->where('price_list_id', $list->id)->where('article_id', $articleId)->exists()) {
+                    continue;
                 }
 
-                if (PriceListItem::query()->where('price_list_id', $list->id)->where('article_id', $articleId)->exists()) {
+                // Precio nuevo en una lista inactiva o eliminada (2026-12-10): se informa y se omite, sin detener la
+                // carga (antes fallaba toda la siembra de listas aunque no hubiera nada nuevo).
+                if (! $list->pricesEditable()) {
+                    $this->command->warn("{$line}: la lista \"{$list->name}\" está inactiva o eliminada; el precio no se cargó.");
+
                     continue;
                 }
 
@@ -86,11 +99,12 @@ class PriceListSeeder extends Seeder
         $this->command->info('Listas de precios desde DB.xlsx: '.count($lists)." lista(s), {$created} precio(s) nuevos.");
     }
 
-    /** Fecha Y-m-d en texto o número de serie de Excel. */
+    /**
+     * Fecha de la celda como Y-m-d con el lector común (serie de Excel, AAAA-MM-DD o DD/MM/AAAA; 2026-12-10).
+     * Vacía o no válida detiene la carga con el mensaje de DatabaseWorkbook::date().
+     */
     private function date(mixed $value): string
     {
-        return is_numeric($value)
-            ? CarbonImmutable::instance(ExcelDate::excelToDateTimeObject((float) $value))->toDateString()
-            : CarbonImmutable::parse((string) $value)->toDateString();
+        return DatabaseWorkbook::date($value) ?? throw new RuntimeException('Fecha vacía en administrative_price_lists.');
     }
 }

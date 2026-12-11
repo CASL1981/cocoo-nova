@@ -30,6 +30,9 @@ use Modules\Shopping\App\Models\Product;
  * Cada entrada: 'label' (nombre en el menú), 'path' (ruta de menús para ubicarla), 'route', 'icon'
  * (Bootstrap Icons), 'can' (la misma condición del @can del menú: [habilidad, modelo] o nombre de
  * permiso; null = todo usuario autenticado) y 'keywords' (sinónimos que también la encuentran).
+ * La clave de cada entrada es el identificador estable que guardan los accesos directos de Inicio
+ * (users.dashboard_shortcuts, DashboardShortcuts::DEFAULT_KEYS): renombrarla hace que ese acceso desaparezca.
+ * El orden de ITEMS es el orden base en que se entregan al buscador y a la lista de accesos disponibles.
  */
 final class MenuCatalog
 {
@@ -216,6 +219,10 @@ final class MenuCatalog
     /**
      * Pantallas que el usuario puede abrir, listas para el buscador del navbar. Se filtran en el
      * servidor con la misma regla del menú: nunca llega al navegador una pantalla no autorizada.
+     * Regla de 'can': null = visible para todos; [habilidad, Modelo::class] = Policy (ej. viewAny de User);
+     * texto = permiso o Gate (ej. 'kardex-read', 'review-requisitions'). También se omiten las entradas cuya
+     * ruta no está registrada (módulo deshabilitado en modules_statuses.json). La 'route' se convierte en
+     * 'url' absoluta. También alimenta DashboardShortcuts.
      *
      * @return list<array{key: string, label: string, path: list<string>, url: string, icon: string, keywords: list<string>}>
      */

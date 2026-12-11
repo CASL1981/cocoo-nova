@@ -33,12 +33,20 @@ use Modules\Pharmacy\App\Models\Pending;
 /**
  * Página de pendientes de farmacia (encabezados).
  * El listado respeta la preferencia de sede configurada en el perfil del usuario.
+ *
+ * Ruta pendings.index (slug pendings). Los ítems de cada pendiente se trabajan en pendings.show.
+ * Ciclo: Activo (la farmacia lo edita) → Terminado (pasa a Oficina Principal para asignar) →
+ * Reabierto con pendings-reverse. Las reglas de sede viven en PendingPolicy: cada usuario
+ * actúa solo sobre pendientes con destino en su sede; Oficina Principal, sobre todos.
  */
 new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions, DuplicatesRows,
         HasColumnFilters, HasColumnVisibility, ExportsRows, ImportsRows, Notifies;
 
+    // Filtros, paginación, columnas ocultas y orden recordados por usuario en la sesión.
+    // Por defecto: 10 filas y los pendientes más recientes primero (id descendente).
+    // Texto (N°, motivo, autoriza): coincidencia parcial; selects (tipo, categoría, destino, EPS, estado): exacta.
     #[Session(key: 'pendings.index.filterId-{authId}')] public string $filterId = '';
     #[Session(key: 'pendings.index.filterType-{authId}')] public string $filterType = '';
     #[Session(key: 'pendings.index.filterCategory-{authId}')] public string $filterCategory = '';
@@ -55,6 +63,7 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
     protected function rowModelClass(): string { return Pending::class; }
     protected function computedRowsProperty(): string { return 'pendings'; }
 
+    /** Exige pendings-read (Policy viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', Pending::class);
@@ -63,6 +72,8 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
     /**
      * Consulta base del listado y la exportación, incluidos los eliminados
      * y limitada a la sede preferida del usuario (si la tiene).
+     * La sede preferida (users.pending_service_point_id, null = todas) es comodidad de
+     * visualización, no seguridad: los permisos por sede los aplica la Policy en cada acción.
      */
     protected function baseQuery(): Builder
     {
@@ -73,12 +84,14 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
         return $this->applyColumnFilters($query);
     }
 
+    /** Página actual del listado (filtros + orden + tamaño de página validado). */
     #[Computed]
     public function pendings(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** El modal del pendiente guardó: se descarta el computed para recargar la tabla. */
     #[On('pending-saved')]
     public function refreshPendings(): void
     {
@@ -98,28 +111,41 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
         return $pending !== null && Gate::allows('update', $pending);
     }
 
-    /** Elimina los pendientes seleccionados que el usuario pueda eliminar (Policy delete). */
+    /**
+     * Elimina los pendientes seleccionados que el usuario pueda eliminar (Policy delete).
+     * Los demás se omiten y el último argumento explica por qué en el aviso.
+     */
     public function deleteSelected(): void
     {
         $this->runBulkAction('delete', fn (Pending $row) => $row->delete(), 'eliminado(s)',
             'solo puedes eliminar pendientes activos con destino en tu sede (Oficina Principal puede eliminar los de cualquier sede).');
     }
 
-    /** Termina los pendientes seleccionados que el usuario pueda terminar (Policy finish). */
+    /**
+     * Termina los pendientes seleccionados que el usuario pueda terminar (Policy finish):
+     * Activo, con al menos un ítem, destino cubierto por su sede y creado por él o con
+     * pendings-process. Al terminar, sus ítems quedan disponibles para la asignación.
+     */
     public function finishSelected(): void
     {
         $this->runBulkAction('finish', fn (Pending $row) => $row->finish(), 'terminado(s)',
             'solo puedes terminar pendientes activos con ítems y destino en tu sede, creados por ti o con permiso de procesar (Oficina Principal puede terminar los de cualquier sede).');
     }
 
-    /** Reabre los pendientes terminados seleccionados (requiere permiso de reversar). */
+    /**
+     * Reabre los pendientes terminados y no eliminados seleccionados (requiere pendings-reverse; sin restricción de
+     * sede). Se omiten los que tienen ítems ya gestionados por Oficina Principal (PendingPolicy::reopen).
+     */
     public function reopenSelected(): void
     {
         $this->runBulkAction('reopen', fn (Pending $row) => $row->reopen(), 'reabierto(s)',
-            'solo se pueden reabrir pendientes terminados.');
+            'solo se reabren pendientes terminados cuyos ítems no tengan gestión de Oficina Principal (cambio de estado, enviado o TB).');
     }
 
-    /** Opciones del filtro de destino: sedes como "código - nombre". */
+    /**
+     * Opciones del filtro de destino: id de la sede → solo su código (se consulta el nombre pero
+     * no se muestra). Incluye sedes eliminadas para poder filtrar pendientes antiguos con ese destino.
+     */
     #[Computed]
     public function destinationOptions(): array
     {
@@ -128,12 +154,14 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
             ->all();
     }
 
+    /** Categorías del filtro: opciones de la característica pending_category (texto guardado en el pendiente). */
     #[Computed]
     public function categoryOptions(): array
     {
         return CharacteristicOption::forCharacteristicCode(Pending::CATEGORY_CHARACTERISTIC_CODE)->all();
     }
 
+    /** EPS del filtro: opciones de su característica (la EPS se guarda como texto, no como llave). */
     #[Computed]
     public function epsOptions(): array
     {
@@ -149,6 +177,7 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
         return new PendingImporter($user);
     }
 
+    /** Tras importar se limpia la selección y se recarga la tabla. */
     protected function afterImport(): void
     {
         $this->clearSelection();
@@ -166,6 +195,7 @@ new #[Layout('layouts.app')] #[Title('Pendientes')] class extends Component
         ];
     }
 
+    // Fila del Excel: a diferencia de la tabla, el destino sale como "código - nombre".
     /** @param Pending $row */
     protected function exportRow(Model $row): array
     {

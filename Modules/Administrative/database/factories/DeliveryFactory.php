@@ -10,7 +10,8 @@ use Modules\Administrative\App\Models\Delivery;
 use Modules\Administrative\App\Models\Requisition;
 
 /**
- * Entrega de hoy, sin confirmar.
+ * Entrega de hoy, sin confirmar (tabla `administrative_deliveries`), sin líneas (DeliveryItem).
+ * Las entregas reales las registra RequisitionDeliveries::deliver(), que además mueve el kardex.
  *
  * @extends Factory<Delivery>
  */
@@ -19,6 +20,9 @@ final class DeliveryFactory extends Factory
     protected $model = Delivery::class;
 
     /**
+     * Estado por defecto: entrega fechada hoy, de una requisición nueva y sin `received_at`
+     * (pendiente de recibido: bloquea crear y enviar requisiciones del empleado).
+     *
      * @return array<string, mixed>
      */
     public function definition(): array
@@ -29,7 +33,7 @@ final class DeliveryFactory extends Factory
         ];
     }
 
-    /** Ya confirmada por el empleado. */
+    /** Ya confirmada por el empleado (recibido ahora, sin novedad registrada). */
     public function received(): static
     {
         return $this->state(fn () => ['received_at' => now()]);

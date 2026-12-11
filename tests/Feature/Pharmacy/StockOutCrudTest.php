@@ -94,6 +94,46 @@ it('alterna el estado de los agotados seleccionados', function (): void {
     expect($stockOut->fresh()->status)->toBe(Status::Inactive);
 });
 
+it('no permite dos agotados activos con el mismo código genérico', function (): void {
+    $user = User::factory()->create()->givePermissionTo(['stock-outs-read', 'stock-outs-create', 'stock-outs-toggle']);
+    StockOut::factory()->create(['generic_code' => 'G777', 'status' => Status::Active]);
+    $copy = StockOut::factory()->create(['generic_code' => 'G777', 'status' => Status::Inactive]);
+
+    Livewire::actingAs($user)
+        ->test(StockOutFormModal::class)
+        ->dispatch('open-stock-out-create')
+        ->set('form.generic_code', 'G777')
+        ->set('form.generic_name', 'Acetaminofén')
+        ->set('form.product_name', 'Dolex 500 mg')
+        ->set('form.circular_number', 'C-002')
+        ->set('form.circular_date', now()->format('Y-m-d'))
+        ->call('save')
+        ->assertHasErrors(['form.generic_code']);
+
+    // Activar la copia inactiva tampoco se permite mientras el otro siga activo.
+    Livewire::actingAs($user)
+        ->test('pharmacy::pages.stock-out-index')
+        ->set('selected', [(string) $copy->id])
+        ->call('toggleSelected');
+
+    expect($copy->fresh()->status)->toBe(Status::Inactive)
+        ->and(StockOut::where('generic_code', 'G777')->count())->toBe(2);
+});
+
+it('al editar conserva la clasificación guardada aunque su opción ya no esté activa', function (): void {
+    $user = User::factory()->create()->givePermissionTo(['stock-outs-read', 'stock-outs-update']);
+    $stockOut = StockOut::factory()->create(['classification' => 'CLASIFICACION ANTIGUA']);
+
+    Livewire::actingAs($user)
+        ->test(StockOutFormModal::class)
+        ->dispatch('open-stock-out-edit', stockOutId: $stockOut->id)
+        ->set('form.circular_number', 'C-EDITADA')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($stockOut->fresh())->circular_number->toBe('C-EDITADA')->classification->toBe('CLASIFICACION ANTIGUA');
+});
+
 it('el botón Editar de la barra estándar abre la edición y limpia la selección', function (): void {
     $stockOut = StockOut::factory()->create();
 

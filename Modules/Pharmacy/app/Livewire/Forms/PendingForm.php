@@ -18,6 +18,10 @@ use Modules\Pharmacy\App\Models\Pending;
 /**
  * Formulario del encabezado de pendientes.
  * Solicitante y estado no se editan aquí: los asigna el servidor.
+ *
+ * Lo usa PendingFormModal; sus reglas (fieldRules) también las reutiliza PendingImporter.
+ * category, eps, contracting_modality e invoicing_method guardan el texto de la opción
+ * de característica, no un id.
  */
 final class PendingForm extends Form
 {
@@ -26,10 +30,12 @@ final class PendingForm extends Form
     // Pendiente en edición; null cuando se crea uno nuevo.
     public ?Pending $pending = null;
 
+    // Valor del enum PendingType: PD (Pedido), RQ (Requisiciones) o MI (Mensaje Interno).
     public string $type = '';
 
     public string $category = '';
 
+    // Id de la sede destino en texto (viene de un select); el modal lo inicia con la sede del usuario.
     public string $destination_id = '';
 
     public ?string $reason = null;
@@ -72,7 +78,9 @@ final class PendingForm extends Form
 
     /**
      * Reglas de los campos, compartidas con la importación masiva (PendingImporter).
+     * Solo type, category y destination_id son obligatorios; el resto es opcional.
      *
+     * @param  User  $actor  Usuario que guarda: define a qué sedes puede enviar el pendiente.
      * @param  Pending|null  $pending  Pendiente en edición: acepta sus valores ya guardados.
      * @return array<string, array<int, mixed>>
      */
@@ -126,6 +134,7 @@ final class PendingForm extends Form
 
     /**
      * Oficina Principal puede elegir cualquier destino; el resto de usuarios solo su propia sede.
+     * Sin sede asignada (service_point_id nulo) la lista queda vacía y ningún destino es válido.
      *
      * @return array<int, In>
      */
@@ -138,6 +147,7 @@ final class PendingForm extends Form
      * El valor debe ser una opción activa de la característica indicada.
      * Al editar también se acepta el valor ya guardado ($current), aunque su opción se haya
      * inactivado después, para no bloquear la edición de registros históricos.
+     * La comparación es exacta (distingue mayúsculas); el importador normaliza antes.
      */
     private static function characteristicRule(string $code, ?string $current): In
     {

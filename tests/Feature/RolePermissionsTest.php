@@ -23,7 +23,7 @@ it('asigna los permisos seleccionados a un rol', function () {
         ->set('matrix.users.read', true)
         ->set('matrix.users.create', true)
         ->call('save')
-        ->assertDispatched('role-permissions-saved')
+        ->assertHasNoErrors()
         ->assertSet('show', false);
 
     $role->refresh();
@@ -86,7 +86,7 @@ it('crea los permisos del catálogo que aún no existen en la base al guardar', 
         ->set('matrix.company-settings.read', true)
         ->set('matrix.unknown-module.read', true)
         ->call('save')
-        ->assertDispatched('role-permissions-saved');
+        ->assertHasNoErrors();
 
     expect($role->refresh()->hasPermissionTo('company-settings-read'))->toBeTrue()
         ->and(Permission::where('name', 'unknown-module-read')->exists())->toBeFalse();

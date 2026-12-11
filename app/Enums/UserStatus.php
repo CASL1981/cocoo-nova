@@ -2,6 +2,10 @@
 
 namespace App\Enums;
 
+/**
+ * Estado de la cuenta de un usuario (users.status). Solo Active puede usar la aplicación: el middleware
+ * ensure.active (EnsureUserIsActive) cierra la sesión de un usuario Pending o Inactive en su siguiente petición.
+ */
 enum UserStatus: string
 {
     case Active = 'active';
@@ -28,7 +32,8 @@ enum UserStatus: string
     }
 
     /**
-     * Summary of options
+     * Opciones [valor => etiqueta] para selects y filtros del listado de usuarios.
+     *
      * @return string[]
      */
     public static function options(): array

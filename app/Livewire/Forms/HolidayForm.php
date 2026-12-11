@@ -19,10 +19,12 @@ final class HolidayForm extends Form
     // Festivo en edición; null cuando se crea uno nuevo.
     public ?Holiday $holiday = null;
 
+    // Fecha en formato Y-m-d (ej. 2026-12-08), como la entrega el campo de fecha.
     public string $date = '';
 
     public string $name = '';
 
+    /** Carga el festivo para editar. */
     public function setHoliday(Holiday $holiday): void
     {
         $this->holiday = $holiday;
@@ -30,7 +32,11 @@ final class HolidayForm extends Form
         $this->name = $holiday->name;
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Una sola fecha por festivo, contando los eliminados (para recuperarlo se restaura).
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [

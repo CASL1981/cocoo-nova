@@ -57,6 +57,15 @@ it('no carga nada si alguna fila es inválida', function (): void {
     expect(InventoryBalance::pluck('item')->all())->toBe(['1']);
 });
 
+it('rechaza la carga con un Disponible negativo e indica el ítem y el valor', function (): void {
+    InventoryBalance::factory()->create(['item' => '1']);
+
+    $result = app(ImportInventoryBalances::class)->execute(isplCsv(['2,OTRO,8,8', '55,AJUSTE,0,-3']), CarbonImmutable::today(), User::factory()->create());
+
+    expect($result->errors)->toBe(['Fila 3: el Disponible del ítem 55 es negativo (-3): corríjalo en el ERP y vuelva a generar el archivo. La carga no se aplicó.']);
+    expect(InventoryBalance::pluck('item')->all())->toBe(['1']);
+});
+
 it('rechaza un archivo sin las columnas del ERP', function (): void {
     $file = UploadedFile::fake()->createWithContent('otro.csv', "item,cantidad\n1,2");
 

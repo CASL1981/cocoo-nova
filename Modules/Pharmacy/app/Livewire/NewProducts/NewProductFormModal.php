@@ -29,6 +29,10 @@ use Modules\Shopping\App\Models\Product;
  *
  * Mientras se escribe el nombre muestra coincidencias del catálogo y de productos nuevos
  * ya asociados (primera barrera contra duplicados); el bloqueo definitivo está en SaveNewProduct.
+ *
+ * Eventos: escucha 'open-new-product-create' y 'open-new-product-edit' (parámetro
+ * newProductId), que emite x-table.actions de pharmacy::pages.new-product-index; al
+ * guardar emite 'new-product-saved' para que el listado se refresque.
  */
 final class NewProductFormModal extends Component
 {
@@ -39,6 +43,7 @@ final class NewProductFormModal extends Component
 
     public NewProductForm $form;
 
+    /** Abre el modal vacío para una solicitud nueva (permiso create de NewProductPolicy). */
     #[On('open-new-product-create')]
     public function openCreate(): void
     {
@@ -49,6 +54,10 @@ final class NewProductFormModal extends Component
         $this->form->destination_code = (string) $this->actor()->loadMissing('servicePoint')->servicePoint?->code;
     }
 
+    /**
+     * Abre la solicitud para editarla. La Policy update decide si se puede
+     * (solo Sin asignar, sin ítem asociado y de la sede del usuario u Oficina Principal).
+     */
     #[On('open-new-product-edit')]
     public function openEdit(int $newProductId): void
     {
@@ -88,6 +97,10 @@ final class NewProductFormModal extends Component
      * Coincidencias del nombre escrito (desde 3 caracteres).
      * catalog: productos activos ya codificados; linked: productos nuevos ya asociados a un ítem.
      *
+     * El texto se normaliza como normalized_name (sin tildes, mayúsculas, espacios simples)
+     * y se busca como "contiene"; máximo SUGGESTIONS_LIMIT por grupo. Solo informa, no bloquea.
+     * Ej.: "acetaminofén  500" → busca "%ACETAMINOFEN 500%".
+     *
      * @return array{catalog: array<int, string>, linked: array<int, string>}
      */
     #[Computed]
@@ -99,14 +112,17 @@ final class NewProductFormModal extends Component
             return ['catalog' => [], 'linked' => []];
         }
 
+        // % y _ escritos por el usuario se buscan como texto, no como comodines de LIKE.
+        $pattern = '%'.addcslashes($term, '%_\\').'%';
+
         $catalog = Product::query()->where('status', ProductStatus::Active)
-            ->where(fn (Builder $query) => $query->where('description', 'like', "%{$term}%")->orWhere('generic_name', 'like', "%{$term}%"))
+            ->where(fn (Builder $query) => $query->where('description', 'like', $pattern)->orWhere('generic_name', 'like', $pattern))
             ->orderBy('description')->limit(self::SUGGESTIONS_LIMIT)->get(['item', 'description'])
             ->map(fn (Product $product) => "{$product->item} - {$product->description}")
             ->values()->all();
 
         $linked = NewProduct::query()->with('product:id,item')->whereNotNull('product_id')
-            ->where('normalized_name', 'like', "%{$term}%")
+            ->where('normalized_name', 'like', $pattern)
             ->orderBy('product_name')->limit(self::SUGGESTIONS_LIMIT)->get(['id', 'product_name', 'product_id'])
             ->map(fn (NewProduct $newProduct) => "{$newProduct->product_name} → ítem {$newProduct->product?->item}")
             ->unique()->values()->all();
@@ -114,6 +130,11 @@ final class NewProductFormModal extends Component
         return ['catalog' => $catalog, 'linked' => $linked];
     }
 
+    /**
+     * Valida y guarda con SaveNewProduct. Los rechazos de negocio (duplicados por nombre)
+     * llegan como ValidationException y se muestran en su campo; un error de base de datos
+     * se registra en el log y se avisa con un toast sin cerrar el modal.
+     */
     public function save(SaveNewProduct $action): void
     {
         $newProduct = $this->form->newProduct;
@@ -147,6 +168,7 @@ final class NewProductFormModal extends Component
         return view('pharmacy::livewire.new-products.new-product-form-modal');
     }
 
+    /** Usuario autenticado (las rutas exigen sesión, nunca es null aquí). */
     private function actor(): User
     {
         /** @var User */

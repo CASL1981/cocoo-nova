@@ -9,6 +9,7 @@ use App\Livewire\Concerns\HasColumnVisibility;
 use App\Livewire\Concerns\HasSortableColumns;
 use App\Livewire\Concerns\Notifies;
 use App\Models\Process;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -24,12 +25,18 @@ use Livewire\WithPagination;
 /**
  * Procesos (áreas) de la organización y su director, quien aprueba las
  * requisiciones del módulo Administrativo.
+ *
+ * El director (o su reemplazo vigente) también aprueba las vinculaciones de proveedores
+ * de su proceso y, en Administrativo, las órdenes de compra. Tabla processes; permisos
+ * processes-*. Crear/editar en el modal de clase que emite `process-saved`.
  */
 new #[Layout('layouts.app')] #[Title('Procesos')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions,
         HasColumnFilters, HasColumnVisibility, ExportsRows, Notifies;
 
+    // Filtros, tamaño de página, columnas ocultas y orden recordados por usuario ({authId}).
+    // Vacío = no filtra; nombre con LIKE %valor%, estado exacto. Por defecto 10 filas, por nombre A→Z.
     #[Session(key: 'processes.index.filterName-{authId}')] public string $filterName = '';
     #[Session(key: 'processes.index.filterStatus-{authId}')] public string $filterStatus = '';
     #[Session(key: 'processes.index.perPage-{authId}')] public int $perPage = 10;
@@ -37,15 +44,30 @@ new #[Layout('layouts.app')] #[Title('Procesos')] class extends Component
     #[Session(key: 'processes.index.sortBy-{authId}')] public string $sortBy = 'name';
     #[Session(key: 'processes.index.sortDirection-{authId}')] public string $sortDirection = 'asc';
 
+    // Modelo y propiedad computada que usan las acciones masivas de HasBulkRowActions.
     protected function rowModelClass(): string { return Process::class; }
     protected function computedRowsProperty(): string { return 'processes'; }
 
+
+    /** Director se ordena por el nombre del usuario, no por su id (2026-12-10). */
+    protected function sortExpressions(): array
+    {
+        return ['director_id' => [
+            User::query()->select('name')->whereColumn('users.id', 'processes.director_id'),
+            User::query()->select('lastname')->whereColumn('users.id', 'processes.director_id'),
+        ]];
+    }
+
+    /** Exige processes-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', Process::class);
     }
 
-    /** Consulta base del listado y la exportación, incluidos los eliminados. */
+    /**
+     * Consulta base del listado y la exportación, incluidos los eliminados.
+     * Carga el director (solo id y nombres) y cuenta los usuarios del proceso en `users_count`.
+     */
     protected function baseQuery(): Builder
     {
         return $this->applyColumnFilters(
@@ -53,33 +75,44 @@ new #[Layout('layouts.app')] #[Title('Procesos')] class extends Component
         );
     }
 
+    /** Página actual: consulta base + orden; tamaño validado (10/25/50/100, si no 10). */
     #[Computed]
     public function processes(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Recalcula la página cuando el modal crea o edita un proceso. */
     #[On('process-saved')]
     public function refreshProcesses(): void
     {
         unset($this->processes);
     }
 
-    /** Sobrescribe la eliminación masiva para explicar por qué se omiten procesos. */
+    /**
+     * Sobrescribe la eliminación masiva para explicar por qué se omiten procesos.
+     * ProcessPolicy::delete solo deja eliminar con processes-delete y procesos sin uso (Process::usageReason());
+     * los demás seleccionados se omiten y se cuentan en el aviso.
+     */
     public function deleteSelected(): void
     {
         $this->runBulkAction('delete', fn (Process $row) => $row->delete(), 'eliminado(s)',
-            'tienen usuarios asignados (reasígnelos primero) o no tienes permiso.');
+            'están en uso (usuarios, reemplazos, cargos o requisiciones), son Gerencia, Administrativo o Comercial, o no tienes permiso: inactívalos.');
     }
 
     protected function exportFileName(): string { return 'procesos'; }
 
+    /** Encabezados = etiquetas de columns() en el mismo orden, más "Eliminado". */
     protected function exportHeadings(): array
     {
         return [...array_column($this->columns(), 'label'), 'Eliminado'];
     }
 
-    /** @param Process $row */
+    /**
+     * Una fila del Excel/CSV, en el orden de columns(); creado en formato Y-m-d.
+     *
+     * @param Process $row
+     */
     protected function exportRow(Model $row): array
     {
         return [
@@ -88,7 +121,11 @@ new #[Layout('layouts.app')] #[Title('Procesos')] class extends Component
         ];
     }
 
-    /** Fuente única de verdad: encabezado, filtro y exportación de cada columna. */
+    /**
+     * Fuente única de verdad: encabezado, filtro y exportación de cada columna.
+     * Director y Usuarios no se filtran; Director se ordena por el nombre del director (sortExpressions())
+     * y Usuarios por el conteo calculado.
+     */
     protected function columns(): array
     {
         return [

@@ -10,7 +10,8 @@ use App\Policies\Concerns\HasStandardModuleAbilities;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Autorización del catálogo de procesos.
+ * Autorización del catálogo de procesos (Utilidades → Procesos, permisos processes-*).
+ * Regla extra: no se elimina un proceso en uso (Process::usageReason()).
  */
 final class ProcessPolicy
 {
@@ -20,10 +21,12 @@ final class ProcessPolicy
 
     protected string $module = 'processes';
 
-    /** Un proceso con usuarios asignados no se elimina: primero se reasignan. */
+    /**
+     * Un proceso en uso no se elimina (2026-12-10): usuarios, reemplazos, cargos, requisiciones o prórrogas
+     * (incluidos eliminados), ni los que el sistema busca por nombre. Se inactiva en su lugar.
+     */
     public function delete(User $actor, Model $model): bool
     {
-        /** @var Process $model */
-        return $this->standardDelete($actor, $model) && ! $model->users()->exists();
+        return $this->standardDelete($actor, $model) && $model instanceof Process && $model->usageReason() === null;
     }
 }

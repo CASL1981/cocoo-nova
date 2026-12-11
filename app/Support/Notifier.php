@@ -17,7 +17,14 @@ use Throwable;
  */
 final class Notifier
 {
-    /** @param iterable<User|null> $users */
+    /**
+     * Envía el aviso a cada usuario, uno por uno y en la misma petición (sendNow: sin cola). Los null y los
+     * repetidos (mismo id) se omiten, así se puede pasar director + reemplazos + gestores sin depurar antes.
+     * El canal mail solo se agrega si el aviso trae caso de MailNotification y MailPreferences::wants() lo
+     * permite (SystemNotice::via()). Un error de un usuario no detiene a los demás.
+     *
+     * @param  iterable<User|null>  $users
+     */
     public static function send(iterable $users, SystemNotice $notice): void
     {
         $sent = [];

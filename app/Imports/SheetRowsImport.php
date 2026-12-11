@@ -23,6 +23,9 @@ final class SheetRowsImport implements ToArray, WithCalculatedFormulas, WithHead
     public array $rows = [];
 
     /**
+     * El paquete entrega aquí la hoja completa ya con encabezados como claves; se guarda
+     * reindexada desde 0 (índice 0 = fila 2 del archivo).
+     *
      * @param  array<int, array<string|int, mixed>>  $array
      */
     public function array(array $array): void
@@ -32,6 +35,10 @@ final class SheetRowsImport implements ToArray, WithCalculatedFormulas, WithHead
 
     /**
      * Lee una sola hoja del archivo (Excel o CSV).
+     *
+     * WithCalculatedFormulas entrega el resultado de las fórmulas, no su texto. Un CSV tiene
+     * una sola hoja (índice 0). Si el archivo no es legible el paquete lanza la excepción, que
+     * ImportRows convierte en mensaje.
      *
      * @param  string|null  $sheet  Nombre de la hoja; null toma la primera.
      * @return list<array<string|int, mixed>>

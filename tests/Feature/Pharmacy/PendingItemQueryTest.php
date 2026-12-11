@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Modules\Pharmacy\App\Actions\AssignSentQuantity;
 use Modules\Pharmacy\App\Enums\PendingItemStatus;
@@ -49,6 +50,8 @@ it('corrige el enviado de un Cumplido a Parcial y devuelve la diferencia al sald
         'product_id' => $item->product_id, 'generic_code' => 'G1', 'available_quantity' => 50, 'assigned_quantity' => 10,
         'created_at' => now()->subHour(),
     ]);
+    // Los 10 enviados se descontaron de esta carga.
+    $item->update(['load_assigned_quantity' => 10, 'load_assigned_at' => $balance->created_at]);
 
     Livewire::actingAs(userWith(['pendings-read', 'inventory-balances-reverse']))
         ->test('pharmacy::pages.pending-item-query')
@@ -87,6 +90,42 @@ it('no devuelve saldo si la asignación es anterior a la carga vigente', functio
     app(AssignSentQuantity::class)->correct($item, 4);
 
     expect($balance->refresh()->assigned_quantity)->toBe(3);
+});
+
+it('al corregir solo devuelve lo que el ítem descontó de la carga vigente', function (): void {
+    // 10 enviados antes de la carga vigente (ya los reflejó el ERP) y 2 después.
+    $item = fulfilledItem(['quantity' => 20, 'send_quantity' => 10, 'status' => PendingItemStatus::Partial]);
+    $balance = InventoryBalance::factory()->create(['product_id' => $item->product_id, 'generic_code' => 'G1', 'available_quantity' => 50, 'assigned_quantity' => 7]);
+    $action = app(AssignSentQuantity::class);
+
+    $action->assign($item, 2);
+    expect($balance->refresh()->assigned_quantity)->toBe(9)
+        ->and($item->refresh()->load_assigned_quantity)->toBe(2);
+
+    $action->correct($item, 0);
+
+    // Se devuelven 2, no 12: las 7 unidades asignadas por otros ítems siguen descontadas.
+    expect($balance->refresh()->assigned_quantity)->toBe(7)
+        ->and($item->refresh()->load_assigned_quantity)->toBe(0);
+});
+
+it('no corrige el enviado de un ítem con TB', function (): void {
+    $item = fulfilledItem(['doc_number' => '123']);
+
+    expect(fn () => app(AssignSentQuantity::class)->correct($item, 5))
+        ->toThrow(ValidationException::class, 'quítelo antes de corregir');
+    expect($item->refresh()->send_quantity)->toBe(10);
+});
+
+it('no muestra los ítems de pendientes eliminados, con o sin filtros', function (): void {
+    $deleted = fulfilledItem(['generic_name' => 'ITEM DE PENDIENTE ELIMINADO']);
+    $deleted->pending->delete();
+    fulfilledItem(['generic_name' => 'ITEM VISIBLE']);
+
+    Livewire::actingAs(userWith('pendings-read'))
+        ->test('pharmacy::pages.pending-item-query')
+        ->assertSee('ITEM VISIBLE')
+        ->assertDontSee('ITEM DE PENDIENTE ELIMINADO');
 });
 
 it('exige inventory-balances-reverse para corregir', function (): void {

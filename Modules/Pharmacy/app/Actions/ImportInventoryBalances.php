@@ -25,22 +25,37 @@ use PhpOffice\PhpSpreadsheet\Exception as SpreadsheetException;
  * - Los ítems se homologan con el catálogo por shopping_products.item; los que no
  *   existen se guardan sin producto y no se cruzan con los pendientes.
  * - Todo o nada: si alguna fila es inválida no se carga nada. La carga reemplaza por
- *   completo la anterior, con lo que lo asignado (assigned_quantity) vuelve a cero.
+ *   completo la anterior, con lo que lo asignado (assigned_quantity) vuelve a cero
+ *   (el archivo nuevo del ERP ya refleja lo que se despachó antes).
+ *
+ * Ej.: ítem 501 en tres filas con Disponible 10, 0 y 5 → una fila con available_quantity 15.
+ *
+ * La usa la pantalla inventory-balances.index (permiso inventory-balances-import).
  */
 final class ImportInventoryBalances
 {
-    /** Columnas del ERP, tal como quedan tras el formateador de encabezados (slug). */
+    /** Columnas del ERP, tal como quedan tras el formateador de encabezados (slug): "ProductId" → "productid". */
     private const ITEM_COLUMN = 'productid';
 
+    /** Nombre del ítem en el ERP; opcional, solo informativo. */
     private const NAME_COLUMN = 'productname';
 
     private const AVAILABLE_COLUMN = 'disponible';
 
+    /** Tope de mensajes de error mostrados; el resto se resume en "… y N error(es) más". */
     private const MAX_ERRORS = 100;
 
+    /** La fila 1 es el encabezado: el índice 0 de los datos es la fila 2 del archivo. */
     private const FIRST_DATA_ROW = 2;
 
-    /** Devuelve en created la cantidad de ítems cargados. */
+    /**
+     * Lee, valida y reemplaza la carga vigente.
+     *
+     * $cutOffDate es la fecha de corte del archivo del ERP (informativa, se guarda en cada fila).
+     * Errores de lectura, columnas faltantes, filas inválidas o un archivo sin ítems con
+     * disponible > 0 devuelven el ImportResult con errores y no modifican la carga vigente.
+     * Si todo es válido, devuelve en created la cantidad de ítems cargados.
+     */
     public function execute(string|UploadedFile $file, CarbonImmutable $cutOffDate, User $actor): ImportResult
     {
         try {
@@ -78,6 +93,10 @@ final class ImportInventoryBalances
     /**
      * Valida cada fila y suma el disponible por ítem.
      *
+     * Reglas por fila: ProductId entero > 0 y Disponible entero ≥ 0 (un Disponible negativo
+     * rechaza todo el archivo con un mensaje que indica el ítem y el valor). Devuelve [totales por ítem, primer nombre leído por ítem
+     * (máx. 255 caracteres), errores "Fila N: ..."].
+     *
      * @param  list<array<string|int, mixed>>  $rows
      * @return array{0: array<int, int>, 1: array<int, string|null>, 2: list<string>}
      */
@@ -102,8 +121,11 @@ final class ImportInventoryBalances
             if ($item === null || $item <= 0) {
                 $messages[] = 'el ProductId debe ser un número entero.';
             }
-            if ($available === null || $available < 0) {
+            if ($available === null) {
                 $messages[] = 'el Disponible debe ser un número entero mayor o igual a cero.';
+            } elseif ($available < 0) {
+                // Un negativo rechaza la carga completa (decisión del 2026-12-09) y se indica cuál es para corregirlo en el ERP.
+                $messages[] = 'el Disponible del ítem '.($item ?? '?')." es negativo ({$available}): corríjalo en el ERP y vuelva a generar el archivo. La carga no se aplicó.";
             }
 
             foreach ($messages as $message) {
@@ -127,7 +149,10 @@ final class ImportInventoryBalances
         return [$totals, $names, $errors];
     }
 
-    /** Entero desde la celda (Excel entrega 10 o 10.0); null si no es un entero. */
+    /**
+     * Entero desde la celda (Excel entrega 10 o 10.0); null si no es un entero.
+     * Acepta textos como "10", "-3" o "10.00"; rechaza "10.5", "1.000" o vacío.
+     */
     private function integerValue(mixed $value): ?int
     {
         if (is_int($value)) {
@@ -147,6 +172,12 @@ final class ImportInventoryBalances
 
     /**
      * Reemplaza la carga vigente por la nueva dentro de una transacción.
+     *
+     * Homologa cada ítem con shopping_products.item (comparación exacta como texto, en
+     * bloques de 1.000 para no exceder el límite de parámetros) y copia su generic_code;
+     * sin coincidencia, product_id y generic_code quedan en null (no suman al saldo).
+     * Todas las filas nacen con assigned_quantity 0 y el mismo created_at, que
+     * AssignSentQuantity usa como fecha de la carga vigente. Inserta en bloques de 500.
      *
      * @param  array<int, int>  $totals
      * @param  array<int, string|null>  $names

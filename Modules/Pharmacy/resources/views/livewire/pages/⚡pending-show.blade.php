@@ -28,14 +28,20 @@ use Modules\Shopping\App\Models\Product;
  * Los ítems se agregan y editan en el formulario en línea mientras el pendiente
  * esté Activo, o se importan desde Excel/CSV (permiso pendings-import); la asignación
  * de cantidades enviadas y TB vive en otra pantalla.
+ *
+ * Ruta pendings.show. Reglas al guardar (PendingItemForm + SavePendingItem): genérico activo,
+ * sin repetir el mismo genérico en el mismo pendiente y C.C.; si el genérico tiene un agotado
+ * activo el ítem queda Agotado con su número de circular. Los ítems se eliminan físicamente.
  */
 new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Component
 {
     use ImportsRows, Notifies;
 
+    /** Pendiente abierto (encabezado); viene de la ruta y el cliente no puede cambiarlo. */
     #[Locked]
     public Pending $pending;
 
+    /** Formulario en línea del ítem: vacío = agregar; con item = editar (setItem). */
     public PendingItemForm $form;
 
     // Textos de los buscadores; el valor real vive en el formulario.
@@ -43,6 +49,10 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
 
     public string $destinationSearch = '';
 
+    /**
+     * Exige poder ver el pendiente (Policy view) y precarga destino y datos del solicitante
+     * (sede, rol, proceso) que muestra el encabezado; deja el formulario listo para agregar.
+     */
     public function mount(Pending $pending): void
     {
         Gate::authorize('view', $pending);
@@ -60,14 +70,20 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
             ->each(fn (PendingItem $item) => $item->setRelation('pending', $this->pending));
     }
 
-    /** El usuario puede agregar ítems: pendiente activo, permiso de editar y regla de sede. */
+    /**
+     * El usuario puede agregar ítems: pendiente activo, permiso de editar y regla de sede.
+     * Solo controla qué se muestra; cada acción vuelve a autorizar en el servidor.
+     */
     #[Computed]
     public function canManage(): bool
     {
         return Gate::allows('create', [PendingItem::class, $this->pending]);
     }
 
-    /** Solo Oficina Principal puede registrar un C.C. distinto al del encabezado. */
+    /**
+     * Solo Oficina Principal puede registrar un C.C. distinto al del encabezado.
+     * Las demás sedes usan siempre el destino del pendiente (lo valida PendingItemForm con Rule::in).
+     */
     #[Computed]
     public function choosesDestination(): bool
     {
@@ -83,6 +99,8 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
      * El catálogo tiene varias presentaciones por genérico: se agrupa por nombre + código
      * (el código es el que se cruza con los agotados) y el valor es el producto representativo
      * (menor id). Si un nombre tiene varios códigos se muestra el código para distinguirlos.
+     * Ej.: "ACETAMINOFEN" con códigos 100 y 200 → "ACETAMINOFEN · Cód. 100" y "ACETAMINOFEN · Cód. 200".
+     * Máximo 20 resultados; con un producto ya elegido no busca.
      *
      * @return array<int, string>
      */
@@ -116,6 +134,7 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
 
     /**
      * Sedes activas por código o nombre, para Oficina Principal.
+     * Clave = código de sede (el ítem guarda destination_code, no el id). Máximo 20 resultados.
      *
      * @return array<string, string>
      */
@@ -149,6 +168,7 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
         $this->form->destination_code = trim($value);
     }
 
+    /** Fija el producto representativo elegido (solo activos; 404 si no) y muestra su genérico. */
     public function selectProduct(string $productId): void
     {
         $product = Product::query()->where('status', ProductStatus::Active)->findOrFail($productId);
@@ -157,13 +177,18 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
         $this->productSearch = $product->generic_name;
     }
 
+    /** Fija el C.C. elegido; su existencia y alcance por sede se validan al guardar. */
     public function selectDestination(string $code): void
     {
         $this->form->destination_code = $code;
         $this->destinationSearch = $code;
     }
 
-    /** Agrega o actualiza el ítem del formulario. */
+    /**
+     * Agrega o actualiza el ítem del formulario.
+     * Con ítem en edición exige Policy update; si no, create sobre este pendiente.
+     * payload() valida en el servidor; SavePendingItem aplica la regla de agotados.
+     */
     public function save(SavePendingItem $action): void
     {
         $item = $this->form->item;
@@ -179,6 +204,10 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
         unset($this->items);
     }
 
+    /**
+     * Carga un ítem de ESTE pendiente en el formulario (otro id → 404). El producto no se cambia
+     * al editar: para corregirlo se elimina el ítem y se agrega el correcto.
+     */
     public function editItem(int $itemId): void
     {
         $item = $this->pending->items()->findOrFail($itemId);
@@ -189,6 +218,10 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
         $this->destinationSearch = $item->destination_code;
     }
 
+    /**
+     * Elimina definitivamente un ítem de este pendiente (sin SoftDeletes). Si era el que se
+     * estaba editando, el formulario vuelve a modo agregar.
+     */
     public function deleteItem(int $itemId): void
     {
         $item = $this->pending->items()->findOrFail($itemId);
@@ -220,17 +253,20 @@ new #[Layout('layouts.app')] #[Title('Ítems del pendiente')] class extends Comp
         Gate::authorize('create', [PendingItem::class, $this->pending]);
     }
 
+    /** Tras importar se limpia el formulario y se recarga la lista de ítems. */
     protected function afterImport(): void
     {
         $this->resetItemForm();
         unset($this->items);
     }
 
+    /** Descarta la edición en curso. */
     public function cancelEdit(): void
     {
         $this->resetItemForm();
     }
 
+    /** Formulario en modo agregar con el C.C. por defecto = destino del encabezado. */
     private function resetItemForm(): void
     {
         $this->form->setPending($this->pending);

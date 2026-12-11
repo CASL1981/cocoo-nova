@@ -226,7 +226,8 @@
                                            select="selectActivity" :results="$this->activityResults" placeholder="Código o actividad (ej. 4645)" />
                 </div>
                 <div class="col-md-6">
-                    <x-forms.input name="form.economic_activity_description" id="provider-activity-description" label="Descripción de la actividad" />
+                    <x-forms.input name="form.economic_activity_description" id="provider-activity-description" label="Descripción de la actividad" readonly
+                                   hint="Se toma del CIIU elegido." />
                 </div>
             </x-forms.section>
 

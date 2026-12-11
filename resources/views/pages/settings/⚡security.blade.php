@@ -14,27 +14,45 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Layout;
 
+/**
+ * Mi cuenta → Seguridad (ruta security.edit, middleware 'auth', 'verified' y 'password.confirm' de Fortify:
+ * exige haber confirmado la contraseña recientemente). Cambio de contraseña, doble factor (2FA de Fortify) y
+ * llaves de acceso (passkeys). Todo recae sobre el usuario autenticado; no usa permisos de Spatie.
+ */
 new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class extends Component {
     use PasswordValidationRules;
 
+    // Campos del cambio de contraseña. Se vacían siempre tras guardar o fallar la validación, para no
+    // conservar contraseñas en el estado del componente.
     public string $current_password = '';
     public string $password = '';
     public string $password_confirmation = '';
 
-    public bool $canManageTwoFactor;
+    // True si Fortify tiene habilitada la gestión del doble factor (Features::canManageTwoFactorAuthentication).
+    // Las tres banderas las fija solo el servidor (#[Locked]): el navegador no puede alterarlas.
+    #[Locked]
+    public bool $canManageTwoFactor = false;
 
-    public bool $twoFactorEnabled;
+    // Estado actual del 2FA del usuario (false si la gestión del 2FA está deshabilitada).
+    #[Locked]
+    public bool $twoFactorEnabled = false;
 
-    public bool $requiresConfirmation;
+    // True si Fortify exige confirmar el 2FA con un código antes de activarlo (opción 'confirm').
+    #[Locked]
+    public bool $requiresConfirmation = false;
 
+    // True si la gestión de llaves de acceso está habilitada.
     #[Locked]
     public bool $canManagePasskeys;
 
+    // Llaves del usuario ya formateadas para la vista (id, nombre, autenticador, fechas relativas).
     #[Locked]
     public array $passkeys = [];
 
+    // Visibilidad del modal de confirmación para eliminar una llave.
     public bool $showDeleteModal = false;
 
+    // Llave que se va a eliminar: la asigna solo el servidor en confirmDelete() (por eso #[Locked]).
     #[Locked]
     public ?int $deletingPasskeyId = null;
 
@@ -42,7 +60,10 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     public string $deletingPasskeyName = '';
 
     /**
-     * Mount the component.
+     * Prepara el estado de 2FA y llaves de acceso.
+     * Si Fortify exige confirmación y el usuario dejó una activación de 2FA a medias (secreto generado pero
+     * two_factor_confirmed_at nulo), la desactiva: así cada visita parte de un estado limpio y no queda un 2FA
+     * "activo" que el usuario nunca confirmó.
      */
     public function mount(DisableTwoFactorAuthentication $disableTwoFactorAuthentication): void
     {
@@ -65,7 +86,11 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     }
 
     /**
-     * Update the password for the currently authenticated user.
+     * Cambia la contraseña del usuario autenticado.
+     * Reglas: la actual es obligatoria y debe coincidir (regla current_password); la nueva es obligatoria,
+     * cumple Password::default() (PasswordPolicy: mínimo 8, mayúscula, minúscula, número y carácter especial)
+     * y debe coincidir con password_confirmation. Si la validación falla, vacía los tres campos y relanza el
+     * error. La contraseña se guarda en texto y el cast 'hashed' del modelo User la cifra.
      */
     public function updatePassword(): void
     {
@@ -80,9 +105,12 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
             throw $e;
         }
 
-        Auth::user()->update([
-            'password' => $validated['password'],
-        ]);
+        $user = Auth::user();
+        $user->password = $validated['password'];
+        // Una contraseña elegida por el usuario reemplaza cualquier clave temporal pendiente de cambio
+        // (must_change_password no es asignable en bloque a propósito: se fija aquí y en el cambio obligatorio).
+        $user->must_change_password = false;
+        $user->save();
 
         $this->reset('current_password', 'password', 'password_confirmation');
 
@@ -91,7 +119,9 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     }
 
     /**
-     * Load the user's passkeys.
+     * Carga las llaves de acceso del usuario, de la más reciente a la más antigua, con fechas relativas
+     * (ej. "hace 3 días"; last_used_at_diff = null si nunca se ha usado). El autenticador se deriva de la
+     * columna credential, que se selecciona solo para eso y no se envía a la vista.
      */
     public function loadPasskeys(): void
     {
@@ -110,7 +140,8 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     }
 
     /**
-     * Show the delete confirmation modal.
+     * Abre el modal de confirmación para eliminar una llave. Busca la llave solo entre las del usuario
+     * autenticado (404 si es ajena o no existe), así nadie puede apuntar a la llave de otro.
      */
     public function confirmDelete(int $passkeyId): void
     {
@@ -122,7 +153,8 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     }
 
     /**
-     * Delete the passkey.
+     * Elimina la llave confirmada en el modal (sin id elegido no hace nada). Vuelve a verificar que pertenezca al
+     * usuario, la borra con la acción DeletePasskey, cierra el modal y recarga la lista.
      */
     public function deletePasskey(DeletePasskey $deletePasskey): void
     {
@@ -139,7 +171,7 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     }
 
     /**
-     * Close the delete confirmation modal.
+     * Cierra el modal de eliminación y olvida la llave elegida.
      */
     public function closeDeleteModal(): void
     {
@@ -149,19 +181,24 @@ new #[Layout('layouts.app')] #[Title('Configuración de seguridad')] class exten
     }
 
     /**
-     * Handle the two-factor authentication enabled event.
+     * Escucha 'two-factor-enabled', que emite el modal de activación (two-factor-setup-modal) al terminar,
+     * para mostrar el 2FA como activo sin recargar la página.
      */
     #[On('two-factor-enabled')]
     public function onTwoFactorEnabled(): void
     {
-        $this->twoFactorEnabled = true;
+        // Se relee del usuario: el evento solo avisa, no decide el estado.
+        $this->twoFactorEnabled = auth()->user()->hasEnabledTwoFactorAuthentication();
     }
 
     /**
-     * Disable two-factor authentication for the user.
+     * Desactiva el doble factor del usuario autenticado (Fortify borra el secreto, los códigos de recuperación
+     * y la fecha de confirmación). Solo si la gestión del 2FA está habilitada (403 si no).
      */
     public function disable(DisableTwoFactorAuthentication $disableTwoFactorAuthentication): void
     {
+        abort_unless(Features::canManageTwoFactorAuthentication(), 403);
+
         $disableTwoFactorAuthentication(auth()->user());
 
         $this->twoFactorEnabled = false;

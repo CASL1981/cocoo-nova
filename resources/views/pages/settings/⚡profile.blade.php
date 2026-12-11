@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Attributes\Layout;
 use Illuminate\Support\Facades\Storage;
@@ -15,22 +16,34 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use App\Models\ServicePoint;
 use Illuminate\Validation\Rule;
 
+/**
+ * Mi cuenta → Perfil (ruta profile.edit, solo middleware 'auth'): cada usuario edita sus propios datos
+ * (nombre, correo y foto) y su preferencia de sede para los pendientes de farmacia. No usa permisos de
+ * Spatie: todas las acciones recaen sobre Auth::user(), nunca sobre otro usuario.
+ */
 new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends Component {
 
     use ProfileValidationRules;
     use WithFileUploads;
 
+    // Foto nueva subida temporalmente por Livewire; null = no ha elegido archivo.
     public ?TemporaryUploadedFile $photo = null;
 
+    // Nombre editable (se carga en mount()). El correo solo se muestra: identifica al usuario (inicio de
+    // sesión, avisos, historial de requisiciones) y solo lo cambia un administrador en Usuarios (2026-12-10).
     public string $name = '';
+
+    #[Locked]
     public string $email = '';
 
-    // Sede preferida para visualizar pendientes de farmacia; vacío = todas las sedes.
+    // Sede preferida para visualizar pendientes de farmacia; vacío = todas las sedes. Se maneja como texto
+    // porque el select envía cadenas; users.pending_service_point_id null se convierte en ''. Es preferencia
+    // de visualización (scope Pending::visibleTo()), no una restricción de seguridad.
     public string $pendingServicePointId = '';
 
 
     /**
-     * Mount the component.
+     * Carga en el formulario los datos actuales del usuario autenticado.
      */
     public function mount(): void
     {
@@ -41,6 +54,8 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
 
     /**
      * Guarda la preferencia de visualización de pendientes de farmacia.
+     * Acepta vacío (todas las sedes) o el id de una sede no eliminada; '' se guarda como null.
+     * 'pending-preference-updated' muestra la confirmación en la vista.
      */
     public function updatePendingPreference(): void
     {
@@ -55,7 +70,10 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
         $this->dispatch('pending-preference-updated');
     }
 
-    /** Sedes disponibles como "código - nombre". */
+    /**
+     * Sedes disponibles como "código - nombre", ordenadas por código (texto). Ej.: [1 => '1 - Oficina Principal'].
+     * Incluye sedes inactivas; las eliminadas quedan fuera por SoftDeletes.
+     */
     #[Computed]
     public function servicePointOptions(): array
     {
@@ -65,28 +83,26 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
     }
 
     /**
-     * Update the profile information for the currently authenticated user.
+     * Actualiza el nombre del usuario autenticado (obligatorio, hasta 255 caracteres; ProfileValidationRules).
+     * El correo no se cambia aquí (decisión del 2026-12-10): lo administra Usuarios.
      */
     public function updateProfileInformation(): void
     {
         $user = Auth::user();
 
-        $validated = $this->validate($this->profileRules($user->id));
+        $validated = $this->validate(['name' => $this->nameRules()]);
 
-        $user->fill($validated);
-
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
-        }
-
-        $user->save();
+        $user->update(['name' => $validated['name']]);
 
         // Comentario de usuario actualizado, se puede usar un toast para notificar al usuario
         //
     }
 
     /**
-     * Update the profile photo for the currently authenticated user.
+     * Reemplaza la foto de perfil del usuario autenticado.
+     * Acepta imágenes jpg, jpeg, png o webp de máximo 2048 KB (2 MB). La nueva se guarda en el disco public
+     * (carpeta profile-photos) y, solo después de actualizar el usuario, se borra el archivo anterior para no
+     * dejar huérfanos. Al final limpia el archivo temporal.
      */
     public function updateProfilePhoto(): void
     {
@@ -112,7 +128,9 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
     }
 
     /**
-     * Send an email verification notification to the current user.
+     * Reenvía el enlace de verificación de correo al usuario autenticado.
+     * Si ya está verificado no envía nada y lo redirige a la página pretendida (por defecto, Inicio).
+     * El mensaje flash 'verification-link-sent' muestra el aviso "enlace enviado" en la vista.
      */
     public function resendVerificationNotification(): void
     {
@@ -129,12 +147,17 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
         Session::flash('status', 'verification-link-sent');
     }
 
+    /** True si el modelo User exige verificar el correo (MustVerifyEmail) y este aún no está verificado. */
     #[Computed]
     public function hasUnverifiedEmail(): bool
     {
         return Auth::user() instanceof MustVerifyEmail && !Auth::user()->hasVerifiedEmail();
     }
 
+    /**
+     * True si se puede mostrar la opción de eliminar la cuenta: cuando User no exige verificación de correo o,
+     * si la exige, cuando el correo ya está verificado. (instanceof tiene mayor precedencia que "!".)
+     */
     #[Computed]
     public function showDeleteUser(): bool
     {
@@ -148,7 +171,7 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
         {{ __('Profile settings') }}
     </h4>
 
-    <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Actualiza tu foto, nombre y dirección de correo electrónico')">
+    <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Actualiza tu foto, tu nombre y tus preferencias')">
 
         {{-- Formulario de actualización de la foto del perfil --}}
         <x-forms.section title="Foto de perfil" icon="bi-camera" class="mb-4">
@@ -201,7 +224,8 @@ new #[Layout('layouts.app')] #[Title('Configuración del perfil')] class extends
 
             {{-- Correo electrónico --}}
             <div class="col-md-6">
-                <x-forms.input name="email" type="email" :label="__('Email')" required autocomplete="email" />
+                <x-forms.input name="email" type="email" :label="__('Email')" readonly
+                               hint="Lo cambia un administrador en Usuarios." />
 
 
                 {{-- Correo no verificado --}}

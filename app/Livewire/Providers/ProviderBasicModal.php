@@ -36,12 +36,17 @@ use Modules\Administrative\App\Models\EvaluationCriterion;
  * registrar, si la identificación ya existe ofrece "Vincular a mi proceso"; si el proveedor
  * necesita el formato completo, pasa al modal del FO-300-01.
  *
+ * Eventos que escucha: open-provider-basic-create, open-provider-basic-edit (linkageId).
+ * Eventos que emite: provider-saved (refresca listado/detalle) y open-provider-create (cambia al
+ * modal del FO-300-01). Autoriza con ProviderLinkagePolicy: create (por scope) y updateBasic.
+ *
  * @property-read Provider|null $existingProvider
  */
 final class ProviderBasicModal extends Component
 {
     use ManagesModal, Notifies;
 
+    // Valor de ProviderScope de la pantalla que incluye el modal; lo fija el servidor en mount().
     #[Locked]
     public string $scope;
 
@@ -51,11 +56,13 @@ final class ProviderBasicModal extends Component
     #[Locked]
     public ?int $existingProviderId = null;
 
+    /** Recibe el scope de la pantalla; ProviderScope::from() rechaza valores desconocidos. */
     public function mount(string $scope): void
     {
         $this->scope = ProviderScope::from($scope)->value;
     }
 
+    /** Abre el modal vacío para registrar un proveedor básico. Exige el permiso {slug}-create del scope. */
     #[On('open-provider-basic-create')]
     public function openCreate(): void
     {
@@ -63,6 +70,10 @@ final class ProviderBasicModal extends Component
         $this->openModal();
     }
 
+    /**
+     * Abre la edición de los datos básicos de una vinculación de este scope (findOrFail evita
+     * editar la de otro proceso). Autoriza updateBasic: sin formato vigente, en trámite ni rechazado.
+     */
     #[On('open-provider-basic-edit')]
     public function openEdit(int $linkageId): void
     {
@@ -74,6 +85,7 @@ final class ProviderBasicModal extends Component
         $this->form->setProvider($linkage->provider, $linkage);
     }
 
+    /** Limpia formulario, proveedor existente detectado y errores al abrir o cerrar. */
     protected function resetModalState(): void
     {
         $this->form->reset();
@@ -88,7 +100,10 @@ final class ProviderBasicModal extends Component
         $this->dispatch('open-provider-create');
     }
 
-    /** Al cambiar el tipo de persona se propone su primer tipo de documento válido. */
+    /**
+     * Al cambiar el tipo de persona, si el documento actual no es válido para él se propone uno
+     * por defecto: CC para natural y NIT para jurídica. Si sigue siendo válido, se conserva.
+     */
     public function updatedFormPersonType(): void
     {
         $types = array_map(fn (IdentityDocumentType $type) => $type->value, $this->form->personType()->documentTypes());
@@ -100,12 +115,17 @@ final class ProviderBasicModal extends Component
         }
     }
 
+    /** Al cambiar el departamento se limpia el municipio (pertenecía al departamento anterior). */
     public function updatedFormDepartmentId(): void
     {
         $this->form->municipality_id = null;
     }
 
-    /** Detecta si la identificación ya es de un proveedor (solo al registrar). */
+    /**
+     * Detecta si la identificación ya es de un proveedor (solo al registrar): guarda su id para
+     * ofrecer "Vincular a mi proceso" en lugar de crear un duplicado. Busca coincidencia exacta,
+     * sin espacios alrededor; los proveedores eliminados no aparecen (scope de SoftDeletes).
+     */
     public function updatedFormIdentification(): void
     {
         if ($this->form->provider !== null) {
@@ -116,13 +136,17 @@ final class ProviderBasicModal extends Component
         $this->existingProviderId = $identification === '' ? null : Provider::where('identification', $identification)->value('id');
     }
 
+    /** Proveedor detectado por la identificación, con sus vinculaciones; null si no hay coincidencia. */
     #[Computed]
     public function existingProvider(): ?Provider
     {
         return $this->existingProviderId ? Provider::with('linkages')->find($this->existingProviderId) : null;
     }
 
-    /** El proveedor existente ya tiene una vinculación vigente con este proceso. */
+    /**
+     * El proveedor existente ya tiene una vinculación vigente con este proceso: cualquier estado
+     * salvo Rechazada (Pendiente, Activa o Inactiva) impide volver a vincularlo.
+     */
     #[Computed]
     public function alreadyLinked(): bool
     {
@@ -130,7 +154,11 @@ final class ProviderBasicModal extends Component
             ->contains(fn (ProviderLinkage $linkage) => $linkage->scope === $this->scopeEnum() && $linkage->status !== ProviderLinkageStatus::Rejected);
     }
 
-    /** Vincula el proveedor existente a este proceso y abre su detalle. */
+    /**
+     * Vincula el proveedor existente a este proceso (ProviderWorkflow::link, con el criterio
+     * FO-400-37 elegido) y navega a su detalle. Autoriza create del scope. Los errores de
+     * validación se muestran en el criterio o, para cualquier otro, en la identificación.
+     */
     public function linkExisting(ProviderWorkflow $workflow): void
     {
         Gate::authorize('create', [ProviderLinkage::class, $this->scopeEnum()]);
@@ -149,14 +177,22 @@ final class ProviderBasicModal extends Component
         $this->redirectRoute("{$this->scopeEnum()->module()}.show", ['linkage' => $linkage->id], navigate: true);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Departamentos activos de Colombia, más el ya elegido aunque esté inactivo.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function departments(): array
     {
         return GeographicLocation::childOptions(GeographicLevel::Department, GeographicLocation::colombiaId(), $this->form->department_id);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Ciudades activas del departamento elegido, más la ya guardada.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function municipalities(): array
     {
@@ -164,16 +200,23 @@ final class ProviderBasicModal extends Component
     }
 
     /**
-     * Condiciones y plazos de pago desde Características.
+     * Condiciones y plazos de pago desde Características (opciones activas más la ya guardada en la vinculación
+     * aunque se haya inactivado; nombre => nombre).
      *
      * @return array<string, array<string, string>>
      */
     #[Computed]
     public function paymentOptions(): array
     {
+        $withSaved = function (string $code, ?string $keep): array {
+            $options = CharacteristicOption::forCharacteristicCode($code)->all();
+
+            return $keep !== null && $keep !== '' && ! array_key_exists($keep, $options) ? [$keep => $keep, ...$options] : $options;
+        };
+
         return [
-            'condition' => CharacteristicOption::forCharacteristicCode(ProviderLinkage::PAYMENT_CONDITION_CHARACTERISTIC_CODE)->all(),
-            'term' => CharacteristicOption::forCharacteristicCode(ProviderLinkage::PAYMENT_TERM_CHARACTERISTIC_CODE)->all(),
+            'condition' => $withSaved(ProviderLinkage::PAYMENT_CONDITION_CHARACTERISTIC_CODE, $this->form->linkage?->payment_condition),
+            'term' => $withSaved(ProviderLinkage::PAYMENT_TERM_CHARACTERISTIC_CODE, $this->form->linkage?->payment_term),
         ];
     }
 
@@ -188,6 +231,11 @@ final class ProviderBasicModal extends Component
         return EvaluationCriterion::options($this->form->linkage?->evaluation_criterion_id);
     }
 
+    /**
+     * Guarda con SaveProviderBasic: edita (autoriza updateBasic) o registra (autoriza create del
+     * scope). Un proveedor básico nuevo queda con su vinculación Activa sin aprobación.
+     * Emite provider-saved; los errores de base de datos se registran en el log y se avisan con un toast.
+     */
     public function save(SaveProviderBasic $action): void
     {
         $linkage = $this->form->linkage;
@@ -215,11 +263,13 @@ final class ProviderBasicModal extends Component
         $this->closeModal();
     }
 
+    /** Vista del modal básico. */
     public function render(): View
     {
         return view('livewire.providers.provider-basic-modal');
     }
 
+    /** Scope de la pantalla como enum. */
     private function scopeEnum(): ProviderScope
     {
         return ProviderScope::from($this->scope);

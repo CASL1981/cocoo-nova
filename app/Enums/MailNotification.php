@@ -23,6 +23,7 @@ enum MailNotification: string
     case RequisitionReceiptIssue = 'requisition_receipt_issue';
     case RequisitionsReviewExpiredSummary = 'requisitions_review_expired_summary';
 
+    /** Nombre corto del aviso en la pestaña Notificaciones. */
     public function label(): string
     {
         return match ($this) {
@@ -36,6 +37,7 @@ enum MailNotification: string
         };
     }
 
+    /** Texto de ayuda bajo el interruptor: qué dispara el aviso. */
     public function description(): string
     {
         return match ($this) {
@@ -49,6 +51,10 @@ enum MailNotification: string
         };
     }
 
+    /**
+     * Perfil que recibe el aviso: agrupa los interruptores en la pantalla y decide quién los ve
+     * (un usuario sin ese perfil no ve el aviso en Mi cuenta → Notificaciones).
+     */
     public function audience(): MailAudience
     {
         return match ($this) {
@@ -58,17 +64,24 @@ enum MailNotification: string
         };
     }
 
-    /** Motivo por el que no se puede apagar; null = el usuario lo puede apagar. */
+    /**
+     * Motivo por el que no se puede apagar; null = el usuario lo puede apagar.
+     * Hoy son obligatorios cuatro: la entrega (bloquea nuevas requisiciones del empleado), la requisición sin
+     * aprobador, el resumen de revisiones vencidas (ambos detienen el proceso hasta que Administrativa actúe) y
+     * la revisión vencida al director (2026-12-10: igual que su equivalente para Administrativa).
+     */
     public function mandatoryReason(): ?string
     {
         return match ($this) {
             self::RequisitionDelivered => 'Mientras no confirmes el recibido no puedes hacer otra requisición.',
+            self::RequisitionReviewExpired => 'Venció tu plazo de revisión: la requisición queda detenida hasta que Administrativa dé una prórroga o la apruebe.',
             self::RequisitionWithoutApprover => 'Nadie puede revisar esa requisición hasta que se asigne el director del proceso.',
             self::RequisitionsReviewExpiredSummary => 'Las requisiciones quedan detenidas hasta que des una prórroga o las apruebes.',
             default => null,
         };
     }
 
+    /** Obligatorio: MailPreferences::set() no deja apagarlo y wants() lo envía aunque figure en mail_opt_outs. */
     public function isMandatory(): bool
     {
         return $this->mandatoryReason() !== null;

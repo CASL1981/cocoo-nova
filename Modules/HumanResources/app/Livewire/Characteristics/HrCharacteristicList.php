@@ -95,6 +95,7 @@ final class HrCharacteristicList extends Component
         return $this->applyColumnFilters(HrCharacteristic::query()->withTrashed());
     }
 
+    /** @return LengthAwarePaginator<int, HrCharacteristic> Características paginadas (incluidas las eliminadas). */
     #[Computed]
     public function characteristics(): LengthAwarePaginator
     {
@@ -117,9 +118,13 @@ final class HrCharacteristicList extends Component
         return ['Nombre', 'Código', 'Estado', 'Eliminado'];
     }
 
-    /** @param HrCharacteristic $row */
+    /** @return list<mixed> */
     protected function exportRow(Model $row): array
     {
+        if (! $row instanceof HrCharacteristic) {
+            return [];
+        }
+
         return [$row->name, $row->code, $row->status->label(), $row->trashed() ? 'Sí' : 'No'];
     }
 

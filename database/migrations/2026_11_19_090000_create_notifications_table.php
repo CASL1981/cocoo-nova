@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea notifications. id es UUID (lo asigna Laravel al enviar). morphs('notifiable') crea
+     * notifiable_type + notifiable_id con su índice compuesto (hoy siempre User); sin comentario de columna
+     * porque el macro morphs no lo admite. data guarda el arreglo de SystemNotice::toArray() en JSON.
+     */
     public function up(): void
     {
         Schema::create('notifications', function (Blueprint $table): void {
@@ -24,6 +29,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina las notificaciones de la campana.
+     */
     public function down(): void
     {
         Schema::dropIfExists('notifications');

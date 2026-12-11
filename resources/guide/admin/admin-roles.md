@@ -14,7 +14,7 @@ En la parte superior aparecen los roles con más usuarios. Cada tarjeta muestra 
 
 Debajo de las tarjetas está la tabla **Roles** con todos los roles. Tiene búsqueda por nombre, selector de registros por página, **Limpiar filtros** y, en cada fila, los botones **Editar**, **Ver permisos**, **Permisos** y **Eliminar**.
 
-> **Regla:** un rol con usuarios asignados no se puede eliminar. Primero cambia el rol de esas personas (ver [Usuarios](guide:admin-users)).
+> **Regla:** un rol con usuarios asignados no se puede eliminar, aunque esos usuarios estén eliminados. Primero cambia el rol de esas personas (ver [Usuarios](guide:admin-users)).
 
 ## Crear un rol
 
@@ -63,7 +63,7 @@ Los encabezados de la matriz están abreviados: **Elim.** es Eliminar, **Act./In
 
 | Módulo | Procesar | Reversar |
 |---|---|---|
-| Pendientes | Terminar pendientes de otras personas (quien creó el pendiente siempre puede terminar el suyo). | Reabrir pendientes terminados. |
+| Pendientes | Terminar pendientes de otras personas (quien creó el pendiente siempre puede terminar el suyo). | Reabrir pendientes terminados cuyos ítems aún no tengan gestión de Oficina Principal (cambio de estado, enviado o TB). |
 | Inventario disponible | Asignar stock a los ítems de los pendientes y asignar el número de TB. | Corregir la cantidad enviada y cambiar o quitar un TB ya asignado. |
 | Productos nuevos | Asociar el ítem, asignar unidades y TB, y rechazar solicitudes. Solo usuarios de Oficina Principal. | Corregir lo enviado, desasociar el ítem, cambiar o quitar el TB y reabrir solicitudes rechazadas. Solo Oficina Principal. |
 | Proveedores administrativos y comerciales | Verificar o rechazar el FO-300-01 en revisión. | Devolver el formato a borrador, corregir un formato rechazado (**Corregir FO-300-01**) y restaurar proveedores eliminados. |

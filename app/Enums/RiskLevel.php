@@ -7,7 +7,8 @@ namespace App\Enums;
 use App\Enums\Concerns\HasLabelOptions;
 
 /**
- * Nivel de riesgo de un proveedor; lo calcula el sistema (ver PersonType::riskLevel()).
+ * Nivel de riesgo de un proveedor; lo calcula el sistema al guardar el FO-300-01 (ver PersonType::riskLevel(),
+ * que depende del tipo de persona y de si es PEP) y se copia a providers.risk_level como resumen de la versión vigente.
  */
 enum RiskLevel: string
 {
@@ -26,6 +27,7 @@ enum RiskLevel: string
         };
     }
 
+    /** Clase Bootstrap del distintivo: rojo alto, amarillo medio, verde bajo. */
     public function badgeClass(): string
     {
         return match ($this) {

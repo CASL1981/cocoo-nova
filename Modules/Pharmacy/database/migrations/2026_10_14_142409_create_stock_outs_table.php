@@ -4,10 +4,19 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Agotados de medicamentos reportados por circulares (Farmacia → Agotados, slug stock-outs, modelo StockOut).
+ * Al guardar un ítem de pendiente, SavePendingItem busca un agotado activo con el mismo generic_code y, si existe,
+ * marca el ítem Agotado y copia circular_number.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea pharmacy_stock_outs.
+     *
+     * Auditoría con el macro auditColumns() (2026-12-10: antes las columnas estaban escritas a mano; mismo resultado).
+     * Regla "como máximo un agotado activo por código genérico": no la impone la base (el índice no es único,
+     * porque los inactivos y eliminados repiten código); la validan SaveStockOut y StockOutPolicy::toggle/restore.
      */
     public function up(): void
     {
@@ -22,12 +31,7 @@ return new class extends Migration
             $table->string('generic_code', 50)->comment('Código genérico para homologar con el ERP y detectar agotados automáticamente.');
             $table->string('status', 20)->default('active')->comment('Activo mientras persiste el desabastecimiento; Compras lo inactiva manualmente.');
 
-            $table->timestamp('created_at')->nullable()->comment('Fecha de creación del registro.');
-            $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación.');
-            $table->softDeletes()->comment('Fecha de eliminación lógica.');
-            $table->unsignedBigInteger('created_by')->nullable()->index()->comment('Usuario que creó el registro.');
-            $table->unsignedBigInteger('updated_by')->nullable()->index()->comment('Usuario que modificó el registro por última vez.');
-            $table->unsignedBigInteger('deleted_by')->nullable()->index()->comment('Usuario que eliminó el registro.');
+            $table->auditColumns();
 
             // Búsqueda frecuente: detección de agotados activos al registrar solicitudes.
             $table->index(['generic_code', 'status']);
@@ -38,7 +42,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de agotados.
      */
     public function down(): void
     {

@@ -8,6 +8,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Spatie\Permission\Models\Role as SpatieRole;
 
+/**
+ * Rol de Spatie (tabla `roles`) con el buscador del listado y la relación del rol primario.
+ * Roles híbridos: users.role_id es el rol que muestra la interfaz y UserObserver lo sincroniza en
+ * model_has_roles, que es lo que Spatie usa para los permisos. Roles iniciales en RoleSeeder::ROLES.
+ */
 class Role extends SpatieRole
 {
     /** @use HasFactory<RoleFactory> */
@@ -16,6 +21,8 @@ class Role extends SpatieRole
     protected $fillable = ['name', 'guard_name'];
 
     /**
+     * Filtra por nombre que contiene el término; sin término no filtra.
+     *
      * @param  Builder<self>  $query
      * @return Builder<self>
      */
@@ -34,5 +41,14 @@ class Role extends SpatieRole
     public function assignedUsers(): HasMany
     {
         return $this->hasMany(User::class, 'role_id');
+    }
+
+    /**
+     * Algún usuario, incluso eliminado, tiene este rol como primario (2026-12-10). Un rol así no se elimina:
+     * el borrado es definitivo y el usuario eliminado quedaría sin rol al restaurarlo.
+     */
+    public function hasUsers(): bool
+    {
+        return User::withTrashed()->where('role_id', $this->id)->exists();
     }
 }

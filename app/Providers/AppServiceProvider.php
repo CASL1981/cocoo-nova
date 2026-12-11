@@ -18,7 +18,7 @@ use Illuminate\Validation\Rules\Password;
 class AppServiceProvider extends ServiceProvider
 {
     /**
-     * Register any application services.
+     * Sin registros propios.
      */
     public function register(): void
     {
@@ -26,23 +26,31 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Bootstrap any application services.
+     * Configuración global de la aplicación (se ejecuta en cada petición y comando).
      */
     public function boot(): void
     {
+        // Sincroniza role_id con los roles de Spatie (ver UserObserver).
         User::observe(UserObserver::class);
 
         $this->configureDefaults();
 
+        // 191 caracteres: con utf8mb4 (4 bytes por carácter) 191 × 4 = 764 bytes, bajo el límite
+        // de 767 bytes de índice de MySQL antiguos; evita errores en columnas string con unique().
         Schema::defaultStringLength(191);
 
+        // Los paginadores usan el marcado de Bootstrap 5 (plantilla qompac-ui).
         Paginator::useBootstrapFive();
 
+        // Fuera de producción, acceder a una relación no cargada lanza excepción (detecta N+1):
+        // cargar siempre con with()/load()/loadMissing(). En producción solo se carga sin error.
         Model::preventLazyLoading(! app()->isProduction());
 
         /**
          * Columnas estándar de auditoría (timestamps, eliminación lógica y userstamps)
          * con comentario en cada columna, como exige la convención del proyecto.
+         * Uso en migraciones: $table->auditColumns(). Las columnas *_by son índices sin llave
+         * foránea (un usuario eliminado no rompe la auditoría); las llena el trait Userstamps.
          */
         Blueprint::macro('auditColumns', function (): void {
             /** @var Blueprint $this */
@@ -56,12 +64,15 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Configure default behaviors for production-ready applications.
+     * Comportamientos por defecto de la aplicación.
      */
     protected function configureDefaults(): void
     {
+        // Toda fecha de Laravel (now(), casts, Date::) es CarbonImmutable: addDays() devuelve una
+        // copia y no altera la fecha original.
         Date::use(CarbonImmutable::class);
 
+        // En producción bloquea comandos destructivos (migrate:fresh, db:wipe, etc.).
         DB::prohibitDestructiveCommands(
             app()->isProduction(),
         );

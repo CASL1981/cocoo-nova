@@ -12,8 +12,26 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea seis tablas: órdenes, líneas, fuentes (requisiciones cubiertas), historial, recepciones y líneas de
+     * recepción. Las órdenes nunca se eliminan (se anulan), así que no llevan regla de borrado propia.
+     *
+     * Criterio de las llaves foráneas:
+     * - restrictOnDelete hacia proveedor, período, artículo, línea de requisición, orden recibida y línea de orden
+     *   recibida: lo comprado y recibido no puede quedar huérfano.
+     * - cascadeOnDelete en hijas que solo existen con su padre (líneas, fuentes, historial, líneas de recepción),
+     *   p. ej. al quitar una línea del borrador se van sus fuentes.
+     * - nullOnDelete en referencias informativas (usuarios que revisan/aprueban/envían, C.U., entrada del kardex).
+     *
+     * Valores en pesos enteros (unsignedBigInteger), calculados por PurchaseOrderItem::recalculate():
+     * subtotal = cantidad × precio (redondeado al peso); IVA por unidad = precio × tarifa / 100 redondeado al peso
+     * siguiente; IVA = IVA por unidad × cantidad; total = subtotal + IVA. Ej.: 3 × $1.050,50 al 19 % → subtotal
+     * $3.152, IVA por unidad $200, IVA $600, total $3.752. El encabezado suma las líneas.
+     */
     public function up(): void
     {
+        // Encabezado. provider_name y provider_nit son una foto al crear: cambios posteriores del proveedor no
+        // alteran órdenes ya emitidas. number es único pero admite varios vacíos (asignación al aprobar).
         Schema::create('administrative_purchase_orders', function (Blueprint $table): void {
             $table->comment('Órdenes de compra a proveedores administrativos (formato FO-400-28).');
             $table->id()->comment('Identificador de la orden.');
@@ -50,9 +68,12 @@ return new class extends Migration
             $table->auditColumns();
 
             $table->index(['status']);
+            // Órdenes generadas desde el consolidado de un período y categoría.
             $table->index(['period_id', 'category'], 'admin_po_period_category_index');
         });
 
+        // Líneas. Falta por recibir = quantity − received_quantity − released_quantity (mínimo 0).
+        // Ej.: pidió 10, llegaron 6 y se liberaron 2 → falta 2.
         Schema::create('administrative_purchase_order_items', function (Blueprint $table): void {
             $table->comment('Líneas de la orden de compra: una por C.U. y artículo (o descripción libre).');
             $table->id()->comment('Identificador de la línea.');
@@ -80,6 +101,8 @@ return new class extends Migration
             $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación de la línea.');
         });
 
+        // Fuentes: reparto de cada línea entre las líneas de requisición que cubre (por número de requisición).
+        // Lo pedido y no recibido en órdenes vigentes no se vuelve a pedir (PurchaseOrderRules::unordered()).
         Schema::create('administrative_purchase_order_sources', function (Blueprint $table): void {
             $table->comment('Líneas de requisición que cubre cada línea de la orden de compra (lo de varios empleados de un C.U.).');
             $table->id()->comment('Identificador.');
@@ -93,16 +116,19 @@ return new class extends Migration
             $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación.');
         });
 
+        // Historial (PurchaseOrderLog): una fila por acción, con quien la hizo en created_by.
         Schema::create('administrative_purchase_order_logs', function (Blueprint $table): void {
             $table->comment('Historial de acciones de cada orden de compra, con el comentario de quien la hizo.');
             $table->id()->comment('Identificador del registro.');
             $table->foreignId('purchase_order_id')->comment('Orden de compra.')
                 ->constrained('administrative_purchase_orders', indexName: 'admin_po_logs_order_foreign')->cascadeOnDelete();
-            $table->string('action', 30)->comment('Acción: created, reviewed, approved, returned, sent, received, closed_with_shortages o voided.');
+            $table->string('action', 30)->comment('Acción: created, reviewed, approved, returned, sent, received, shortage_released, closed_with_shortages o voided.');
             $table->text('comment')->nullable()->comment('Comentario o motivo.');
             $table->auditColumns();
         });
 
+        // Recepciones (ReceivePurchases): de una orden, o por caja menor (petty_cash = true, sin orden, con un
+        // soporte y amount_paid total para varios artículos).
         Schema::create('administrative_purchase_receipts', function (Blueprint $table): void {
             $table->comment('Recepciones de mercancía: de una orden de compra o de una compra por caja menor (sin orden).');
             $table->id()->comment('Identificador de la recepción.');
@@ -116,6 +142,8 @@ return new class extends Migration
             $table->auditColumns();
         });
 
+        // Líneas de la recepción: en una orden apuntan a su línea (purchase_order_item_id); en caja menor a la
+        // línea de requisición comprada (requisition_item_id).
         Schema::create('administrative_purchase_receipt_items', function (Blueprint $table): void {
             $table->comment('Artículos y cantidades de cada recepción, con la entrada al kardex que generaron.');
             $table->id()->comment('Identificador.');
@@ -135,6 +163,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina las tablas en orden inverso de dependencia (primero las hijas). */
     public function down(): void
     {
         Schema::dropIfExists('administrative_purchase_receipt_items');

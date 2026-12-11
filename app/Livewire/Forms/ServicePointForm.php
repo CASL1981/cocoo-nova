@@ -16,8 +16,10 @@ class ServicePointForm extends Form
 {
     use SanitizesPayload;
 
+    // Sede en edición; null al crear.
     public ?ServicePoint $servicePoint = null;
 
+    // Código del C.C. (ej. '1' = Oficina Principal, ServicePoint::HEADQUARTERS_CODE); único.
     public string $code = '';
 
     public string $name = '';
@@ -25,19 +27,28 @@ class ServicePointForm extends Form
     // Nombre corto: encabezado de columna en reportes (consolidado de pendientes).
     public string $abbreviation = '';
 
+    // Tipo de sede (ServicePointType); por defecto 'other'. Headquarters agrupa las órdenes
+    // de compra de Oficina Principal; las demás van con Farmacias.
     public string $type = 'other';
 
     public string $address = '';
 
     public string $phone = '';
 
+    // Mínimo y máximo: enteros opcionales (texto en el formulario); el máximo no puede ser menor
+    // que el mínimo (ej. mínimo 10 y máximo 5 se rechaza).
     public string $minimum = '';
 
     public string $maximum = '';
 
     public string $status = 'active';
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Código y abreviatura únicos (incluidas eliminadas); la abreviatura encabeza las columnas
+     * del consolidado de pendientes, por eso es obligatoria.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [
@@ -53,6 +64,7 @@ class ServicePointForm extends Form
         ];
     }
 
+    /** Carga la sede para editar; los nulos pasan a '' y los números a texto para los campos. */
     public function setServicePoint(ServicePoint $servicePoint): void
     {
         $this->servicePoint = $servicePoint;
@@ -67,7 +79,11 @@ class ServicePointForm extends Form
         $this->status = $servicePoint->status->value;
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Datos validados; los campos vacíos (dirección, teléfono, mínimo, máximo) salen como null.
+     *
+     * @return array<string, mixed>
+     */
     public function payload(): array
     {
         return $this->sanitize($this->validate());

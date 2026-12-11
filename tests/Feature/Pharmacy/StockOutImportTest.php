@@ -48,6 +48,50 @@ it('no guarda nada si alguna fila tiene errores', function (): void {
     expect(StockOut::count())->toBe(0);
 });
 
+it('pasa un día inexistente al primero del mes siguiente', function (): void {
+    $result = app(ImportRows::class)->execute(new StockOutImporter, stockOutsCsv([
+        'G500,GENERICO,PRODUCTO,,,C-500,31/02/2026,',
+    ]));
+
+    expect($result->failed())->toBeFalse()
+        ->and(StockOut::firstWhere('generic_code', 'G500')->circular_date->format('Y-m-d'))->toBe('2026-03-01');
+});
+
+it('informa la fila de un agotado nuevo al que le faltan columnas obligatorias', function (): void {
+    $file = UploadedFile::fake()->createWithContent('agotados.csv', "generic_code,circular_number\nG600,C-600");
+
+    $result = app(ImportRows::class)->execute(new StockOutImporter, $file);
+
+    expect($result->failed())->toBeTrue()
+        ->and($result->errors[0])->toStartWith('Fila 2:')->toContain('registro nuevo');
+    expect(StockOut::count())->toBe(0);
+});
+
+it('con agotados repetidos del mismo código actualiza el activo', function (): void {
+    $active = StockOut::factory()->create(['generic_code' => 'G700', 'status' => Status::Active, 'circular_number' => 'C-A']);
+    $inactive = StockOut::factory()->create(['generic_code' => 'G700', 'status' => Status::Inactive, 'circular_number' => 'C-I']);
+
+    $file = UploadedFile::fake()->createWithContent('agotados.csv', "generic_code,circular_number\nG700,C-NUEVA");
+    $result = app(ImportRows::class)->execute(new StockOutImporter, $file);
+
+    expect($result->failed())->toBeFalse()
+        ->and($active->fresh()->circular_number)->toBe('C-NUEVA')
+        ->and($inactive->fresh()->circular_number)->toBe('C-I');
+});
+
+it('encuentra el registro existente aunque la clave venga con otras mayúsculas', function (): void {
+    $existing = StockOut::factory()->create(['generic_code' => 'GX10', 'circular_number' => 'C-OLD']);
+
+    $file = UploadedFile::fake()->createWithContent('agotados.csv', "generic_code,circular_number\ngx10,C-NUEVA");
+    $result = app(ImportRows::class)->execute(new StockOutImporter, $file);
+
+    expect($result->failed())->toBeFalse()
+        ->and($result->updated)->toBe(1)
+        ->and($existing->fresh()->circular_number)->toBe('C-NUEVA')
+        ->and($existing->fresh()->generic_code)->toBe('GX10')
+        ->and(StockOut::count())->toBe(1);
+});
+
 it('importa desde el listado de agotados', function (): void {
     Livewire::actingAs(userWith(['stock-outs-read', 'stock-outs-import']))
         ->test('pharmacy::pages.stock-out-index')

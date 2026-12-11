@@ -15,7 +15,10 @@ use Illuminate\Support\Facades\Storage;
  */
 final class ProviderVersionPdf
 {
-    /** Relaciones que usa la vista pdf.provider-version. */
+    /**
+     * Relaciones que usa la vista pdf.provider-version (se cargan con loadMissing para evitar la carga
+     * diferida). De los usuarios firmantes solo se traen id, nombre y apellido.
+     */
     public const RELATIONS = [
         'provider.linkages', 'contacts', 'shareholders', 'pepRelatives', 'documents', 'approvals.user:id,name,lastname',
         'department', 'municipality', 'country', 'nationality', 'birthDepartment', 'birthMunicipality', 'foreignAccountCountry',
@@ -26,6 +29,9 @@ final class ProviderVersionPdf
     /**
      * Contenido del PDF. $sensitive incluye información financiera, PEP y grupo de protección;
      * sin él esas secciones salen como reservadas.
+     *
+     * Devuelve los bytes del PDF (tamaño carta) listos para descargar o adjuntar. Quien llama decide
+     * $sensitive según la habilidad viewSensitive del usuario.
      */
     public static function render(ProviderVersion $version, bool $sensitive): string
     {
@@ -39,6 +45,8 @@ final class ProviderVersionPdf
         ])->setPaper('letter');
 
         // "Página X de Y" del encabezado: el total solo se conoce al terminar de dibujar.
+        // Posición en puntos desde la esquina superior izquierda: 98 pt antes del borde derecho y
+        // 43 pt hacia abajo (dentro del recuadro del encabezado); letra DejaVu Sans de 6,4 pt en negro.
         $dompdf = $pdf->getDomPDF();
         $dompdf->render();
         $canvas = $dompdf->getCanvas();
@@ -48,7 +56,11 @@ final class ProviderVersionPdf
         return $dompdf->output();
     }
 
-    /** Logo de Datos de la empresa embebido (DomPDF no descarga imágenes por URL), o null. */
+    /**
+     * Logo de Datos de la empresa embebido (DomPDF no descarga imágenes por URL), o null.
+     * Lo lee del disco public y lo devuelve como data URI (ej. "data:image/png;base64,..."); null si no
+     * hay logo configurado o el archivo ya no existe.
+     */
     private static function logo(CompanySettings $company): ?string
     {
         $disk = Storage::disk('public');

@@ -14,19 +14,25 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Excepción a la regla 5 (sin SoftDeletes ni Userstamps): parte de la foto de la versión;
  * solo se agrega o elimina mientras la versión está en Borrador.
  *
+ * Tabla: provider_version_shareholders. Escritura en ManageProviderVersionLines::addShareholder():
+ * cada accionista entre 5 % y 100 %, y la suma de todos ≤ 100 % (ej. 60 % + 30 % + 10 % = 100 % es válido).
+ *
  * @property int $id
  * @property int $provider_version_id
- * @property IdentityDocumentType $document_type
- * @property string $identification
+ * @property IdentityDocumentType $document_type Con NIT el accionista es persona jurídica y exige representante legal.
+ * @property string $identification Documento alfanumérico.
  * @property string $name
- * @property string|null $legal_representative_name
- * @property string|null $legal_representative_identification
- * @property string $ownership_percentage
+ * @property string|null $legal_representative_name Solo si el accionista tiene NIT (obligatorio en ese caso).
+ * @property string|null $legal_representative_identification Cédula del representante; solo con NIT.
+ * @property string $ownership_percentage Porcentaje de participación con 2 decimales (ej. "33.33").
  * @property-read ProviderVersion $version
  */
 final class ProviderVersionShareholder extends Model
 {
-    /** Participación mínima que obliga a registrar al accionista. */
+    /**
+     * Participación mínima (en %) que obliga a registrar al accionista: con menos de 5 % no se registra.
+     * La valida el formulario; el tope total de 100 % lo valida ManageProviderVersionLines.
+     */
     public const MIN_OWNERSHIP_PERCENTAGE = 5;
 
     protected $fillable = [
@@ -42,7 +48,11 @@ final class ProviderVersionShareholder extends Model
         ];
     }
 
-    /** @return BelongsTo<ProviderVersion, $this> */
+    /**
+     * Versión del formato a la que pertenece el accionista.
+     *
+     * @return BelongsTo<ProviderVersion, $this>
+     */
     public function version(): BelongsTo
     {
         return $this->belongsTo(ProviderVersion::class, 'provider_version_id');

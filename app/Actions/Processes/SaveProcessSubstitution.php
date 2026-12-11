@@ -12,7 +12,15 @@ use App\Models\ProcessSubstitution;
  */
 final class SaveProcessSubstitution
 {
-    /** @param array<string, mixed> $data */
+    /**
+     * Crea (sin $substitution) o actualiza un reemplazo.
+     *
+     * El reemplazo aprueba en nombre del director entre starts_on y ends_on, según su
+     * alcance (scope): "all" = todas las funciones, "requisitions" = solo revisa
+     * requisiciones. Sin validaciones propias: llegan ya validadas por el formulario.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function execute(array $data, ?ProcessSubstitution $substitution = null): ProcessSubstitution
     {
         if ($substitution) {

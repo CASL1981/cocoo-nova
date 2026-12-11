@@ -21,6 +21,9 @@ use Livewire\Form;
  * Reglas: el reemplazo es un usuario activo distinto del director titular y no puede
  * tener dos reemplazos con fechas cruzadas para el mismo proceso. Sin fecha de fin
  * es una asignación permanente.
+ * Valores por defecto: alcance 'all' (todas las funciones del director); la otra opción,
+ * 'requisitions', solo le permite revisar requisiciones. Usuarios distintos sí pueden
+ * reemplazar al mismo director en fechas cruzadas.
  */
 final class ProcessSubstitutionForm extends Form
 {
@@ -35,12 +38,14 @@ final class ProcessSubstitutionForm extends Form
 
     public string $starts_on = '';
 
+    // Fin del reemplazo (Y-m-d) o null = permanente.
     public ?string $ends_on = null;
 
     public string $scope = 'all';
 
     public ?string $observations = null;
 
+    /** Carga el reemplazo para editar (ids a texto y fechas en Y-m-d para los campos). */
     public function setSubstitution(ProcessSubstitution $substitution): void
     {
         $this->substitution = $substitution;
@@ -52,7 +57,12 @@ final class ProcessSubstitutionForm extends Form
         $this->observations = $substitution->observations;
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Proceso activo, reemplazo activo y distinto del director, fin igual o posterior al inicio,
+     * observaciones hasta 500 caracteres. Antes de validar convierte un fin '' en null (permanente).
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $this->ends_on = $this->ends_on === '' ? null : $this->ends_on;
@@ -89,7 +99,13 @@ final class ProcessSubstitutionForm extends Form
         };
     }
 
-    /** Un mismo usuario no puede tener dos reemplazos cruzados en el mismo proceso. */
+    /**
+     * Un mismo usuario no puede tener dos reemplazos cruzados en el mismo proceso.
+     * Dos rangos se cruzan si inicio existente ≤ fin nuevo Y fin existente ≥ inicio nuevo
+     * (un fin null cuenta como infinito; los eliminados no cuentan y el propio registro se excluye).
+     * Ej. existente 01/01/2026–31/03/2026; nuevo 15/03/2026 sin fin → se cruza (31/03 ≥ 15/03).
+     * Nuevo 01/04/2026–30/04/2026 → no se cruza (31/03 < 01/04).
+     */
     private function noOverlapRule(): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail): void {

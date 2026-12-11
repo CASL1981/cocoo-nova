@@ -5,10 +5,15 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Opciones (valores) de cada característica general. Los módulos suelen guardar el texto de la opción
+ * (name), no su id, para que el dato histórico no cambie si la opción se edita.
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea characteristic_options. constrained() sin acción ON DELETE = restrict: no se puede borrar
+     * físicamente una característica con opciones (el borrado normal es lógico). status nace Active.
      */
     public function up(): void
     {
@@ -25,7 +30,7 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina la tabla de opciones.
      */
     public function down(): void
     {

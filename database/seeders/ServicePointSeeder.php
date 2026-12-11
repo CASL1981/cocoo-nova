@@ -11,11 +11,18 @@ use Illuminate\Database\Seeder;
 /**
  * Siembra el catálogo real de sedes/servicios de la organización.
  * Los códigos y nombres vienen directo del negocio; no se inventan aquí.
+ *
+ * Idempotente por código: crea las sedes que faltan (Activas) y no cambia las existentes.
  */
 class ServicePointSeeder extends Seeder
 {
     /**
      * Catálogo real de sedes; público para que otros seeders usen solo estas sedes.
+     *
+     * - code: código de la sede en el ERP; '1' es la Oficina Principal (ServicePoint::HEADQUARTERS_CODE),
+     *   que en Farmacia abarca todas las sedes. Es el valor de service_point_code en la hoja users.
+     * - abbreviation: encabezado corto de las columnas del consolidado de pendientes (obligatoria y única).
+     * - type: Headquarters agrupa las órdenes de compra de la Oficina Principal; Pharmacy las de Farmacias.
      */
     public const POINTS = [
         ['code' => '1',    'name' => 'OFICINA PRINCIPAL',      'abbreviation' => 'OF. PRINCIPAL', 'type' => ServicePointType::Headquarters],
@@ -27,7 +34,7 @@ class ServicePointSeeder extends Seeder
     ];
 
     /**
-     * Run the database seeds.
+     * Crea cada sede de POINTS que falte, en estado Activa.
      */
     public function run(): void
     {

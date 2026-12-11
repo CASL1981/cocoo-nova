@@ -15,32 +15,51 @@ use RuntimeException;
 
 /**
  * Artículos desde la hoja "administrative_articles" de database/DB.xlsx (decisión del usuario del
- * 2026-11-17). La hoja ya trae los 203 artículos depurados del sistema anterior: nombres en mayúscula,
- * repetidos unificados, categorías y unidades normalizadas, sin "BOLSAS(NO UTILIZAR)".
+ * 2026-11-17). La hoja ya trae los artículos depurados del sistema anterior: nombres en mayúscula,
+ * repetidos unificados (los ids anteriores del repetido quedan en legacy_ids del que se conservó),
+ * categorías y unidades normalizadas, sin "BOLSAS(NO UTILIZAR)".
  *
  * Columnas: name, brand, description, category (opción de supply_article_category; la crea si falta), unit (texto completo, crea la
  * opción de la característica supply_article_unit si falta), provider_nit, is_stocked (Sí/No),
  * min_stock, max_request_quantity, status (Activo/Inactivo), image (archivo en doc/articles/articles,
  * se copia si la carpeta existe) y legacy_ids (ids del sistema anterior separados por coma).
  *
- * El código ART-0001… se asigna en el orden de la hoja. Es idempotente: un artículo que ya existe
- * por nombre no se modifica.
+ * Orden: lo llama AdministrativeDatabaseSeeder, después de ProviderSeeder (el proveedor preferido se busca por NIT),
+ * CharacteristicOptionSeeder (deben existir las características de categoría y unidad) y antes de PriceListSeeder
+ * (las listas buscan el artículo por nombre).
+ *
+ * El código ART-0001… lo asigna SaveArticle en el orden de la hoja (fila 2 = ART-0001 si la tabla estaba vacía).
+ * Es idempotente: un artículo que ya existe por nombre (incluidos los eliminados) no se modifica.
+ * Una fila con NIT inexistente, sin categoría o sin unidad detiene toda la carga con RuntimeException
+ * (los artículos de filas anteriores ya quedaron creados: no hay transacción global).
  */
 class AdministrativeArticleSeeder extends Seeder
 {
+    /** Nombre de la hoja de DB.xlsx (máximo 31 caracteres por límite de Excel). */
     public const SHEET = 'administrative_articles';
 
+    /** Carpeta local (relativa a la raíz del proyecto, fuera de git) con las fotos del sistema anterior. */
     private const SOURCE_IMAGES = 'doc/articles/articles';
 
+    /**
+     * Recorre la hoja y crea cada artículo que falte con SaveArticle (punto único de reglas del artículo).
+     *
+     * Conversión de cada columna: brand en MAYÚSCULA; is_stocked = true solo con "sí", "si" o "1" (cualquier otro
+     * valor, incluido vacío, es No); min_stock y max_request_quantity vacíos o no numéricos = null (sin mínimo / sin
+     * tope); status = Inactivo solo si dice "inactivo", lo demás Activo; legacy_ids "12, 45" → [12, 45]
+     * (vacío → null).
+     */
     public function run(SaveArticle $saveArticle): void
     {
+        // NIT (identification, sin DV) => id del proveedor, para resolver provider_nit sin una consulta por fila.
         $providers = Provider::query()->pluck('id', 'identification');
         $categoryCharacteristic = Characteristic::query()->where('code', Article::CATEGORY_CHARACTERISTIC_CODE)->firstOrFail();
         $unitCharacteristic = Characteristic::query()->where('code', Article::UNIT_CHARACTERISTIC_CODE)->firstOrFail();
         $created = 0;
 
         foreach (DatabaseWorkbook::rows(self::SHEET) as $index => $row) {
-            $line = $index + 2;
+            // Número real de la fila en Excel (clave que entrega DatabaseWorkbook::rows()).
+            $line = $index;
             $name = Article::normalizeName((string) $row['name']);
 
             if (Article::withTrashed()->where('name', $name)->exists()) {
@@ -58,6 +77,7 @@ class AdministrativeArticleSeeder extends Seeder
                 default => null,
             };
 
+            // La unidad se guarda en MAYÚSCULA; si la opción no existe en supply_article_unit se crea Activa.
             CharacteristicOption::firstOrCreate(['characteristic_id' => $unitCharacteristic->id, 'name' => $unit], ['status' => Status::Active]);
             // La categoría usa el nombre de la opción existente sin distinguir mayúsculas; si no existe, la crea.
             $category = CharacteristicOption::query()->where('characteristic_id', $categoryCharacteristic->id)
@@ -85,7 +105,11 @@ class AdministrativeArticleSeeder extends Seeder
         $this->command->info("Artículos administrativos creados desde DB.xlsx: {$created}.");
     }
 
-    /** Copia la foto al disco public si el archivo está en la carpeta local de imágenes. */
+    /**
+     * Copia la foto al disco public (Article::IMAGE_DIRECTORY/{archivo}) si el archivo está en la carpeta local de
+     * imágenes. Sin columna image o sin el archivo en el equipo, el artículo queda sin foto (no es error).
+     * basename() descarta rutas que vengan en la celda para no leer fuera de la carpeta.
+     */
     private function copyImage(Article $article, string $file): void
     {
         $file = basename($file);

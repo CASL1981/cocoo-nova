@@ -9,13 +9,16 @@ use App\Policies\Concerns\HasStandardModuleAbilities;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Pharmacy\App\Enums\PendingStatus;
 use Modules\Pharmacy\App\Models\Pending;
+use Modules\Pharmacy\App\Models\PendingItem;
 
 /**
  * Autorización de pendientes de farmacia.
  *
  * Un pendiente Terminado no se edita ni elimina: primero debe reabrirse.
- * Editar, eliminar y terminar solo aplican a pendientes con destino en la sede
+ * Editar, eliminar, duplicar y terminar solo aplican a pendientes con destino en la sede
  * del usuario, salvo Oficina Principal (código 1), que abarca todas las sedes.
+ * Ver, crear, restaurar (pendings-reverse) e importar usan la regla estándar del permiso,
+ * sin regla de sede (la sede al crear la valida PendingForm).
  */
 final class PendingPolicy
 {
@@ -76,18 +79,26 @@ final class PendingPolicy
     }
 
     /**
-     * Reabrir un pendiente terminado exige el permiso de reversar.
+     * Reabrir un pendiente terminado exige el permiso de reversar (pendings-reverse).
+     * No aplica la regla de sede: quien tenga el permiso reabre pendientes de cualquier sede.
+     *
+     * No se reabre si algún ítem ya tuvo gestión de Oficina Principal (PendingItem::hasOperations: cambió de
+     * estado, tiene enviado o TB; decisión del 2026-12-09): reabierto, la farmacia podría editarlo o eliminarlo
+     * y se perdería lo enviado y el saldo descontado.
      */
     public function reopen(User $actor, Pending $pending): bool
     {
         return ! $pending->trashed()
             && $pending->status === PendingStatus::Finished
-            && $this->can($actor, 'reverse');
+            && $this->can($actor, 'reverse')
+            && ! $pending->items()->get()->contains(fn (PendingItem $item) => $item->hasOperations());
     }
 
     /**
-     * La sede asignada al usuario (users.service_point_id) abarca el destino del pendiente.
-     * Un usuario sin sede no puede terminar ninguno.
+     * La sede asignada al usuario (users.service_point_id) abarca el destino del pendiente:
+     * es la misma sede, o el usuario es de Oficina Principal (código 1), que abarca todas.
+     * Un usuario sin sede no puede editar, eliminar, duplicar ni terminar ninguno.
+     * Ejemplo: usuario de la sede 5 → solo pendientes con destination_id = 5.
      */
     private function coversDestination(User $actor, Pending $pending): bool
     {
@@ -102,6 +113,7 @@ final class PendingPolicy
         return $actor->worksAtHeadquarters();
     }
 
+    /** Farmacia solo modifica pendientes no eliminados y en estado Activo. */
     private function editable(Pending $pending): bool
     {
         return ! $pending->trashed() && $pending->isActive();

@@ -15,13 +15,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * uploaded_by. Una actualización copia la referencia (el archivo es inmutable), por lo que
  * eliminar el anexo de un Borrador solo borra el archivo si ninguna otra versión lo usa.
  *
+ * Tabla: provider_version_documents.
+ *
  * @property int $id
  * @property int $provider_version_id
- * @property string $type
- * @property string $path
- * @property string $original_name
- * @property CarbonImmutable|null $issued_on
- * @property int|null $uploaded_by
+ * @property string $type Tipo de anexo: texto de la característica provider_document_type.
+ * @property string $path Ruta en el disco DISK (providers/{id del proveedor}/…); puede compartirse entre versiones.
+ * @property string $original_name Nombre con que se cargó el archivo (máximo 255 caracteres).
+ * @property CarbonImmutable|null $issued_on Fecha de expedición; solo para el certificado de cámara de comercio.
+ * @property int|null $uploaded_by Usuario que cargó el archivo.
  * @property CarbonImmutable $created_at
  * @property-read ProviderVersion $version
  */
@@ -51,29 +53,46 @@ final class ProviderVersionDocument extends Model
         ];
     }
 
-    /** @return BelongsTo<ProviderVersion, $this> */
+    /**
+     * Versión del formato a la que pertenece el anexo.
+     *
+     * @return BelongsTo<ProviderVersion, $this>
+     */
     public function version(): BelongsTo
     {
         return $this->belongsTo(ProviderVersion::class, 'provider_version_id');
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que cargó el archivo.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function uploader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'uploaded_by');
     }
 
-    /** El tipo de anexo exige fecha de expedición para controlar su vigencia (cámara de comercio). */
+    /**
+     * El tipo de anexo exige fecha de expedición para controlar su vigencia (cámara de comercio).
+     * Compara el texto exacto (mayúsculas y tildes incluidas) con CHAMBER_OF_COMMERCE_TYPE.
+     */
     public static function requiresIssueDate(?string $type): bool
     {
         return $type === self::CHAMBER_OF_COMMERCE_TYPE;
     }
 
-    /** El certificado de cámara de comercio supera la vigencia máxima de 3 meses. */
+    /**
+     * El certificado de cámara de comercio supera la vigencia máxima de 3 meses.
+     *
+     * Vencido si fecha de expedición + 3 meses es anterior a hoy. Ej.: expedido el 10/01/2026 → vigente
+     * hasta el 10/04/2026 inclusive; vencido desde el 11/04/2026. Otros tipos de anexo, o sin fecha, nunca vencen.
+     * Sin desbordar el mes: expedido el 30/11/2026 → vigente hasta el 28/02/2027 (no hasta el 02/03/2027).
+     */
     public function isExpired(): bool
     {
         return self::requiresIssueDate($this->type)
             && $this->issued_on !== null
-            && $this->issued_on->addMonths(self::CHAMBER_OF_COMMERCE_VALIDITY_MONTHS)->lt(today());
+            && $this->issued_on->addMonthsNoOverflow(self::CHAMBER_OF_COMMERCE_VALIDITY_MONTHS)->lt(today());
     }
 }

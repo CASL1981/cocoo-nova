@@ -6,15 +6,24 @@ use App\Enums\Status;
 use App\Livewire\Concerns\SanitizesPayload;
 use App\Models\CharacteristicOption;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Form;
 
+/**
+ * Formulario de una opción de Característica general (CharacteristicOptionFormModal).
+ * Por defecto nace Activa. El nombre es único dentro de su característica (incluidas las eliminadas).
+ */
 class CharacteristicOptionForm extends Form
 {
     use SanitizesPayload;
 
+    // Opción en edición; null al crear.
     public ?CharacteristicOption $option = null;
 
-    public ?int $characteristicId = null;   // se fija desde afuera, no lo edita el usuario en el modal
+    // Característica de la opción: la fija el servidor (openCreate/setOption) y el navegador no puede cambiarla
+    // (#[Locked]). Además se valida que exista y no esté eliminada (2026-12-10).
+    #[Locked]
+    public ?int $characteristicId = null;
 
     public string $name = '';
 
@@ -24,6 +33,7 @@ class CharacteristicOptionForm extends Form
     protected function rules(): array
     {
         return [
+            'characteristicId' => ['required', 'integer', Rule::exists('characteristics', 'id')->whereNull('deleted_at')],
             'name' => [
                 'required', 'string', 'max:150',
                 Rule::unique('characteristic_options', 'name')
@@ -34,6 +44,7 @@ class CharacteristicOptionForm extends Form
         ];
     }
 
+    /** Carga la opción para editar, con su característica padre. */
     public function setOption(CharacteristicOption $option): void
     {
         $this->option = $option;
@@ -42,9 +53,21 @@ class CharacteristicOptionForm extends Form
         $this->status = $option->status->value;
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string, string> */
+    protected function validationAttributes(): array
+    {
+        return ['characteristicId' => 'característica'];
+    }
+
+    /**
+     * Datos validados (name, status) más characteristic_id para SaveCharacteristicOption.
+     *
+     * @return array<string, mixed>
+     */
     public function payload(): array
     {
-        return [...$this->sanitize($this->validate()), 'characteristic_id' => $this->characteristicId];
+        $data = $this->sanitize($this->validate());
+
+        return ['name' => $data['name'], 'status' => $data['status'], 'characteristic_id' => (int) $data['characteristicId']];
     }
 }

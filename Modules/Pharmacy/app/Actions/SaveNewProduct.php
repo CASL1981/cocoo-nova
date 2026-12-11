@@ -12,9 +12,11 @@ use Modules\Pharmacy\App\Models\NewProduct;
 /**
  * Crea o actualiza una solicitud de producto nuevo (punto único de sus reglas de registro).
  *
- * Bloqueo de duplicados por nombre normalizado (sin tildes, mayúsculas ni espacios repetidos):
- * - Si una solicitud con ese nombre ya tiene ítem asociado, el producto ya está codificado
- *   y debe pedirse por Pendientes.
+ * Bloqueo de duplicados por nombre normalizado (NewProduct::normalizeName: transliterado a
+ * ASCII, en mayúsculas y con espacios simples; ej. "  Acetaminofén  jarabe" → "ACETAMINOFEN JARABE";
+ * la Ñ queda como N). La marca no interviene en la comparación.
+ * - Si una solicitud con ese nombre ya tiene ítem asociado (de cualquier farmacia y en
+ *   cualquier estado), el producto ya está codificado y debe pedirse por Pendientes.
  * - No se repite una solicitud abierta (Sin asignar o Parcial) del mismo nombre para la misma farmacia.
  *
  * Al crear, el solicitante es el usuario autenticado y el estado inicia en Sin asignar.
@@ -22,7 +24,12 @@ use Modules\Pharmacy\App\Models\NewProduct;
  */
 final class SaveNewProduct
 {
-    /** @param  array<string, mixed>  $data  product_name, brand, quantity, destination_code, observations */
+    /**
+     * Valida duplicados y crea o actualiza (si llega $newProduct) la solicitud.
+     * El normalized_name lo calcula el modelo al guardar (hook saving).
+     *
+     * @param  array<string, mixed>  $data  product_name, brand, quantity, destination_code, observations
+     */
     public function execute(array $data, User $actor, ?NewProduct $newProduct = null): NewProduct
     {
         $this->ensureNotDuplicated((string) $data['product_name'], (string) $data['destination_code'], $newProduct);
@@ -40,6 +47,10 @@ final class SaveNewProduct
         ]);
     }
 
+    /**
+     * Aplica las dos reglas anti-duplicados; al editar, la solicitud propia no cuenta
+     * como abierta repetida. Las eliminadas no cuentan (SoftDeletes).
+     */
     private function ensureNotDuplicated(string $name, string $destinationCode, ?NewProduct $current): void
     {
         $normalized = NewProduct::normalizeName($name);

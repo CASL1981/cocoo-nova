@@ -30,20 +30,23 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * proveedores con compras mayores a 2 SMMLV y los comerciales; los demás son "básicos".
  * Cada proceso que le compra tiene su propia vinculación (ProviderLinkage).
  *
+ * Tabla: providers. Los campos de resumen (risk_level, is_pep, next_update_on, current_version_id)
+ * solo los escribe ProviderWorkflow al aprobar una versión; los básicos, SaveProviderBasic o el seeder.
+ *
  * @property int $id
- * @property PersonType $person_type
+ * @property PersonType $person_type Natural o jurídica (define el formato: FO-300-01 o FO-300-37).
  * @property IdentityDocumentType $document_type
- * @property string $identification
- * @property string $name
- * @property string|null $email
+ * @property string $identification Número de identificación sin dígito de verificación; único.
+ * @property string $name Nombre o razón social.
+ * @property string|null $email Correo de contacto (dato básico, para proveedores sin formato).
  * @property string|null $phone
  * @property string|null $address
- * @property int|null $municipality_id
- * @property string|null $contact_name
- * @property int|null $current_version_id
- * @property RiskLevel|null $risk_level
- * @property bool $is_pep
- * @property CarbonImmutable|null $next_update_on
+ * @property int|null $municipality_id Ciudad en geographic_locations.
+ * @property string|null $contact_name Persona de contacto del proveedor básico.
+ * @property int|null $current_version_id Versión aprobada vigente del FO-300-01; null = sin formato vigente (básico).
+ * @property RiskLevel|null $risk_level Nivel de riesgo copiado de la versión vigente.
+ * @property bool $is_pep Copiado de la versión vigente: el proveedor (o alguien de su entorno) es PEP.
+ * @property CarbonImmutable|null $next_update_on Fecha en que vence la actualización anual (aprobación + 12 meses).
  */
 final class Provider extends Model
 {
@@ -53,7 +56,10 @@ final class Provider extends Model
     use SoftDeletes;
     use Userstamps;
 
-    /** Meses de vigencia de una versión aprobada antes de exigir la actualización anual. */
+    /**
+     * Meses de vigencia de una versión aprobada antes de exigir la actualización anual.
+     * next_update_on = fecha de aprobación + 12 meses (ej. aprobada el 15/03/2026 → vence el 15/03/2027).
+     */
     public const UPDATE_PERIOD_MONTHS = 12;
 
     protected $fillable = [
@@ -72,13 +78,21 @@ final class Provider extends Model
         ];
     }
 
-    /** @return BelongsTo<GeographicLocation, $this> */
+    /**
+     * Ciudad del proveedor básico; incluye ubicaciones eliminadas para no perder el dato histórico.
+     *
+     * @return BelongsTo<GeographicLocation, $this>
+     */
     public function municipality(): BelongsTo
     {
         return $this->belongsTo(GeographicLocation::class, 'municipality_id')->withTrashed();
     }
 
-    /** @return HasMany<ProviderVersion, $this> */
+    /**
+     * Todas las versiones del FO-300-01 (una por año calendario como máximo).
+     *
+     * @return HasMany<ProviderVersion, $this>
+     */
     public function versions(): HasMany
     {
         return $this->hasMany(ProviderVersion::class);
@@ -96,6 +110,7 @@ final class Provider extends Model
 
     /**
      * Versión en trámite (Borrador o en revisión); como máximo hay una.
+     * Si por error hubiera varias, toma la de mayor número.
      *
      * @return HasOne<ProviderVersion, $this>
      */
@@ -105,7 +120,7 @@ final class Provider extends Model
     }
 
     /**
-     * Última versión del formato (cualquier estado): la rechazada se corrige sobre ella.
+     * Última versión del formato (cualquier estado, la de mayor número): la rechazada se corrige sobre ella.
      *
      * @return HasOne<ProviderVersion, $this>
      */
@@ -114,7 +129,11 @@ final class Provider extends Model
         return $this->hasOne(ProviderVersion::class)->latestOfMany('number');
     }
 
-    /** @return HasMany<ProviderLinkage, $this> */
+    /**
+     * Vinculaciones por proceso (administrativo y comercial), una fila por proceso.
+     *
+     * @return HasMany<ProviderLinkage, $this>
+     */
     public function linkages(): HasMany
     {
         return $this->hasMany(ProviderLinkage::class);
@@ -133,6 +152,9 @@ final class Provider extends Model
     /**
      * Regla anual: un proveedor tiene como máximo una solicitud de FO-300-01 por año calendario
      * (vinculación o actualización). Si se rechaza, se corrige esa misma versión.
+     *
+     * El año se toma de la fecha de creación de la versión (created_at), sin importar su estado;
+     * no cuenta los años del sistema anterior (provider_legacy_updates).
      */
     public function hasVersionInYear(int $year): bool
     {
@@ -143,6 +165,8 @@ final class Provider extends Model
      * Versión sobre la que se firma: la que está en trámite o, si una vinculación espera aprobación
      * sin versión nueva (otro proceso se vinculó en el mismo año del formato), la vigente.
      * Requiere openVersion, currentVersion y linkages cargadas.
+     *
+     * Devuelve null si no hay nada que firmar (sin versión en trámite y sin vinculaciones Pendientes).
      */
     public function reviewVersion(): ?ProviderVersion
     {
@@ -168,6 +192,9 @@ final class Provider extends Model
 
     /**
      * Situación frente al FO-300-01. Requiere la relación openVersion cargada (o la consulta).
+     *
+     * - Sin versión vigente: En trámite si hay una versión abierta; si no, Sin FO-300-01.
+     * - Con versión vigente: Vencido si next_update_on ya llegó (ver updateIsDue()); si no, Vigente.
      */
     public function formStatus(): ProviderFormStatus
     {
@@ -180,7 +207,8 @@ final class Provider extends Model
 
     /**
      * La identificación ya no se cambia: el proveedor tiene un formato aprobado o una vinculación
-     * activa (proveedor básico ya en uso).
+     * aprobada (Activa o Inactiva: proveedor básico ya en uso). Una vinculación solo Pendiente
+     * o Rechazada no bloquea.
      */
     public function isIdentityLocked(): bool
     {
@@ -188,7 +216,11 @@ final class Provider extends Model
             || $this->linkages()->whereIn('status', [ProviderLinkageStatus::Active, ProviderLinkageStatus::Inactive])->exists();
     }
 
-    /** La actualización anual del FO-300-01 está vencida. */
+    /**
+     * La actualización anual del FO-300-01 está vencida: hoy es igual o posterior a next_update_on.
+     * Ej.: next_update_on = 15/03/2027 → el 14/03/2027 no está vencida; desde el 15/03/2027 sí.
+     * Sin next_update_on (proveedor sin formato aprobado) nunca está vencida.
+     */
     public function updateIsDue(): bool
     {
         return $this->next_update_on !== null && $this->next_update_on->lte(today());

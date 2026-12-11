@@ -22,7 +22,7 @@ El botón **Editar** (1) solo aparece si tu rol tiene el permiso **Editar** en D
 
 ![Formulario Editar datos de la empresa](images/admin-company-settings/02-edit.png)
 
-1. **Razón social** y **NIT** son obligatorios. Escribe el NIT tal como debe salir en los documentos, con el dígito de verificación si aplica (ej. 812001561-1).
+1. **Razón social** y **NIT** son obligatorios. Escribe el NIT tal como debe salir en los documentos, con el dígito de verificación si aplica (ej. 812001561-1). La razón social sale tal como la escribas en todos los PDF: el encabezado y las declaraciones del FO-300-01, las órdenes de compra y las reevaluaciones. La página web y la dirección también salen en la declaración de tratamiento de datos del FO-300-01.
 2. **Logo:** imagen PNG, JPG o WEBP de máximo 1 MB. Aparece en los PDF. Si ya hay un logo, puedes marcar **Quitar el logo actual**.
 3. **Tope (múltiplo del SMMLV):** cuántos salarios mínimos puede comprarse a un proveedor sin exigir el FO-300-01.
 4. **SMMLV por año:** el salario mínimo mensual legal vigente de cada año, en pesos y sin puntos (ej. 1750905).

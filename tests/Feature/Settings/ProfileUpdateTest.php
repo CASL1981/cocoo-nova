@@ -3,6 +3,7 @@
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 test('profile page is displayed', function () {
@@ -18,7 +19,6 @@ test('profile information can be updated', function () {
 
     $response = Livewire::test('pages::settings.profile')
         ->set('name', 'Test User')
-        ->set('email', 'test@example.com')
         ->call('updateProfileInformation');
 
     $response->assertHasNoErrors();
@@ -26,23 +26,25 @@ test('profile information can be updated', function () {
     $user->refresh();
 
     expect($user->name)->toEqual('Test User');
-    expect($user->email)->toEqual('test@example.com');
-    expect($user->email_verified_at)->toBeNull();
+    expect($user->email_verified_at)->not->toBeNull();
 });
 
-test('email verification status is unchanged when email address is unchanged', function () {
-    $user = User::factory()->create();
+it('no permite que el usuario cambie su propio correo', function () {
+    $user = User::factory()->create(['email' => 'original@example.com']);
 
     $this->actingAs($user);
 
-    $response = Livewire::test('pages::settings.profile')
-        ->set('name', 'Test User')
-        ->set('email', $user->email)
-        ->call('updateProfileInformation');
+    expect(fn () => Livewire::test('pages::settings.profile')->set('email', 'otro@example.com'))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
 
-    $response->assertHasNoErrors();
+    expect($user->refresh()->email)->toBe('original@example.com');
+});
 
-    expect($user->refresh()->email_verified_at)->not->toBeNull();
+it('un usuario inactivo o con clave temporal no entra a Mi cuenta', function () {
+    $temporary = User::factory()->create();
+    $temporary->forceFill(['must_change_password' => true])->save();
+
+    $this->actingAs($temporary)->get(route('profile.edit'))->assertRedirect(route('password.force-change'));
 });
 
 it('permite al usuario autenticado subir una foto de perfil', function () {

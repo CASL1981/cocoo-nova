@@ -11,7 +11,12 @@ use App\Models\Process;
  */
 final class SaveProcess
 {
-    /** @param array<string, mixed> $data */
+    /**
+     * Crea (sin $process) o actualiza un proceso con datos ya validados (nombre, director, etc.).
+     * El director (director_id) es quien aprueba los documentos del proceso.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function execute(array $data, ?Process $process = null): Process
     {
         if ($process) {

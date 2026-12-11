@@ -13,15 +13,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Firma de aprobación de una versión por proceso (vinculación administrativa o comercial).
  *
  * Excepción a la regla 5 (sin SoftDeletes ni Userstamps): es en sí misma un registro de
- * auditoría (quién y cuándo) y no se edita ni elimina; "Devolver" a Borrador la descarta.
+ * auditoría (quién y cuándo) y no se edita a mano. "Devolver" a Borrador y "Corregir FO-300-01"
+ * la eliminan; ProviderWorkflow::approve la reemplaza (updateOrCreate por proceso) cuando el director
+ * vuelve a aprobar una vinculación nueva sobre la versión vigente. (Comentario corregido: antes
+ * decía que nunca se edita ni elimina.) La evidencia legal de la firma está en ElectronicSignature.
+ *
+ * Tabla: provider_version_approvals; una fila por versión y proceso.
  *
  * @property int $id
  * @property int $provider_version_id
- * @property ProviderScope $scope
- * @property int|null $user_id
- * @property string|null $user_position
+ * @property ProviderScope $scope Proceso cuya vinculación se aprobó (administrative o commercial).
+ * @property int|null $user_id Director o reemplazo que aprobó.
+ * @property string|null $user_position Nombre del cargo del aprobador al firmar.
  * @property CarbonImmutable $approved_at
- * @property string|null $observations
+ * @property string|null $observations Observaciones opcionales del aprobador.
  */
 final class ProviderVersionApproval extends Model
 {
@@ -35,13 +40,21 @@ final class ProviderVersionApproval extends Model
         ];
     }
 
-    /** @return BelongsTo<ProviderVersion, $this> */
+    /**
+     * Versión aprobada.
+     *
+     * @return BelongsTo<ProviderVersion, $this>
+     */
     public function version(): BelongsTo
     {
         return $this->belongsTo(ProviderVersion::class, 'provider_version_id');
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que aprobó.
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

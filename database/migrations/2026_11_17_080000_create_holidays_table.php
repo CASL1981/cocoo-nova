@@ -6,10 +6,16 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Festivos de Colombia (Configuración → Festivos). Base del servicio BusinessDays para todo cálculo de
- * días hábiles: corte de requisiciones, plazo de revisión, recibido automático e indicadores.
+ * días hábiles: corte de requisiciones, plazo de revisión, alerta de entregas sin confirmar e indicadores.
+ * (No hay recibido automático: la entrega se confirma siempre a mano.)
  */
 return new class extends Migration
 {
+    /**
+     * Crea holidays. date es única incluidos los eliminados (el índice no filtra deleted_at): un festivo
+     * eliminado no cuenta como festivo y GenerateColombianHolidays no lo vuelve a crear. Sin columna de
+     * estado: existe (no eliminado) = festivo.
+     */
     public function up(): void
     {
         Schema::create('holidays', function (Blueprint $table): void {
@@ -21,6 +27,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina la tabla de festivos.
+     */
     public function down(): void
     {
         Schema::dropIfExists('holidays');

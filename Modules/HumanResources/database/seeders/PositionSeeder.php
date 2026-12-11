@@ -19,6 +19,11 @@ use RuntimeException;
  *
  * No incluye los órganos de gobierno ni externos (Asamblea, Consejo, Junta de Vigilancia, Revisor
  * Fiscal, comités y asesores). Es idempotente: crea lo que falte y no modifica lo ya editado.
+ *
+ * Orden: DatabaseSeeder lo llama después de ProcessSeeder y antes de UserSeeder (la columna position de la hoja
+ * users referencia estos cargos) y de RequisitionManagerSeeder. Por seguridad vuelve a llamar a ProcessSeeder
+ * (idempotente) para poder correrlo solo. Un cargo renombrado en la pantalla no se reconoce por nombre: se crearía
+ * de nuevo con el nombre original.
  */
 final class PositionSeeder extends Seeder
 {
@@ -67,6 +72,11 @@ final class PositionSeeder extends Seeder
         'Analista de Contratación' => ['Administrativo', 'Director Administrativo'],
     ];
 
+    /**
+     * Crea (o reutiliza, incluso eliminada) la característica "Cargos" y cada cargo con firstOrCreate por nombre.
+     * El jefe se resuelve con $ids (nombre => id) de los cargos ya procesados: por eso POSITIONS va en orden
+     * jerárquico. Si falta un proceso lanza RuntimeException y la transacción deshace todo.
+     */
     public function run(): void
     {
         $this->call(ProcessSeeder::class);
@@ -83,6 +93,7 @@ final class PositionSeeder extends Seeder
             foreach (self::POSITIONS as $name => [$process, $parent]) {
                 $option = HrCharacteristicOption::withTrashed()->firstOrCreate(
                     ['hr_characteristic_id' => $characteristic->id, 'name' => $name],
+                    // Solo se aplican al crear: un cargo existente conserva su proceso, jefe y estado editados.
                     [
                         'process_id' => $processes[$process] ?? throw new RuntimeException("Falta el proceso {$process}."),
                         'parent_id' => $parent === null ? null : $ids[$parent],

@@ -23,6 +23,10 @@ use Livewire\Component;
 
 /**
  * Modal de creación y edición de países, departamentos y ciudades.
+ *
+ * Escucha: 'open-geographic-location-create' (sin parámetros) y 'open-geographic-location-edit'
+ * (parámetro locationId). Emite: 'geographic-location-saved' (sin parámetros), que refresca
+ * el listado geographic-location-index. Permisos: geographic-locations-create / -update.
  */
 final class GeographicLocationFormModal extends Component
 {
@@ -54,7 +58,10 @@ final class GeographicLocationFormModal extends Component
         $this->resetErrorBag();
     }
 
-    /** Al cambiar el nivel cambia el tipo de padre: se limpia la elección anterior. */
+    /**
+     * Al cambiar el nivel cambia el tipo de padre: se limpia la elección anterior.
+     * Ej. pasar de Ciudad (padre = departamento) a Departamento (padre = país) borra el padre.
+     */
     public function updatedFormLevel(): void
     {
         $this->form->parent_id = null;
@@ -64,6 +71,7 @@ final class GeographicLocationFormModal extends Component
     /**
      * Ubicaciones a las que puede pertenecer según el nivel: países para un departamento y
      * departamentos (con su país) para una ciudad. Solo activas, más el padre ya guardado.
+     * Un país no tiene padre: lista vacía. Etiqueta: "Córdoba (Colombia)" si el padre tiene padre.
      *
      * @return array<int, string>
      */
@@ -91,6 +99,11 @@ final class GeographicLocationFormModal extends Component
             ->all();
     }
 
+    /**
+     * Valida y guarda con SaveGeographicLocation, que aplica la jerarquía y bloquea cambiar
+     * código, nivel o padre de una ubicación en uso o con hijas (error en el campo).
+     * Errores de base de datos: log + toast.
+     */
     public function save(SaveGeographicLocation $saveLocation): void
     {
         $location = $this->form->location;

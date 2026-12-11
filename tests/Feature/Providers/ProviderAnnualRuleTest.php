@@ -9,6 +9,7 @@ use App\Models\Process;
 use App\Models\ProviderLegacyUpdate;
 use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
+use App\Support\ProviderApprovalRules;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Illuminate\Validation\ValidationException;
@@ -109,6 +110,83 @@ it('vincula otro proceso en el mismo año sobre el formato vigente, sin abrir ot
     expect($commercial->fresh()->status)->toBe(ProviderLinkageStatus::Active)
         ->and($version->fresh()->status)->toBe(ProviderVersionStatus::Approved)
         ->and($version->provider->fresh()->next_update_on?->toDateString())->toBe($nextUpdate?->toDateString());
+});
+
+it('sobre el formato vigente solo el director del proceso rechaza su vinculación pendiente y queda el motivo', function (): void {
+    $version = ProviderVersion::factory()->approved()->create();
+    $administrative = ProviderLinkage::factory()->scope(ProviderScope::Administrative)->active()->create(['provider_id' => $version->provider_id]);
+    $commercial = app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Commercial, commercialSegment: 'Fabricante');
+
+    $otherDirector = userWith();
+    Process::where('name', 'Administrativo')->update(['director_id' => $otherDirector->id]);
+    expect(fn () => app(ProviderWorkflow::class)->reject($version, $otherDirector, 'No aplica'))
+        ->toThrow(ValidationException::class, 'No tienes vinculaciones pendientes');
+
+    $director = userWith(['commercial-providers-read']);
+    Process::where('name', 'Comercial')->update(['director_id' => $director->id]);
+    app(ProviderWorkflow::class)->reject($version, $director, 'No distribuye medicamentos de control especial.');
+
+    expect($commercial->fresh())->status->toBe(ProviderLinkageStatus::Rejected)
+        ->rejection_reason->toBe('No distribuye medicamentos de control especial.')
+        ->rejected_by->toBe($director->id)
+        ->and($administrative->fresh()->status)->toBe(ProviderLinkageStatus::Active)
+        ->and($version->fresh()->status)->toBe(ProviderVersionStatus::Approved);
+
+    Livewire::actingAs($director)
+        ->test('shopping::pages.commercial-provider-show', ['linkage' => $commercial])
+        ->assertSeeHtml('id="provider-linkage-rejected"')
+        ->assertSee('No distribuye medicamentos de control especial.');
+
+    // Volver a vincular limpia el rechazo anterior.
+    $relinked = app(ProviderWorkflow::class)->link($version->provider, ProviderScope::Commercial, commercialSegment: 'Fabricante');
+    expect($relinked->status)->toBe(ProviderLinkageStatus::Pending)->and($relinked->rejection_reason)->toBeNull();
+});
+
+it('la vinculación inactiva no firma la actualización y al reactivarla queda pendiente de su director', function (): void {
+    $version = ProviderVersion::factory()->status(ProviderVersionStatus::Approval)->create(['is_pep' => false]);
+    $administrative = ProviderLinkage::factory()->scope(ProviderScope::Administrative)->active()->create(['provider_id' => $version->provider_id]);
+    $commercial = ProviderLinkage::factory()->scope(ProviderScope::Commercial)
+        ->create(['provider_id' => $version->provider_id, 'status' => ProviderLinkageStatus::Inactive, 'commercial_segment' => 'Fabricante']);
+    $workflow = app(ProviderWorkflow::class);
+
+    $adminDirector = userWith();
+    $commercialDirector = userWith(['commercial-providers-read']);
+    Process::where('name', 'Administrativo')->update(['director_id' => $adminDirector->id]);
+    Process::where('name', 'Comercial')->update(['director_id' => $commercialDirector->id]);
+
+    // Solo firma el director Administrativo: la comercial Inactiva no frena la aprobación.
+    $workflow->approve($version, $adminDirector, null);
+    expect($version->fresh()->status)->toBe(ProviderVersionStatus::Approved);
+
+    // Reactivar la comercial exige la firma de su director sobre la versión vigente.
+    $commercial->fresh()->toggleStatus();
+    expect($commercial->fresh()->status)->toBe(ProviderLinkageStatus::Pending);
+
+    $workflow->approve($version->fresh(), $commercialDirector, null);
+    expect($commercial->fresh()->status)->toBe(ProviderLinkageStatus::Active);
+
+    // La administrativa sí firmó: se inactiva y se reactiva directo.
+    $administrative->fresh()->toggleStatus();
+    $administrative->fresh()->toggleStatus();
+    expect($administrative->fresh()->status)->toBe(ProviderLinkageStatus::Active);
+});
+
+it('reactiva directo cuando el formato vigente se cargó sin firmas en el sistema', function (): void {
+    $version = ProviderVersion::factory()->approved()->create();
+    $linkage = ProviderLinkage::factory()->scope(ProviderScope::Commercial)
+        ->create(['provider_id' => $version->provider_id, 'status' => ProviderLinkageStatus::Inactive]);
+
+    $linkage->toggleStatus();
+
+    expect($linkage->fresh()->status)->toBe(ProviderLinkageStatus::Active);
+});
+
+it('las vinculaciones inactivas no se cuentan para aprobar la versión', function (): void {
+    $version = ProviderVersion::factory()->status(ProviderVersionStatus::Draft)->create();
+    ProviderLinkage::factory()->scope(ProviderScope::Administrative)
+        ->create(['provider_id' => $version->provider_id, 'status' => ProviderLinkageStatus::Inactive]);
+
+    expect(app(ProviderApprovalRules::class)->requiredScopes($version))->toBe([]);
 });
 
 it('muestra los años del formato y consulta la versión de otro año en solo lectura', function (): void {

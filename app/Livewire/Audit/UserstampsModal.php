@@ -21,6 +21,10 @@ use Livewire\Component;
  * y su id — así User, Role, ServicePoint y los módulos futuros (Farmacia,
  * Administrativo, etc.) reutilizan este mismo componente, sin un modal
  * de auditoría distinto por cada CRUD.
+ *
+ * Escucha: 'open-userstamps-audit' con los parámetros modelClass y modelId
+ * ($dispatch('open-userstamps-audit', { modelClass, modelId }) desde <x-table.actions>).
+ * No emite eventos. Fechas mostradas como d/m/Y h:i A (ej. 10/12/2026 03:45 PM, hora de Bogotá).
  */
 class UserstampsModal extends Component
 {
@@ -42,6 +46,11 @@ class UserstampsModal extends Component
 
     public ?string $deletedAt = null;
 
+    /**
+     * Carga la auditoría del registro y abre el modal. 403 si la clase no es un modelo
+     * Eloquent o si la Policy niega 'view'; 404 si el id no existe (aun eliminado).
+     * Un nombre ausente (usuario borrado físicamente o registro anterior a Userstamps) queda en null.
+     */
     #[On('open-userstamps-audit')]
     public function open(string $modelClass, int $modelId): void
     {
@@ -81,7 +90,11 @@ class UserstampsModal extends Component
         $this->deletedAt = $this->wasDeleted ? $this->dateOf($model, 'deleted_at')?->format('d/m/Y h:i A') : null;
     }
 
-    /** Nombre del usuario de una relación de Userstamps (creator, editor o destroyer), si existe. */
+    /**
+     * Nombre del usuario de una relación de Userstamps (creator, editor o destroyer), si existe.
+     * Muestra solo users.name (sin apellido). Carga la relación al pedirla: es un solo registro,
+     * así que no choca con preventLazyLoading (que solo actúa en colecciones).
+     */
     private function userNameOf(Model $model, string $relation): ?string
     {
         $user = $model->getRelationValue($relation);

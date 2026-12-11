@@ -27,6 +27,12 @@ use Livewire\WithPagination;
  * Panel izquierdo de /characteristics: lista de Characteristic con la interfaz estándar de listados.
  * Al hacer clic en una fila, avisa al panel derecho (CharacteristicOptionList) y al modal de opciones
  * cuál característica está activa, vía evento 'characteristic-selected'.
+ *
+ * Emite: 'characteristic-selected' con el parámetro characteristicId (lo escuchan
+ * CharacteristicOptionList::setCharacteristic y CharacteristicOptionFormModal::rememberCharacteristic).
+ * Escucha: 'characteristic-saved' (sin parámetros, de CharacteristicFormModal) para refrescar.
+ * Filtros, orden, tamaño de página y columnas ocultas se guardan en sesión por usuario.
+ * Permisos: línea characteristics (read para ver; el resto lo decide CharacteristicPolicy).
  */
 class CharacteristicList extends Component
 {
@@ -58,16 +64,19 @@ class CharacteristicList extends Component
     // Característica cuyas opciones se ven a la derecha (resaltada en la tabla).
     public ?int $activeCharacteristicId = null;
 
+    /** 403 sin characteristics-read. */
     public function mount(): void
     {
         Gate::authorize('viewAny', Characteristic::class);
     }
 
+    /** Modelo de las acciones masivas, duplicar y exportar. */
     protected function rowModelClass(): string
     {
         return Characteristic::class;
     }
 
+    /** Nombre del #[Computed] del paginador que se refresca tras cada acción. */
     protected function computedRowsProperty(): string
     {
         return 'characteristics';
@@ -83,6 +92,7 @@ class CharacteristicList extends Component
     /**
      * Al marcar exactamente una característica, la activa también en el panel de opciones,
      * para que el usuario no tenga que hacer clic adicional sobre la fila.
+     * Hook updated{Propiedad}: corre después de updatedHasRowSelection().
      */
     public function updatedSelected(): void
     {
@@ -102,19 +112,25 @@ class CharacteristicList extends Component
         return $this->applyColumnFilters(Characteristic::query()->withTrashed());
     }
 
-    /** @return LengthAwarePaginator<int, Characteristic> */
+    /**
+     * Página actual del listado (filtros + orden + tamaño de página validado).
+     *
+     * @return LengthAwarePaginator<int, Characteristic>
+     */
     #[Computed]
     public function characteristics(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Tras guardar en el modal, vuelve a consultar la página. */
     #[On('characteristic-saved')]
     public function refresh(): void
     {
         unset($this->characteristics);
     }
 
+    /** Archivo: caracteristicas-{fecha_hora}.xlsx|csv. */
     protected function exportFileName(): string
     {
         return 'caracteristicas';
@@ -135,6 +151,10 @@ class CharacteristicList extends Component
         return [$row->name, $row->code, $row->status->label(), $row->trashed() ? 'Sí' : 'No', $row->created_at?->format('Y-m-d')];
     }
 
+    /**
+     * Columnas de la tabla: definen filtros, orden y visibilidad (Nombre no se puede ocultar).
+     * Nombre y código filtran por coincidencia parcial; estado por valor exacto.
+     */
     protected function columns(): array
     {
         return [

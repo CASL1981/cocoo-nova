@@ -13,21 +13,29 @@ use Livewire\Form;
 
 /**
  * Carga de un anexo del formato FO-300-01 (PDF o imagen, máximo 5 MB).
+ *
+ * Lo usa ProviderFormModal; el archivo lo guarda ManageProviderVersionLines y aquí solo se valida.
  */
 final class ProviderDocumentForm extends Form
 {
     use SanitizesPayload;
 
-    /** Tamaño máximo del anexo en kilobytes. */
+    /** Tamaño máximo del anexo en kilobytes (5120 KB = 5 MB). */
     public const MAX_SIZE_KB = 5120;
 
+    // Nombre de la opción de la característica provider_document_type (se guarda el texto).
     public string $type = '';
 
+    // Fecha de expedición; solo obligatoria para la cámara de comercio.
     public ?string $issued_on = null;
 
     public ?TemporaryUploadedFile $file = null;
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * La fecha de expedición no puede ser futura; el tipo debe ser una opción activa.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [

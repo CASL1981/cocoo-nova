@@ -139,7 +139,7 @@ Las dos pantallas están dentro de **Configuración**, que tiene a la izquierda 
 En **Perfil** puedes:
 
 1. Cambiar tu **foto de perfil** (JPG, PNG o WEBP) y pulsar **Actualizar foto**.
-2. Corregir tu **Nombre** y tu **Correo electrónico** y pulsar **Guardar**.
+2. Corregir tu **Nombre** y pulsar **Guardar**. El **Correo electrónico** solo se muestra: con él ingresas y te llegan los avisos, así que solo lo cambia un administrador en **Usuarios**.
 3. Elegir la **Sede para visualizar pendientes** y pulsar **Guardar preferencia**. Si eliges una sede, el listado de pendientes de farmacia solo muestra los de ese destino. «Todas las sedes» quita el filtro.
 
 ![Perfil del usuario](images/getting-started/06-profile.png)

@@ -11,6 +11,20 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea cuatro tablas: criterios de reevaluación, reevaluaciones, sus ítems (copia de los criterios) y soportes.
+     *
+     * Escala por defecto de cada criterio: baja 1, media 4, alta 5 (las del formato FO-400-38).
+     * Calificación (Reevaluation::grade()) = Σ(escala × peso) / Σ(peso × escala alta) × 100, con 2 decimales.
+     * Ej.: pesos 40/30/30, escalas obtenidas 5/4/3 y máxima 5 → (200 + 120 + 90) / 500 × 100 = 82 → Aprobado.
+     *
+     * - administrative_reevaluations: (provider_linkage_id, year) no es único; la regla "una por proveedor y
+     *   año" la valida ReevaluationWorkflow (un borrador eliminado lógicamente no debe impedir crear otra).
+     *   restrictOnDelete hacia la vinculación conserva el historial; finalized_by con nullOnDelete.
+     * - Ítems y soportes con cascadeOnDelete: no existen sin su reevaluación. El ítem apunta al criterio con
+     *   nullOnDelete porque guarda copia de los textos, pesos y escalas (excepción a la regla 5): editar o borrar
+     *   el criterio no cambia reevaluaciones ya hechas.
+     */
     public function up(): void
     {
         Schema::create('administrative_reevaluation_criteria', function (Blueprint $table): void {
@@ -88,6 +102,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina las tablas en orden inverso de dependencia (primero las hijas). */
     public function down(): void
     {
         Schema::dropIfExists('administrative_reevaluation_documents');

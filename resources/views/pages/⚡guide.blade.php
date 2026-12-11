@@ -12,14 +12,24 @@ use Livewire\Component;
 /**
  * Guía de usuario: temas en Markdown (resources/guide) filtrados por los permisos del usuario.
  * El botón de ayuda de la barra superior la abre con ?context={ruta} en el tema de esa pantalla.
+ *
+ * Abierta a todo usuario autenticado (sin permiso de rol): lo que se ve lo decide
+ * GuideCatalog::canView()/visibleTo() con los `abilities` de cada tema.
  */
 new #[Layout('layouts.app')] #[Title('Guía de usuario')] class extends Component
 {
+    // Slug del tema abierto, sincronizado con ?topic= de la URL (enlaces compartibles).
     #[Url]
     public string $topic = '';
 
+    // Texto del buscador del índice; vacío = muestra todos los temas visibles.
     public string $search = '';
 
+    /**
+     * Elige el tema inicial. Si ?topic= no existe o el usuario no puede verlo, usa el
+     * tema de la pantalla de origen (?context={nombre de ruta}, primera coincidencia en
+     * `routes` del catálogo) y, si tampoco hay, el tema por defecto 'getting-started'.
+     */
     public function mount(): void
     {
         if (! GuideCatalog::canView($this->user(), $this->topic)) {
@@ -28,7 +38,7 @@ new #[Layout('layouts.app')] #[Title('Guía de usuario')] class extends Componen
         }
     }
 
-    /** Abre un tema desde el índice. */
+    /** Abre un tema desde el índice (ignora en silencio un tema no permitido) y sube al inicio. */
     public function open(string $slug): void
     {
         if (GuideCatalog::canView($this->user(), $slug)) {
@@ -39,6 +49,10 @@ new #[Layout('layouts.app')] #[Title('Guía de usuario')] class extends Componen
 
     /**
      * Índice por sección; con búsqueda solo los temas que contienen todas las palabras.
+     *
+     * La búsqueda se normaliza igual que el texto del tema (GuideCatalog::normalize, sin
+     * tildes ni mayúsculas) y se parte por espacios. Ej.: "orden compra" muestra solo los
+     * temas cuyo texto contiene "orden" Y "compra". Las secciones sin temas se quitan.
      *
      * @return array<string, array<string, array{section: string, title: string, summary: string, abilities: list<string>, routes: list<string>}>>
      */
@@ -66,6 +80,11 @@ new #[Layout('layouts.app')] #[Title('Guía de usuario')] class extends Componen
     /**
      * Tema abierto con su HTML, y los temas anterior y siguiente para leer en orden.
      *
+     * El orden de lectura es la lista plana de temas visibles, sección por sección, tal
+     * como los define el catálogo; anterior/siguiente son los vecinos en esa lista (null en
+     * los extremos). Devuelve null si el tema no es visible para el usuario. Un Markdown
+     * vacío produce html '' (la vista muestra el aviso de tema sin contenido).
+     *
      * @return array{slug: string, title: string, summary: string, section: array{label: string, icon: string, description: string}, html: string, previous: ?string, next: ?string}|null
      */
     #[Computed]
@@ -90,6 +109,7 @@ new #[Layout('layouts.app')] #[Title('Guía de usuario')] class extends Componen
         ];
     }
 
+    /** Usuario autenticado (la ruta exige `auth`, por eso no es nulo). */
     private function user(): User
     {
         /** @var User */

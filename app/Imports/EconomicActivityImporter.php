@@ -49,7 +49,14 @@ final class EconomicActivityImporter implements RowImporter
         ];
     }
 
-    /** Estado por valor o etiqueta (sin distinguir mayúsculas); código con ceros a la izquierda (Excel los quita). */
+    /**
+     * Estado por valor o etiqueta (sin distinguir mayúsculas); código con ceros a la izquierda (Excel los quita).
+     *
+     * Ejemplos: "Activo", "ACTIVO" o "active" → "active"; un texto desconocido queda en
+     * minúsculas y Rule::enum rechaza la fila. Código "111" → "0111", "11" → "0011"
+     * (los CIIU tienen 4 dígitos); "0111" o códigos de 4 dígitos no cambian.
+     * La rama is_int no se alcanza desde ImportRows (normalize ya convierte números en texto).
+     */
     public function prepare(array $row): array
     {
         if (is_string($row['status'] ?? null)) {
@@ -64,6 +71,11 @@ final class EconomicActivityImporter implements RowImporter
         return $row;
     }
 
+    /**
+     * Guarda con SaveEconomicActivity (que bloquea cambiar el código si está en uso).
+     * Estado vacío: se quita del arreglo para conservar el actual; una nueva toma el
+     * valor por defecto de la columna (activa).
+     */
     public function save(array $data, ?Model $existing): void
     {
         if (($data['status'] ?? null) === null) {

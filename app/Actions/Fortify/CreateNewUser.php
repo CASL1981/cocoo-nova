@@ -8,12 +8,21 @@ use App\Models\User;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
+/**
+ * Acción de registro público de Fortify (contrato CreatesNewUsers).
+ *
+ * Los usuarios de la aplicación los crea el administrador con SaveUser (contraseña temporal);
+ * esta clase solo se usa si la función de registro de Fortify está habilitada.
+ */
 class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
 
     /**
-     * Validate and create a newly registered user.
+     * Valida y crea un usuario registrado por sí mismo.
+     *
+     * Reglas: nombre y correo único (profileRules) y contraseña según PasswordPolicy con
+     * confirmación. La contraseña se guarda en texto y el cast "hashed" del modelo la cifra.
      *
      * @param  array<string, string>  $input
      */

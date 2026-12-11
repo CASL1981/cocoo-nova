@@ -32,11 +32,13 @@ final class GeographicLocationForm extends Form
 
     public string $name = '';
 
+    // Habitantes; opcional (0 a 9.999.999.999). Texto en el formulario, entero al validar.
     public ?string $population = null;
 
     // Motivo por el que código, nivel y padre son de solo lectura (en uso o con hijas); null si se editan.
     public ?string $lockReason = null;
 
+    /** Carga la ubicación para editar; los números pasan a texto porque así los manejan los campos. */
     public function setLocation(GeographicLocation $location): void
     {
         $this->location = $location;
@@ -54,7 +56,12 @@ final class GeographicLocationForm extends Form
         return GeographicLevel::tryFrom($this->level);
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * El padre depende del nivel: país sin padre; departamento exige un país y ciudad exige un
+     * departamento (existsRule: del nivel correcto y no eliminado). Código único global, máx. 20.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         $parentLevel = $this->levelEnum()?->parentLevel();
@@ -89,6 +96,8 @@ final class GeographicLocationForm extends Form
 
     /**
      * Datos validados y limpios listos para persistir. El código se guarda en mayúsculas.
+     * Se normaliza antes de validar (ej. ' au-nsw ' → 'AU-NSW'). Un país siempre sale con
+     * parent_id null aunque el formulario trajera un valor.
      *
      * @return array<string, mixed>
      */

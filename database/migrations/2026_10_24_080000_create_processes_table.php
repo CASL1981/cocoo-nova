@@ -13,6 +13,21 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea processes y process_substitutions.
+     *
+     * - processes.director_id con nullOnDelete: si el usuario director se borra físicamente, el proceso
+     *   queda sin director (no se pierde el proceso). Los directores se cargan de la hoja processes de
+     *   DB.xlsx (ProcessDirectorSeeder).
+     * - process_substitutions con cascadeOnDelete en proceso y suplente: un reemplazo no tiene sentido sin
+     *   cualquiera de los dos.
+     * - scope por defecto 'all' (SubstitutionScope::All): el reemplazo hace todo lo del director; con
+     *   'requisitions' solo revisa requisiciones (ProcessSubstitution::covering()).
+     * - ends_on null = reemplazo permanente. Ej.: starts_on 2026-12-01 y ends_on 2026-12-15 cubre del 1 al
+     *   15 de diciembre inclusive.
+     * - Índice (process_id, starts_on, ends_on): la consulta frecuente es "reemplazos vigentes del proceso X
+     *   en la fecha D" (starts_on ≤ D y ends_on nulo o ≥ D).
+     */
     public function up(): void
     {
         Schema::create('processes', function (Blueprint $table): void {
@@ -42,6 +57,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina primero los reemplazos (dependen de processes) y luego los procesos.
+     */
     public function down(): void
     {
         Schema::dropIfExists('process_substitutions');

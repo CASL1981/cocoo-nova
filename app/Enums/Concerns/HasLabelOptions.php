@@ -18,7 +18,8 @@ trait HasLabelOptions
     }
 
     /**
-     * Opciones [valor => etiqueta] de un subconjunto de casos.
+     * Opciones [valor => etiqueta] de un subconjunto de casos, en el orden recibido.
+     * Ej.: GeographicLevel::optionsFor([GeographicLevel::Department]) = ['department' => 'Departamento'].
      *
      * @param  list<self>  $cases
      * @return array<string, string>

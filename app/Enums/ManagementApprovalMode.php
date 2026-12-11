@@ -16,9 +16,14 @@ enum ManagementApprovalMode: string
 {
     use HasLabelOptions;
 
+    // Valor por defecto de CompanySettings::provider_pep_management_approval: Gerencia firma el
+    // formato en papel y quien tiene el permiso process lo registra (registerPhysicalManagementApproval).
     case Physical = 'physical';
+    // El director de Gerencia (o su reemplazo) usa "Aprobar como Gerencia" (approveAsManagement)
+    // y la versión PEP no queda aprobada sin esa firma (ProviderVersion::isFullyApproved).
     case System = 'system';
 
+    /** Texto de la opción en Datos de la empresa. */
     public function label(): string
     {
         return match ($this) {

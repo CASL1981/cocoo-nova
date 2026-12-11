@@ -26,6 +26,19 @@ use Modules\Shopping\App\Models\Product;
  * unidades manualmente (sin tocar el saldo del ERP) y el número TB.
  * Una vez asociado, el nombre ya no se puede solicitar como producto nuevo.
  *
+ * Tabla: pharmacy_new_products. Escritura de la farmacia en SaveNewProduct (bloqueo de
+ * duplicados por normalized_name) y de Oficina Principal en ManageNewProducts.
+ *
+ * Campos clave:
+ * - normalized_name: copia comparable del nombre (ver normalizeName()); se recalcula sola
+ *   en cada guardado, nunca se asigna a mano.
+ * - destination_code: código de la sede solicitante (sin FK, como en PendingItem).
+ * - send_quantity: unidades asignadas por Oficina Principal (nulo = aún nada asignado);
+ *   no descuenta el saldo del ERP (InventoryBalance es solo informativo aquí).
+ * - status: Sin asignar → Parcial → Cumplido, o Rechazado (ver NewProductStatus). El valor
+ *   por defecto 'unassigned' lo pone la base de datos, no el modelo: un registro recién
+ *   creado sin status explícito no lo tiene en memoria hasta refrescarlo.
+ *
  * @property int $id
  * @property string $product_name
  * @property string $normalized_name
@@ -109,6 +122,8 @@ final class NewProduct extends Model
     }
 
     /**
+     * Funcionario de farmacia que hizo la solicitud; incluye usuarios eliminados.
+     *
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
@@ -117,7 +132,9 @@ final class NewProduct extends Model
     }
 
     /**
-     * Solicitudes Sin asignar o Parciales.
+     * Solicitudes Sin asignar o Parciales (las que aún esperan unidades).
+     * SaveNewProduct las usa para impedir dos solicitudes abiertas del mismo nombre
+     * en la misma farmacia.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -127,12 +144,18 @@ final class NewProduct extends Model
         return $query->whereIn('status', array_map(fn (NewProductStatus $status) => $status->value, NewProductStatus::open()));
     }
 
+    /** Mismo criterio de scopeOpen() para un registro ya cargado. */
     public function isOpen(): bool
     {
         return in_array($this->status, NewProductStatus::open(), true);
     }
 
-    /** La farmacia solo edita o elimina mientras Oficina Principal no la haya gestionado. */
+    /**
+     * La farmacia solo edita o elimina mientras Oficina Principal no la haya gestionado:
+     * no eliminada, en Sin asignar y sin ítem asociado. Basta con que Oficina Principal
+     * asocie el ítem (aunque no haya asignado unidades) para que deje de ser editable.
+     * La regla de sede la agrega NewProductPolicy.
+     */
     public function isEditable(): bool
     {
         return ! $this->trashed() && $this->status === NewProductStatus::Unassigned && $this->product_id === null;

@@ -11,6 +11,10 @@ use App\Enums\Concerns\HasLabelOptions;
  *
  * Pendiente: su versión del FO-300-01 aún no se aprueba. Activa/Inactiva: aprobada; cada
  * proceso la activa o inactiva sin afectar al otro. Rechazada: nunca llegó a aprobarse.
+ *
+ * Los proveedores básicos (sin FO-300-01, solo Administrativo) nacen Activos sin aprobación.
+ * Al corregir una versión rechazada ("Corregir FO-300-01") las vinculaciones Rechazadas vuelven
+ * a Pendiente. Solo Activa/Inactiva cuentan como "en uso" para bloquear la identificación.
  */
 enum ProviderLinkageStatus: string
 {
@@ -21,6 +25,7 @@ enum ProviderLinkageStatus: string
     case Inactive = 'inactive';
     case Rejected = 'rejected';
 
+    /** Texto del estado en el listado y la ficha. */
     public function label(): string
     {
         return match ($this) {
@@ -31,6 +36,7 @@ enum ProviderLinkageStatus: string
         };
     }
 
+    /** Clases Bootstrap del badge según el estado. */
     public function badgeClass(): string
     {
         return match ($this) {

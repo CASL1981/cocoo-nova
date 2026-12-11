@@ -26,6 +26,17 @@ use Modules\Shopping\App\Models\Product;
  * Formato del archivo base (doc/detallepedido.xlsx): item, idpendiente,
  * nombreproducto, marca, centrocosto, cantidad.
  *
+ * Transformación de cada columna al ítem guardado:
+ * - item: código del producto en el catálogo (shopping_products.item) → product_id y snapshot
+ *   (product_name, generic_code, generic_name) que copia SavePendingItem.
+ * - idpendiente: número (id) del pendiente destino; no se guarda, elige el encabezado.
+ * - nombreproducto: solo informativo (el nombre sale del catálogo).
+ * - marca → brand (opcional).
+ * - centrocosto → destination_code (código de sede activa).
+ * - cantidad → quantity (entero 1..9.999.999).
+ * Ej.: fila "12345 | 87 | ACETAMINOFEN 500MG | MK | 3 | 20" crea en el pendiente 87 un
+ * ítem del producto 12345 para la sede 3 con 20 unidades.
+ *
  * Dos modos:
  * - Pendiente fijo (pantalla de detalle): idpendiente debe ser el pendiente abierto.
  * - Varios pendientes (listado, solo Oficina Principal): cada fila va al pendiente de
@@ -37,6 +48,10 @@ use Modules\Shopping\App\Models\Product;
  *   nombreproducto es informativo y no se guarda.
  * - Un genérico no se repite en un pendiente para el mismo C.C., ni contra los ítems
  *   ya registrados ni entre filas del archivo.
+ *
+ * Lo usan la página pharmacy::pages.pending-show (pendiente fijo) y el componente
+ * PendingItemsImport del listado (varios pendientes). Lo ejecuta ImportRows "todo o
+ * nada": si una fila falla no se guarda ninguna.
  */
 final class PendingItemImporter implements RowImporter
 {
@@ -52,8 +67,12 @@ final class PendingItemImporter implements RowImporter
     /** @var array<string, true> Pendiente + genérico + C.C. de las filas del archivo ya validadas. */
     private array $seenInFile = [];
 
+    // Las cuatro propiedades anteriores son cachés de la importación en curso: evitan
+    // repetir la misma consulta en cada fila de un archivo grande.
+
     /**
      * @param  Pending|null  $pending  Pendiente abierto; null importa a varios pendientes (Oficina Principal).
+     * @param  User  $actor  Usuario que importa: define el alcance de sedes y los permisos por pendiente.
      */
     public function __construct(
         private readonly ?Pending $pending,
@@ -78,11 +97,17 @@ final class PendingItemImporter implements RowImporter
         ];
     }
 
+    /** Sin clave de upsert: cada fila crea un ítem nuevo, nunca actualiza uno existente. */
     public function key(): ?string
     {
         return null;
     }
 
+    /**
+     * Reglas por fila. Las de centrocosto incluyen dos reglas de fila completa
+     * (rowRule): alcance de sede y genérico no repetido, que necesitan ver item e
+     * idpendiente de la misma fila.
+     */
     public function rules(): array
     {
         // Las reglas se arman una vez por importación: se reinicia el control de repetidos del archivo.
@@ -94,6 +119,7 @@ final class PendingItemImporter implements RowImporter
                     $fail('El ítem no existe en el catálogo o no está activo.');
                 }
             }],
+            // Pendiente fijo: debe coincidir con el abierto. Varios: debe existir y admitir ítems del usuario.
             'idpendiente' => ['required', function (string $attribute, mixed $value, Closure $fail): void {
                 if ($this->pending !== null && (string) $value !== (string) $this->pending->id) {
                     $fail("El N° pendiente debe ser {$this->pending->id} (el pendiente abierto).");
@@ -113,11 +139,16 @@ final class PendingItemImporter implements RowImporter
         ];
     }
 
+    /** Sin normalización propia: ImportRows ya recorta textos y pasa los números a texto. */
     public function prepare(array $row): array
     {
         return $row;
     }
 
+    /**
+     * Crea el ítem con SavePendingItem, que copia el snapshot del producto y lo deja
+     * Agotado (con su circular) si el genérico tiene un agotado activo; si no, Sin revisión.
+     */
     public function save(array $data, ?Model $existing): void
     {
         $product = $this->product((string) $data['item']);
@@ -132,6 +163,10 @@ final class PendingItemImporter implements RowImporter
         ], $pending);
     }
 
+    /**
+     * Producto activo (no eliminado) del catálogo con ese código de ítem, o null.
+     * Se guarda en caché también el null para no repetir la consulta.
+     */
     private function product(string $item): ?Product
     {
         if (! array_key_exists($item, $this->products)) {
@@ -213,7 +248,13 @@ final class PendingItemImporter implements RowImporter
         }
     }
 
-    /** @param  array<string, mixed>  $row */
+    /**
+     * Rechaza la fila si su genérico (nombre + código) ya está en el pendiente para el
+     * mismo C.C., o si otra fila anterior del archivo lo trae para el mismo pendiente y C.C.
+     * La primera aparición en el archivo queda registrada y las siguientes fallan.
+     *
+     * @param  array<string, mixed>  $row
+     */
     private function checkUniqueGeneric(array $row, Closure $fail): void
     {
         $product = $this->product((string) ($row['item'] ?? ''));
@@ -235,7 +276,11 @@ final class PendingItemImporter implements RowImporter
         }
     }
 
-    /** @return array<string, true> */
+    /**
+     * Claves genérico + C.C. de los ítems ya guardados en el pendiente (consulta única por pendiente).
+     *
+     * @return array<string, true>
+     */
     private function registeredGenerics(Pending $pending): array
     {
         return $this->registered[$pending->id] ??= $pending->items()
@@ -244,6 +289,10 @@ final class PendingItemImporter implements RowImporter
             ->all();
     }
 
+    /**
+     * Clave de comparación sin distinguir mayúsculas: "nombre|código|C.C.".
+     * Ej.: ("Acetaminofen", "G001", "3") → "acetaminofen|g001|3".
+     */
     private function genericKey(?string $name, ?string $code, string $destination): string
     {
         return mb_strtolower("{$name}|{$code}|{$destination}");

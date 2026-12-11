@@ -15,29 +15,42 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
+/**
+ * Configuración → Roles: listado de roles (Spatie, modelo Role) con el conteo de usuarios
+ * cuyo rol primario es cada uno (users.role_id) y un resumen de los 5 roles más asignados.
+ * Crear, editar y la matriz de permisos viven en modales de clase (RolePermissionsModal),
+ * que emiten `role-saved`. Permisos roles-*. Pantalla anterior a la interfaz estándar:
+ * filtros y paginación propios, sin HasColumnFilters.
+ */
 new #[Layout('layouts.app')] #[Title('Roles')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, Notifies;
 
+    // Tamaños de página permitidos; cualquier otro valor (ej. manipulado en el cliente) usa 10.
     private const PER_PAGE = [10, 25, 50, 100];
 
+    // Preferencias recordadas en la sesión de cada usuario ({authId}).
     #[Session(key: 'roles.index.perPage-{authId}')]
     public int $perPage = 10;
 
+    // Búsqueda por nombre con LIKE %valor%; vacío = todos.
     #[Session(key: 'roles.index.filterName-{authId}')]
     public string $filterName = '';
 
+    // Orden por defecto: id ascendente (orden de creación).
     #[Session(key: 'roles.index.sortBy-{authId}')]
     public string $sortBy = 'id';
 
     #[Session(key: 'roles.index.sortDirection-{authId}')]
     public string $sortDirection = 'asc';
 
+    /** Exige roles-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', Role::class);
     }
 
+    /** Al cambiar el tamaño de página o un filtro, vuelve a la página 1. */
     public function updated(string $property): void
     {
         if ($property === 'perPage' || str_starts_with($property, 'filter')) {
@@ -51,11 +64,16 @@ new #[Layout('layouts.app')] #[Title('Roles')] class extends Component
         $this->resetPage();
     }
 
+    /** Columnas por las que HasSortableColumns acepta ordenar (lista blanca). */
     protected function sortableColumns(): array
     {
         return ['id', 'name', 'created_at'];
     }
 
+    /**
+     * Página actual de roles: filtro por nombre + orden elegido, con
+     * `assigned_users_count` = usuarios cuyo rol primario es este (sin contar eliminados).
+     */
     #[Computed]
     public function roles(): LengthAwarePaginator
     {
@@ -68,12 +86,17 @@ new #[Layout('layouts.app')] #[Title('Roles')] class extends Component
         return $this->applySort($query)->paginate($perPage);
     }
 
+    /** Recalcula la página cuando un modal crea o edita un rol. */
     #[On('role-saved')]
     public function refreshRoles(): void
     {
         unset($this->roles);
     }
 
+    /**
+     * Resumen: los 5 roles con más usuarios (de mayor a menor), cada uno con hasta 3 de
+     * sus usuarios para mostrar sus avatares (el límite se aplica por rol en la carga).
+     */
     #[Computed]
     public function topRoles()
     {
@@ -85,13 +108,17 @@ new #[Layout('layouts.app')] #[Title('Roles')] class extends Component
             ->get();
     }
 
+    /**
+     * Elimina un rol (roles-delete). Se rechaza si algún usuario, incluso eliminado, lo tiene como rol
+     * primario (Role::hasUsers()). El modelo Role no usa SoftDeletes: la eliminación es definitiva.
+     */
     public function delete(int $id): void
     {
         $role = Role::findOrFail($id);
         Gate::authorize('delete', $role);
 
-        if ($role->assignedUsers()->exists()) {
-            $this->toastError('No puedes eliminar un rol con usuarios asignados.');
+        if ($role->hasUsers()) {
+            $this->toastError('No puedes eliminar un rol con usuarios asociados (incluidos los eliminados).');
             return;
         }
 

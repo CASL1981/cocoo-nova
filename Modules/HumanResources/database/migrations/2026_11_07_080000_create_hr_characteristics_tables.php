@@ -13,6 +13,18 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea hr_characteristics y hr_characteristic_options.
+     *
+     * - code único: la aplicación busca la lista por código (HrCharacteristic::POSITIONS_CODE = 'positions').
+     * - (hr_characteristic_id, name) único: no se repite una opción dentro de su característica, incluidas las
+     *   eliminadas lógicamente (conservan la fila).
+     * - Todas las llaves con restrictOnDelete: una característica con opciones, un proceso con cargos o un cargo
+     *   jefe de otros no se borran físicamente. parent_id apunta a la misma tabla (organigrama); los ciclos
+     *   (A jefe de B y B jefe de A) no los impide la base sino HrCharacteristicOption::wouldCreateCycle().
+     * - process_id y parent_id son opcionales en la base porque solo aplican a Cargos; ahí el proceso es
+     *   obligatorio por validación (SaveHrCharacteristicOption).
+     */
     public function up(): void
     {
         Schema::create('hr_characteristics', function (Blueprint $table): void {
@@ -41,6 +53,7 @@ return new class extends Migration
         });
     }
 
+    /** Elimina primero las opciones (dependen de la característica) y luego las características. */
     public function down(): void
     {
         Schema::dropIfExists('hr_characteristic_options');

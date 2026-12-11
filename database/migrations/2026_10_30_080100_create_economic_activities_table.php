@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /**
+     * Crea economic_activities. code es char(4) único porque los códigos CIIU son siempre de cuatro dígitos
+     * con ceros a la izquierda (ej. 0010, 4645); por eso EconomicActivityImporter completa los ceros que
+     * Excel quita. status por defecto 'active'.
+     */
     public function up(): void
     {
         Schema::create('economic_activities', function (Blueprint $table): void {
@@ -22,6 +27,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina el catálogo CIIU.
+     */
     public function down(): void
     {
         Schema::dropIfExists('economic_activities');

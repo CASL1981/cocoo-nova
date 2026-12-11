@@ -6,14 +6,26 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Firmas electrónicas (Ley 527 de 1999 y Decreto 2364 de 2012) hechas en el sistema: el usuario
- * se reautentica con su contraseña y queda esta evidencia. Es genérica (documento polimórfico) para
- * reutilizarla en requisiciones y órdenes de compra.
+ * se reautentica con su contraseña y queda esta evidencia. Es genérica (documento polimórfico): hoy la
+ * usan ProviderVersion (FO-300-01) y PurchaseOrder (si su parámetro de firma está activo); cualquier
+ * documento que implemente Signable puede reutilizarla.
  *
  * Excepción a la regla 5 (sin SoftDeletes ni Userstamps): la evidencia no se edita ni se elimina;
  * cuando un documento se devuelve a Borrador sus firmas se anulan con voided_at.
  */
 return new class extends Migration
 {
+    /**
+     * Crea electronic_signatures (la escribe solo RecordElectronicSignature).
+     *
+     * - user_id con nullOnDelete: si el usuario se borra físicamente la evidencia se conserva, porque nombre,
+     *   identificación y cargo quedaron copiados en signer_* al momento de firmar.
+     * - document_hash: SHA-256 en hexadecimal (64 caracteres) de Signable::signatureContent(); al consultar
+     *   la firma se recalcula y, si difiere, el documento cambió después de firmado.
+     * - verification_code: 9 caracteres = 8 al azar + un guion (XXXX-XXXX), sin caracteres confundibles
+     *   (sin I, L, O, 0 ni 1); único para que la consulta por código devuelva una sola firma.
+     * - Índice (signable_type, signable_id, step): buscar las firmas de un documento y de un paso.
+     */
     public function up(): void
     {
         Schema::create('electronic_signatures', function (Blueprint $table): void {
@@ -38,6 +50,9 @@ return new class extends Migration
         });
     }
 
+    /**
+     * Elimina la tabla de evidencias de firma.
+     */
     public function down(): void
     {
         Schema::dropIfExists('electronic_signatures');

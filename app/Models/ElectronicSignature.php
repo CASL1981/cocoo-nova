@@ -20,20 +20,22 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * Excepción a la regla 5 (sin SoftDeletes ni Userstamps): la evidencia no se edita ni se elimina;
  * si el documento vuelve a Borrador, la firma se anula con voided_at.
  *
+ * Tabla: electronic_signatures. Se crea solo con RecordElectronicSignature.
+ *
  * @property int $id
- * @property string $signable_type
- * @property int $signable_id
- * @property SignatureStep $step
- * @property int|null $user_id
- * @property string $signer_name
- * @property string $signer_identification
- * @property string|null $signer_position
- * @property CarbonImmutable $signed_at
- * @property string|null $ip_address
- * @property string|null $user_agent
- * @property string $document_hash
- * @property string $verification_code
- * @property CarbonImmutable|null $voided_at
+ * @property string $signable_type Clase del documento firmado (relación polimórfica).
+ * @property int $signable_id Id del documento firmado.
+ * @property SignatureStep $step Paso del flujo que se firmó (ej. envío, verificación, aprobación).
+ * @property int|null $user_id Usuario que firmó.
+ * @property string $signer_name Nombre completo del firmante copiado al firmar.
+ * @property string $signer_identification Cédula del firmante copiada al firmar.
+ * @property string|null $signer_position Cargo del firmante al firmar (null si no tenía cargo).
+ * @property CarbonImmutable $signed_at Fecha y hora de la firma.
+ * @property string|null $ip_address IP desde la que se firmó.
+ * @property string|null $user_agent Navegador, recortado a 250 caracteres.
+ * @property string $document_hash Huella SHA-256 (64 caracteres hexadecimales) del contenido firmado.
+ * @property string $verification_code Código XXXX-XXXX impreso en el PDF y usado en la consulta de firmas.
+ * @property CarbonImmutable|null $voided_at Fecha de anulación; null = firma vigente.
  * @property-read (Model&Signable)|null $signable
  */
 final class ElectronicSignature extends Model
@@ -52,13 +54,21 @@ final class ElectronicSignature extends Model
         ];
     }
 
-    /** @return MorphTo<Model, $this> */
+    /**
+     * Documento firmado (ProviderVersion, PurchaseOrder…).
+     *
+     * @return MorphTo<Model, $this>
+     */
     public function signable(): MorphTo
     {
         return $this->morphTo();
     }
 
-    /** @return BelongsTo<User, $this> */
+    /**
+     * Usuario que firmó (para mostrar nombre y cargo usar las columnas copiadas signer_*).
+     *
+     * @return BelongsTo<User, $this>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -75,12 +85,19 @@ final class ElectronicSignature extends Model
         return $query->whereNull('voided_at');
     }
 
+    /** Indica si la firma fue anulada (el documento volvió a Borrador, se corrigió o se volvió a firmar el paso). */
     public function isVoided(): bool
     {
         return $this->voided_at !== null;
     }
 
-    /** El documento conserva exactamente el contenido que se firmó. */
+    /**
+     * El documento conserva exactamente el contenido que se firmó.
+     *
+     * Recalcula la huella del contenido actual del documento y la compara con la guardada
+     * (hash_equals: comparación en tiempo constante). Devuelve false si el documento ya no existe
+     * o si algo del contenido firmado cambió ("documento cambiado" en la consulta de firmas).
+     */
     public function matchesDocument(): bool
     {
         $signable = $this->signable;
@@ -91,7 +108,12 @@ final class ElectronicSignature extends Model
     /**
      * Huella SHA-256 de un contenido, independiente del orden de las llaves.
      *
-     * @param  array<string, mixed>  $content
+     * Cálculo: 1) ordena las llaves alfabéticamente en todos los niveles (sortKeys); 2) lo convierte a
+     * JSON sin escapar tildes ni barras (así "Bogotá" y "a/b" se codifican igual siempre); 3) aplica
+     * SHA-256 y devuelve 64 caracteres hexadecimales. Ej.: ['b' => 1, 'a' => 2] y ['a' => 2, 'b' => 1]
+     * producen la misma huella; cambiar cualquier valor produce otra completamente distinta.
+     *
+     * @param  array<string, mixed>  $content  Contenido de Signable::signatureContent().
      */
     public static function hashContent(array $content): string
     {
@@ -99,6 +121,9 @@ final class ElectronicSignature extends Model
     }
 
     /**
+     * Ordena recursivamente las llaves del arreglo (también las de los arreglos anidados) para que la
+     * huella no dependa del orden en que se armó el contenido. En listas (llaves 0, 1, 2…) el orden se conserva.
+     *
      * @param  array<mixed>  $value
      * @return array<mixed>
      */

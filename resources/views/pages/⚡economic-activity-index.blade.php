@@ -26,12 +26,21 @@ use Livewire\WithPagination;
 
 /**
  * Configuración → Actividades económicas: catálogo CIIU Rev. 4 A.C. que usa el FO-300-01.
+ *
+ * Listado estándar (tabla economic_activities) con filtros por columna, orden, selección,
+ * acciones masivas (eliminar, activar/inactivar, restaurar), importación y exportación.
+ * Crear/editar vive en el modal de clase que emite `economic-activity-saved`. Permisos:
+ * economic-activities-{read,create,update,delete,toggle,reverse,import}; una actividad
+ * usada por un FO-300-01 no se elimina (EconomicActivityPolicy).
  */
 new #[Layout('layouts.app')] #[Title('Actividades económicas (CIIU)')] class extends Component
 {
     use WithPagination, HasAuthScopedSession, HasSortableColumns, HasBulkRowActions, HasColumnVisibility,
         HasColumnFilters, ExportsRows, ImportsRows, Notifies;
 
+    // Filtros, tamaño de página, columnas ocultas y orden se recuerdan en la sesión por usuario
+    // ({authId}). Filtro vacío = no filtra; texto = LIKE %valor%, Estado = igualdad exacta.
+    // Por defecto: 10 filas por página, orden por código ascendente.
     #[Session(key: 'economic-activities.index.filterCode-{authId}')] public string $filterCode = '';
     #[Session(key: 'economic-activities.index.filterDescription-{authId}')] public string $filterDescription = '';
     #[Session(key: 'economic-activities.index.filterStatus-{authId}')] public string $filterStatus = '';
@@ -40,9 +49,11 @@ new #[Layout('layouts.app')] #[Title('Actividades económicas (CIIU)')] class ex
     #[Session(key: 'economic-activities.index.sortBy-{authId}')] public string $sortBy = 'code';
     #[Session(key: 'economic-activities.index.sortDirection-{authId}')] public string $sortDirection = 'asc';
 
+    // Modelo y propiedad computada que usan las acciones masivas de HasBulkRowActions.
     protected function rowModelClass(): string { return EconomicActivity::class; }
     protected function computedRowsProperty(): string { return 'activities'; }
 
+    /** Exige economic-activities-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', EconomicActivity::class);
@@ -54,23 +65,27 @@ new #[Layout('layouts.app')] #[Title('Actividades económicas (CIIU)')] class ex
         return $this->applyColumnFilters(EconomicActivity::query()->withTrashed());
     }
 
+    /** Página actual: consulta base + orden elegido; tamaño validado (10/25/50/100, si no 10). */
     #[Computed]
     public function activities(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Recalcula la página cuando el modal crea o edita una actividad. */
     #[On('economic-activity-saved')]
     public function refreshActivities(): void
     {
         unset($this->activities);
     }
 
+    /** Importador Excel/CSV: clave `code`, completa ceros a la izquierda del código. */
     protected function importer(): RowImporter
     {
         return new EconomicActivityImporter;
     }
 
+    /** Tras importar: limpia la selección y recarga la página. */
     protected function afterImport(): void
     {
         $this->clearSelection();
@@ -90,7 +105,10 @@ new #[Layout('layouts.app')] #[Title('Actividades económicas (CIIU)')] class ex
         return [$row->code, $row->description, $row->status->label(), $row->trashed() ? 'Sí' : 'No'];
     }
 
-    /** Fuente única de verdad: encabezado, filtro y orden de cada columna. */
+    /**
+     * Fuente única de verdad: encabezado, filtro y orden de cada columna.
+     * La descripción es larga (ancho xl, recortada con tooltip) y no se puede ocultar.
+     */
     protected function columns(): array
     {
         return [

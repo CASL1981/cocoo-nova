@@ -30,15 +30,23 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * queda inmutable como historial. Sus tablas hijas (contactos, accionistas, familiares PEP
  * y anexos) se copian al crear la siguiente actualización.
  *
+ * Tabla: provider_versions. Escritura solo por SaveProviderVersion (datos), ManageProviderVersionLines
+ * (líneas) y ProviderWorkflow (estados y firmas). Implementa Signable: sus firmas electrónicas viven
+ * en electronic_signatures. El PDF lo arma ProviderVersionPdf (FO-300-01 natural / FO-300-37 jurídica).
+ *
+ * Montos: las cifras financieras son decimales en pesos colombianos con 2 decimales (cast decimal:2,
+ * se leen como texto). Las fechas de firma (submitted_at, verified_at…) y los cargos (*_position)
+ * los asigna el servidor; el cargo es el nombre del cargo del firmante en ese momento.
+ *
  * @property int $id
  * @property int $provider_id
- * @property int $number
- * @property ProviderRequestType $request_type
- * @property ProviderVersionStatus $status
+ * @property int $number Consecutivo de versión del proveedor (1, 2, 3…; no se reinicia por año).
+ * @property ProviderRequestType $request_type Vinculación (primer formato) o Actualización (anual).
+ * @property ProviderVersionStatus $status Borrador, En verificación, Cumplimiento, En aprobación, Aprobada o Rechazada.
  * @property PersonType $person_type
  * @property IdentityDocumentType $document_type
- * @property string $identification
- * @property string $name
+ * @property string $identification Número sin dígito de verificación.
+ * @property string $name Nombre o razón social.
  * @property string|null $email
  * @property string|null $phone
  * @property string|null $address
@@ -54,8 +62,8 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property int|null $birth_municipality_id
  * @property string|null $education_level
  * @property ResidenceZone|null $residence_zone
- * @property list<string>|null $protection_groups
- * @property string|null $protection_group_other
+ * @property list<string>|null $protection_groups Grupos de protección (natural; JSON): null sin respuesta, ['No aplica'] si no pertenece.
+ * @property string|null $protection_group_other Texto libre cuando se elige "Otro".
  * @property string|null $occupation
  * @property string|null $occupation_other
  * @property string|null $employer_name
@@ -63,43 +71,43 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property int|null $employer_economic_activity_id
  * @property string|null $minor_representative_name
  * @property string|null $minor_representative_identification
- * @property bool $has_foreign_accounts
+ * @property bool $has_foreign_accounts Posee cuentas en moneda extranjera (natural y jurídica).
  * @property int|null $foreign_account_country_id
  * @property string|null $foreign_account_bank
  * @property string|null $foreign_account_type
- * @property PepType|null $pep_type
- * @property string|null $other_activity_income
+ * @property PepType|null $pep_type Tipo de PEP; solo natural y solo si se declara PEP.
+ * @property string|null $other_activity_income Jurídica: ingresos derivados de otra actividad (pesos).
  * @property bool $accepts_electronic_means
- * @property string|null $tax_regime
- * @property string|null $company_type
+ * @property string|null $tax_regime Texto de la característica provider_tax_regime.
+ * @property string|null $company_type Texto de la característica provider_company_type.
  * @property string|null $legal_representative_name
  * @property IdentityDocumentType|null $legal_representative_document_type
  * @property string|null $legal_representative_identification
- * @property string|null $total_assets
- * @property string|null $total_liabilities
- * @property string|null $total_equity
- * @property bool $in_insolvency
- * @property bool $accepts_risk_bureau
- * @property string|null $monthly_income
- * @property string|null $other_income
- * @property string|null $other_income_activity
+ * @property string|null $total_assets Jurídica: activos totales (pesos).
+ * @property string|null $total_liabilities Jurídica: pasivos totales (pesos).
+ * @property string|null $total_equity Jurídica: patrimonio (pesos).
+ * @property bool $in_insolvency Jurídica: está en proceso de insolvencia o reorganización.
+ * @property bool $accepts_risk_bureau Natural: autoriza la consulta en centrales de riesgo.
+ * @property string|null $monthly_income Ingresos mensuales (pesos); obligatorio para enviar.
+ * @property string|null $other_income Otros ingresos (jurídica: no operacionales) en pesos.
+ * @property string|null $other_income_activity Concepto de los otros ingresos.
  * @property bool $foreign_currency_operations
- * @property string|null $foreign_currency_detail
- * @property bool $manages_public_resources
- * @property bool $declares_pep
- * @property string|null $public_office
+ * @property string|null $foreign_currency_detail Detalle de las operaciones en moneda extranjera (solo si las hay).
+ * @property bool $manages_public_resources Administra recursos públicos (lo hace PEP).
+ * @property bool $declares_pep Se declara PEP (lo es hasta 2 años después del fin del cargo).
+ * @property string|null $public_office Cargo público; se pide si administra recursos públicos o se declara PEP.
  * @property CarbonImmutable|null $pep_starts_on
- * @property CarbonImmutable|null $pep_ends_on
- * @property bool $has_pep_relationship
+ * @property CarbonImmutable|null $pep_ends_on Fin del cargo PEP; null = vigente.
+ * @property bool $has_pep_relationship Tiene relación con un PEP (lo hace PEP).
  * @property string|null $pep_relation_name
  * @property string|null $pep_relation_identification
  * @property string|null $pep_relation_office
  * @property CarbonImmutable|null $pep_relation_starts_on
  * @property CarbonImmutable|null $pep_relation_ends_on
  * @property string|null $pep_relation_relationship
- * @property bool $is_pep
- * @property RiskLevel $risk_level
- * @property string|null $dispatch_schedule
+ * @property bool $is_pep Calculado por SaveProviderVersion::evaluatePep(); nunca se captura.
+ * @property RiskLevel $risk_level Calculado: PEP → Alto; si no, natural Medio y jurídica Bajo.
+ * @property string|null $dispatch_schedule "Despacho de pedidos": texto libre con las condiciones de despacho.
  * @property bool $accepts_truthfulness
  * @property bool $accepts_data_processing
  * @property bool $accepts_information_received
@@ -108,6 +116,7 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property CarbonImmutable|null $submitted_at
  * @property int|null $verified_by
  * @property CarbonImmutable|null $verified_at
+ * @property CarbonImmutable|null $restrictive_lists_checked_on Fecha de consulta en listas restrictivas registrada al verificar (2026-12-10).
  * @property string|null $verification_observations
  * @property int|null $compliance_by
  * @property CarbonImmutable|null $compliance_at
@@ -117,15 +126,15 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property string|null $compliance_position
  * @property int|null $management_by
  * @property string|null $management_position
- * @property bool|null $management_in_system
- * @property CarbonImmutable|null $management_signed_on
- * @property CarbonImmutable|null $management_registered_at
+ * @property bool|null $management_in_system Firma de Gerencia (PEP): true en el sistema, false física, null sin registrar.
+ * @property CarbonImmutable|null $management_signed_on Fecha de la firma de Gerencia (la del papel en modo físico).
+ * @property CarbonImmutable|null $management_registered_at Momento en que se registró en el sistema.
  * @property string|null $management_observations
  * @property int|null $rejected_by
  * @property CarbonImmutable|null $rejected_at
- * @property string|null $rejection_reason
- * @property CarbonImmutable|null $approved_at
- * @property CarbonImmutable $created_at
+ * @property string|null $rejection_reason Se conserva al corregir el rechazo para ver qué corregir.
+ * @property CarbonImmutable|null $approved_at Momento en que quedó aprobada y vigente.
+ * @property CarbonImmutable $created_at Su año define la regla de una versión por año calendario.
  * @property-read Provider $provider
  */
 final class ProviderVersion extends Model implements Signable
@@ -227,7 +236,10 @@ final class ProviderVersion extends Model implements Signable
         'total_assets', 'total_liabilities', 'total_equity',
     ];
 
-    /** Cifras obligatorias para enviar a verificación: ingresos siempre; activos, pasivos y patrimonio en jurídica. */
+    /**
+     * Cifras obligatorias para enviar a verificación: ingresos siempre; activos, pasivos y patrimonio en jurídica.
+     * Devuelve true si alguna de ellas está vacía (null). Un valor 0 cuenta como diligenciado.
+     */
     public function missingFinancialData(): bool
     {
         $required = $this->isNatural() ? ['monthly_income'] : ['monthly_income', 'total_assets', 'total_liabilities', 'total_equity'];
@@ -235,7 +247,10 @@ final class ProviderVersion extends Model implements Signable
         return collect($required)->contains(fn (string $field): bool => $this->getAttribute($field) === null);
     }
 
-    /** Años tras el fin del cargo en que una persona deja de considerarse PEP (Decreto 830 de 2021). */
+    /**
+     * Años tras el fin del cargo en que una persona deja de considerarse PEP (Decreto 830 de 2021).
+     * Ej.: cargo terminado el 01/02/2025 → sigue siendo PEP hasta el 01/02/2027 (ver SaveProviderVersion::evaluatePep).
+     */
     public const PEP_VALIDITY_YEARS = 2;
 
     /**
@@ -250,16 +265,21 @@ final class ProviderVersion extends Model implements Signable
     protected $fillable = [
         ...self::FORM_FIELDS,
         'provider_id', 'number', 'request_type', 'status', 'is_pep', 'risk_level',
-        'submitted_by', 'submitted_at', 'submitted_position', 'verified_by', 'verified_at', 'verified_position', 'verification_observations',
+        'submitted_by', 'submitted_at', 'submitted_position', 'verified_by', 'verified_at', 'verified_position', 'verification_observations', 'restrictive_lists_checked_on',
         'compliance_by', 'compliance_at', 'compliance_position', 'compliance_observations',
         'rejected_by', 'rejected_at', 'rejection_reason', 'approved_at',
         'management_by', 'management_position', 'management_in_system', 'management_signed_on', 'management_registered_at', 'management_observations',
     ];
 
-    /** Campos de las firmas de revisión: se descartan al devolver o corregir la versión. */
+    /**
+     * Campos de las firmas de revisión: se descartan al devolver o corregir la versión.
+     * Cada llave es la columna y el valor (siempre null) el que queda; también se excluyen al copiar
+     * la versión en una actualización. No incluye rechazo ni aprobación por proceso (approvals).
+     */
     public const REVIEW_RESET = [
         'submitted_by' => null, 'submitted_at' => null, 'submitted_position' => null,
         'verified_by' => null, 'verified_at' => null, 'verified_position' => null, 'verification_observations' => null,
+        'restrictive_lists_checked_on' => null,
         'compliance_by' => null, 'compliance_at' => null, 'compliance_position' => null, 'compliance_observations' => null,
         'management_by' => null, 'management_position' => null, 'management_in_system' => null, 'management_signed_on' => null,
         'management_registered_at' => null, 'management_observations' => null,
@@ -304,6 +324,7 @@ final class ProviderVersion extends Model implements Signable
             'accepts_funds_origin' => 'boolean',
             'submitted_at' => 'datetime',
             'verified_at' => 'datetime',
+            'restrictive_lists_checked_on' => 'date',
             'compliance_at' => 'datetime',
             'rejected_at' => 'datetime',
             'approved_at' => 'datetime',
@@ -313,41 +334,67 @@ final class ProviderVersion extends Model implements Signable
         ];
     }
 
-    /** @return BelongsTo<Provider, $this> */
+    /**
+     * Proveedor (tercero) al que pertenece la versión.
+     *
+     * @return BelongsTo<Provider, $this>
+     */
     public function provider(): BelongsTo
     {
         return $this->belongsTo(Provider::class);
     }
 
-    /** @return HasMany<ProviderVersionContact, $this> */
+    /**
+     * Contactos por rol fijo del formato (máximo uno por rol).
+     *
+     * @return HasMany<ProviderVersionContact, $this>
+     */
     public function contacts(): HasMany
     {
         return $this->hasMany(ProviderVersionContact::class);
     }
 
-    /** @return HasMany<ProviderVersionShareholder, $this> */
+    /**
+     * Accionistas con 5 % o más (solo persona jurídica).
+     *
+     * @return HasMany<ProviderVersionShareholder, $this>
+     */
     public function shareholders(): HasMany
     {
         return $this->hasMany(ProviderVersionShareholder::class);
     }
 
-    /** @return HasMany<ProviderVersionPepRelative, $this> */
+    /**
+     * Grupo básico familiar PEP.
+     *
+     * @return HasMany<ProviderVersionPepRelative, $this>
+     */
     public function pepRelatives(): HasMany
     {
         return $this->hasMany(ProviderVersionPepRelative::class);
     }
 
-    /** @return HasMany<ProviderVersionDocument, $this> */
+    /**
+     * Anexos (archivos) del formato.
+     *
+     * @return HasMany<ProviderVersionDocument, $this>
+     */
     public function documents(): HasMany
     {
         return $this->hasMany(ProviderVersionDocument::class);
     }
 
-    /** @return HasMany<ProviderVersionApproval, $this> */
+    /**
+     * Aprobaciones de los directores, una por proceso vinculado.
+     *
+     * @return HasMany<ProviderVersionApproval, $this>
+     */
     public function approvals(): HasMany
     {
         return $this->hasMany(ProviderVersionApproval::class);
     }
+
+    // Ubicaciones y actividades: incluyen eliminadas para que la foto histórica siga mostrando el dato.
 
     /** @return BelongsTo<GeographicLocation, $this> */
     public function department(): BelongsTo
@@ -431,7 +478,7 @@ final class ProviderVersion extends Model implements Signable
         return $this->belongsTo(User::class, 'management_by');
     }
 
-    /** Tiene registrada la aprobación de Gerencia (en físico o en el sistema). */
+    /** Tiene registrada la aprobación de Gerencia (en físico o en el sistema): management_in_system no es null. */
     public function hasManagementApproval(): bool
     {
         return $this->management_in_system !== null;
@@ -443,11 +490,13 @@ final class ProviderVersion extends Model implements Signable
         return $this->belongsTo(User::class, 'rejected_by');
     }
 
+    /** Está en Borrador: único estado en que se editan datos y líneas. */
     public function isDraft(): bool
     {
         return $this->status === ProviderVersionStatus::Draft;
     }
 
+    /** Es persona natural (formato FO-300-01); si no, jurídica (FO-300-37). */
     public function isNatural(): bool
     {
         return $this->person_type === PersonType::Natural;
@@ -455,6 +504,7 @@ final class ProviderVersion extends Model implements Signable
 
     /**
      * Pertenece a algún grupo de protección especial: null sin respuesta, false con "No aplica".
+     * True con cualquier otra selección de la característica provider_protection_group.
      */
     public function belongsToProtectionGroup(): ?bool
     {
@@ -487,7 +537,10 @@ final class ProviderVersion extends Model implements Signable
         return $this->morphMany(ElectronicSignature::class, 'signable');
     }
 
-    /** Firma vigente de un paso (usa la relación signatures si ya está cargada). */
+    /**
+     * Firma vigente de un paso (usa la relación signatures si ya está cargada; si no, la carga).
+     * Si hubiera varias sin anular, devuelve la más reciente; null si el paso no está firmado.
+     */
     public function signatureFor(SignatureStep $step): ?ElectronicSignature
     {
         return $this->signatures
@@ -499,6 +552,10 @@ final class ProviderVersion extends Model implements Signable
     /**
      * Contenido del formato que respaldan las firmas: los campos del formulario y sus líneas
      * (contactos, accionistas, grupo familiar PEP y anexos). No incluye estado ni firmas.
+     *
+     * Normalización para que la huella sea estable: enums → su valor, fechas → 'Y-m-d', booleanos,
+     * arreglos y null se dejan igual, todo lo demás → texto (ej. decimal 1500000.00 → "1500000.00").
+     * Las filas de cada línea se ordenan por su JSON para que el orden de inserción no cambie la huella.
      *
      * @return array<string, mixed>
      */
@@ -528,12 +585,13 @@ final class ProviderVersion extends Model implements Signable
         ];
     }
 
+    /** Descripción para la consulta de firmas. Ej.: "FO-300-37 · ACME SAS · versión 2". */
     public function signatureDescription(): string
     {
         return "{$this->person_type->form()['code']} · {$this->name} · versión {$this->number}";
     }
 
-    /** Nombre del archivo PDF del formato de esta versión. */
+    /** Nombre del archivo PDF del formato de esta versión. Ej.: "FO-300-01-1234567-v3.pdf". */
     public function pdfFileName(): string
     {
         return "{$this->person_type->form()['code']}-{$this->identification}-v{$this->number}.pdf";

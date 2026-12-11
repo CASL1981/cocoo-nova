@@ -4,10 +4,26 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
+/**
+ * Tablas de spatie/laravel-permission (migración publicada por el paquete, sin comentarios de columna).
+ *
+ * Los nombres de permiso siguen PermissionCatalog ({modulo}-{accion}, ej. stock-outs-toggle) y los siembra
+ * AllModulePermissionsSeeder; los roles iniciales vienen de RoleSeeder::ROLES. users.role_id es solo el rol
+ * primario que muestra la interfaz: lo que decide los permisos es model_has_roles (lo sincroniza UserObserver).
+ */
 return new class extends Migration
 {
     /**
-     * Run the migrations.
+     * Crea permissions, roles y las tres tablas pivote.
+     *
+     * - Lee nombres de tabla y columna de config/permission.php; si la configuración no cargó, se detiene
+     *   con el mensaje de throw_if (suele bastar php artisan config:clear).
+     * - Equipos ('teams') están apagados en este proyecto, así que no se crea team_foreign_key salvo que
+     *   permission.testing esté activo (ajuste del paquete para SQLite).
+     * - name + guard_name son únicos: el mismo nombre puede existir en otro guard, nunca dos veces en 'web'.
+     * - Pivotes con cascadeOnDelete: al borrar físicamente un permiso o rol desaparecen sus asignaciones;
+     *   model_has_* es polimórfica (model_type + model_id), por eso no lleva llave foránea al usuario.
+     * - Al final limpia la caché de permisos para que no queden permisos viejos en memoria.
      */
     public function up(): void
     {
@@ -120,7 +136,8 @@ return new class extends Migration
     }
 
     /**
-     * Reverse the migrations.
+     * Elimina las tablas en orden inverso: primero los pivotes (dependen de roles y permisos), luego roles
+     * y permissions.
      */
     public function down(): void
     {

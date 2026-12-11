@@ -29,6 +29,11 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * Muestra los ítems Sin revisión, Pendiente o Parcial de pendientes Terminados con el
  * saldo de su código genérico en la carga de inventario vigente. Por cada fila se digita
  * la cantidad enviada (se suma a lo ya enviado); el estado lo calcula AssignSentQuantity.
+ *
+ * Ruta inventory-balances.assignment: consultar con inventory-balances-read; asignar, asignación
+ * automática y marcar Pendiente con inventory-balances-process. Cada asignación descuenta el
+ * saldo del genérico: saldo = Σ(disponible − asignado) de la carga vigente
+ * (ej. saldo 60, se envían 6 → saldo 54).
  */
 new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Component
 {
@@ -37,6 +42,9 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
     /** Filtros que reinician la paginación y la selección al cambiar. */
     private const FILTERS = ['search', 'filterDestination', 'filterStatus', 'filterDateFrom', 'filterDateTo', 'onlyWithStock', 'perPage'];
 
+    // Filtros recordados por usuario. Vacío = sin filtro; onlyWithStock = false muestra también
+    // genéricos sin saldo. Por defecto 25 filas y los ítems más antiguos primero (created_at
+    // ascendente): se atiende en orden de llegada. Fechas = creación del ítem, extremos incluidos.
     #[Session(key: 'inventory-balances.assignment.search-{authId}')] public string $search = '';
     #[Session(key: 'inventory-balances.assignment.filterDestination-{authId}')] public string $filterDestination = '';
     #[Session(key: 'inventory-balances.assignment.filterStatus-{authId}')] public string $filterStatus = '';
@@ -54,16 +62,19 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
     /** Cantidad a enviar en esta asignación (se suma a lo ya enviado). */
     public string $sendQuantity = '';
 
+    /** Exige inventory-balances-read (Policy viewAny de InventoryBalance). */
     public function mount(): void
     {
         Gate::authorize('viewAny', InventoryBalance::class);
     }
 
+    /** Lista blanca de columnas ordenables. */
     protected function sortableColumns(): array
     {
         return ['created_at', 'status', 'pending_id', 'generic_name', 'brand', 'destination_code', 'quantity', 'send_quantity'];
     }
 
+    /** Cambiar un filtro vuelve a la página 1, limpia la selección y cierra la edición en línea. */
     public function updated(string $property): void
     {
         if (in_array($property, self::FILTERS, true)) {
@@ -73,6 +84,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         }
     }
 
+    /** Vuelve los filtros a sus valores por defecto (sin filtros, 25 filas). */
     public function resetFilters(): void
     {
         $this->reset(self::FILTERS);
@@ -80,7 +92,13 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         $this->clearSelection();
     }
 
-    /** Ítems asignables con los filtros activos. */
+    /**
+     * Ítems asignables con los filtros activos.
+     *
+     * Asignable = estado Sin revisión, Pendiente o Parcial y pendiente Terminado (scope assignable).
+     * Búsqueda parcial en genérico, producto, marca u observaciones; si son solo dígitos también
+     * busca el N° de pendiente exacto. "Solo con stock" deja los genéricos con saldo > 0.
+     */
     protected function baseQuery(): Builder
     {
         $search = trim($this->search);
@@ -93,13 +111,18 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
                 ->orWhere('brand', 'like', "%{$search}%")
                 ->orWhere('observations', 'like', "%{$search}%")
                 ->when(ctype_digit($search), fn (Builder $q) => $q->orWhere('pending_id', (int) $search))))
-            ->when($this->filterDestination !== '', fn (Builder $query) => $query->where('destination_code', 'like', "%{$this->filterDestination}%"))
+            // C.C. recortado (un espacio al inicio o al final no debe dejar la lista vacía).
+            ->when(trim($this->filterDestination) !== '', fn (Builder $query) => $query->where('destination_code', 'like', '%'.trim($this->filterDestination).'%'))
             ->when($this->filterStatus !== '', fn (Builder $query) => $query->where('status', $this->filterStatus))
             ->when($this->filterDateFrom !== '', fn (Builder $query) => $query->whereDate('created_at', '>=', $this->filterDateFrom))
             ->when($this->filterDateTo !== '', fn (Builder $query) => $query->whereDate('created_at', '<=', $this->filterDateTo))
             ->when($this->onlyWithStock, fn (Builder $query) => $query->whereIn('generic_code', InventoryBalance::genericCodesWithStock()));
     }
 
+    /**
+     * Página actual. Tamaño permitido 10/25/50/100 (otro valor → 25); orderBy('id') desempata
+     * para que la paginación sea estable.
+     */
     #[Computed]
     public function items(): LengthAwarePaginator
     {
@@ -110,6 +133,8 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
 
     /**
      * Saldo por código genérico de los ítems de la página.
+     * Saldo = Σ(disponible − asignado); un genérico sin ítems en el ERP no aparece (se trata como 0).
+     * Varios ítems del mismo genérico comparten ese saldo.
      *
      * @return array<string, int>
      */
@@ -119,18 +144,21 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         return InventoryBalance::balancesByGeneric($this->items->pluck('generic_code')->all());
     }
 
+    /** Hay una carga de inventario vigente; sin ella la vista avisa que no hay saldos. */
     #[Computed]
     public function inventoryLoaded(): bool
     {
         return InventoryBalance::query()->exists();
     }
 
+    // Opciones del filtro Estado: solo los estados asignables (Sin revisión, Pendiente, Parcial).
     /** @return array<string, string> */
     public function statusOptions(): array
     {
         return collect(PendingItemStatus::assignable())->mapWithKeys(fn (PendingItemStatus $status) => [$status->value => $status->label()])->all();
     }
 
+    /** Abre la fila para digitar la cantidad (inventory-balances-process); el ítem debe seguir siendo asignable (404 si no). */
     public function editRow(int $itemId): void
     {
         Gate::authorize('process', InventoryBalance::class);
@@ -140,6 +168,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         $this->sendQuantity = '';
     }
 
+    /** Cierra la edición en línea. */
     public function cancelEdit(): void
     {
         $this->editingId = null;
@@ -149,8 +178,9 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
 
     /**
      * Asignación automática (a voluntad del usuario, por fila): envía de una vez lo que
-     * falta del ítem (solicitado − enviado) cuando el saldo del genérico es mayor que esa cantidad.
-     * Sin campo ni confirmación; AssignSentQuantity vuelve a validar el saldo.
+     * falta del ítem (solicitado − enviado) cuando el saldo del genérico alcanza (mayor o igual, decisión
+     * del 2026-12-09). Sin campo ni confirmación; AssignSentQuantity vuelve a validar el saldo.
+     * Ej.: solicitado 10, enviado 4 → falta 6; con saldo 6 o más asigna 6 (Cumplido); con 5 se rechaza.
      */
     public function autoAssign(int $itemId, AssignSentQuantity $action): void
     {
@@ -167,7 +197,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         $missing = $item->quantity - ($item->send_quantity ?? 0);
         $stock = InventoryBalance::balancesByGeneric([$item->generic_code])[$item->generic_code] ?? 0;
 
-        if ($missing < 1 || $stock <= $missing) {
+        if ($missing < 1 || $stock < $missing) {
             $this->toastError("Stock insuficiente para asignar automáticamente: faltan {$missing} y el saldo es {$stock}.");
             unset($this->items, $this->stocks);
 
@@ -191,7 +221,12 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         unset($this->items, $this->stocks);
     }
 
-    /** Suma la cantidad digitada a lo enviado del ítem en edición. */
+    /**
+     * Suma la cantidad digitada a lo enviado del ítem en edición.
+     * Mínimo 1 y tope de captura 9.999.999; AssignSentQuantity rechaza si el saldo no alcanza
+     * o el ítem dejó de ser asignable (error en el campo 'quantity') y recalcula estado, fecha
+     * de envío y días. Ej.: solicitado 10, enviado 4, digita 3 → enviado 7 (Parcial).
+     */
     public function saveRow(AssignSentQuantity $action): void
     {
         Gate::authorize('process', InventoryBalance::class);
@@ -210,7 +245,10 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         unset($this->items, $this->stocks);
     }
 
-    /** Pe: marca como Pendiente los ítems seleccionados sin tocar lo ya enviado. */
+    /**
+     * Pe: marca como Pendiente los ítems seleccionados sin tocar lo ya enviado.
+     * Uno a uno: los que dejaron de ser asignables se cuentan como omitidos y se informan aparte.
+     */
     public function markPendingSelected(AssignSentQuantity $action): void
     {
         Gate::authorize('process', InventoryBalance::class);
@@ -229,7 +267,10 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         $this->cancelEdit();
         unset($this->items);
 
-        $this->toastSuccess("{$count} ítem(s) marcado(s) como Pendiente.");
+        // El aviso de éxito solo aparece si se marcó al menos uno (con 0, solo el de omitidos).
+        if ($count > 0) {
+            $this->toastSuccess("{$count} ítem(s) marcado(s) como Pendiente.");
+        }
         if ($skipped > 0) {
             $this->toastError("{$skipped} ítem(s) omitido(s): ya no están disponibles para asignación.");
         }
@@ -238,6 +279,8 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
     /**
      * Exporta los ítems con los filtros y el orden de la pantalla, incluido el stock
      * (saldo del genérico) para revisar la asignación fuera del sistema.
+     * Saldos calculados para todos los genéricos filtrados (no solo la página).
+     * Falta = cantidad − enviado (ej. 10 − 4 = 6); "Orden" = doc_number. Formato xlsx o csv (otro → 404).
      */
     public function export(string $format): BinaryFileResponse
     {
@@ -263,7 +306,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
         return Excel::download($export, 'asignacion-stock-'.now()->format('Y-m-d_His').'.'.$format);
     }
 
-    /** Encabezado ordenable de la tabla. */
+    /** Encabezado ordenable de la tabla: flecha ▲ (ascendente) o ▼ (descendente) en la columna ordenada. */
     public function sortIndicator(string $column): string
     {
         return $this->sortBy === $column ? ($this->sortDirection === 'asc' ? ' ▲' : ' ▼') : '';
@@ -389,7 +432,7 @@ new #[Layout('layouts.app')] #[Title('Asignación de stock')] class extends Comp
                                             </x-tooltip>
                                             {{-- Solo cuando el saldo del genérico es mayor que lo que falta enviar del ítem. --}}
                                             @php $missing = $item->quantity - ($item->send_quantity ?? 0); @endphp
-                                            @if ($missing > 0 && $stock > $missing)
+                                            @if ($missing > 0 && $stock >= $missing)
                                                 <x-tooltip text="Asignar automáticamente lo que falta ({{ number_format($missing) }})">
                                                     <button type="button" wire:click="autoAssign({{ $item->id }})" class="btn btn-sm btn-outline-success"
                                                             aria-label="Asignar automáticamente {{ $missing }}" wire:loading.attr="disabled" wire:target="autoAssign">

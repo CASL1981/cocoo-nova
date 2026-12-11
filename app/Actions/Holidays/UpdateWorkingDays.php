@@ -15,6 +15,12 @@ final class UpdateWorkingDays
 {
     public function __construct(private readonly CompanySettings $settings) {}
 
+    /**
+     * Guarda el interruptor "El sábado es día hábil" (valor inicial: falso).
+     *
+     * Con falso, BusinessDays excluye sábados, domingos y festivos; con verdadero solo
+     * domingos y festivos. Permiso: holidays-update (lo valida la pantalla).
+     */
     public function execute(bool $saturdayIsBusinessDay): void
     {
         $this->settings->saturday_is_business_day = $saturdayIsBusinessDay;

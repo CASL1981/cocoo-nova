@@ -20,18 +20,32 @@ use Modules\Pharmacy\App\Models\PendingItem;
  * - Columnas: solo las sedes con cantidades, encabezadas por su abreviatura y
  *   ordenadas por código; más la columna de totales por producto.
  *
- * La comparten la pantalla y la exportación a Excel.
+ * Ej.: Acetaminofén (G1) pedido en la sede 3 con 10 solicitados y 4 enviados (Parcial) y en
+ * la sede 12 con 6 (Pendiente) → fila "Acetaminofén", columnas 3 = 6 y 12 = 6, total 12.
+ *
+ * La comparten la pantalla (inventory-balances.consolidation) y la exportación a Excel.
  */
 final class PendingConsolidation
 {
     /**
+     * Arma la matriz genérico × sede.
+     *
+     * $search filtra por nombre o código genérico (contiene). Devuelve:
+     * - columns: código de sede => abreviatura (o el código si no tiene abreviatura o la sede no
+     *   existe), ordenadas como número (por longitud y luego texto: 2 antes de 10); los códigos
+     *   sin sede registrada se agregan al final.
+     * - rows: una por genérico (nombre + código) con la cantidad faltante por sede (0 si no pidió)
+     *   y el total de la fila. Las celdas con faltante ≤ 0 se descartan en SQL (HAVING).
+     *
      * @return array{columns: array<int|string, string>, rows: list<array{product: string, quantities: array<int|string, int>, total: int}>}
      */
     public function build(string $search = ''): array
     {
+        // Faltante por ítem = solicitado − enviado (enviado null cuenta como 0).
         $missing = 'quantity - COALESCE(send_quantity, 0)';
         $search = trim($search);
 
+        // Una celda por genérico + sede con la suma de faltantes de sus ítems.
         $cells = PendingItem::query()
             ->whereIn('status', [PendingItemStatus::Pending, PendingItemStatus::Partial])
             ->whereHas('pending', fn (Builder $pending) => $pending->where('status', PendingStatus::Finished))
@@ -54,6 +68,7 @@ final class PendingConsolidation
             $columns[(string) $code] = (string) $code;
         }
 
+        // Cuántos códigos distintos tiene cada nombre genérico: con más de uno, la fila lleva "· Cód. X".
         $repeatedNames = $cells->unique(fn (PendingItem $cell) => "{$cell->generic_name}|{$cell->generic_code}")->countBy('generic_name');
         $rows = [];
 

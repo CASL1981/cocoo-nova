@@ -51,9 +51,11 @@ final class CompanySettingsForm extends Form
     public array $minimum_wages = [];
 
     // Múltiplo del SMMLV desde el cual se exige el FO-300-01 a un proveedor.
+    // Por defecto 2: con un SMMLV de 1.423.500 (2025), el formato aplica a compras mayores a 2.847.000.
     public int|string $provider_form_wage_multiplier = 2;
 
     // Cómo aprueba la Gerencia a los proveedores PEP (ManagementApprovalMode).
+    // Por defecto 'physical': se registra la firma física, informativa y sin bloquear.
     public string $provider_pep_management_approval = 'physical';
 
     // Sitio y tiempo de entrega por defecto de las órdenes de compra.
@@ -67,6 +69,12 @@ final class CompanySettingsForm extends Form
     /** @var list<string> Cargos que verifican proveedores comerciales (vacío = cualquiera con permiso). */
     public array $commercial_verifier_positions = [];
 
+    /**
+     * Carga la configuración guardada. El SMMLV (mapa año => valor) se convierte en filas
+     * ordenadas del año más reciente al más antiguo: ['2024' => 1300000, '2025' => 1423500]
+     * → [['year' => 2025, 'amount' => 1423500], ['year' => 2024, 'amount' => 1300000]].
+     * Los cargos verificadores pasan a texto porque así los maneja el select múltiple.
+     */
     public function setSettings(CompanySettings $settings): void
     {
         $this->fill([
@@ -95,13 +103,17 @@ final class CompanySettingsForm extends Form
         );
     }
 
-    /** Agrega una fila para el SMMLV de un nuevo año. */
+    /**
+     * Agrega una fila para el SMMLV de un nuevo año, al principio de la lista y con el valor vacío.
+     * Año propuesto = el mayor registrado + 1 (ej. hay 2024 y 2025 → 2026), o el año en curso si no hay filas.
+     */
     public function addMinimumWage(): void
     {
         $years = array_map(fn (array $row) => (int) $row['year'], $this->minimum_wages);
         array_unshift($this->minimum_wages, ['year' => $years === [] ? (int) date('Y') : max($years) + 1, 'amount' => '']);
     }
 
+    /** Quita la fila $index y reindexa (0, 1, 2...) para que los errores de validación apunten a la fila correcta. */
     public function removeMinimumWage(int $index): void
     {
         $this->minimum_wages = array_values(array_filter(
@@ -111,7 +123,13 @@ final class CompanySettingsForm extends Form
         ));
     }
 
-    /** @return array<string, array<int, mixed>> */
+    /**
+     * Reglas: al menos un SMMLV, años entre 2000 y 2100 sin repetir, valores enteros positivos;
+     * múltiplo entre 1 y 100; oficiales de cumplimiento = usuarios no eliminados y distintos entre sí;
+     * cargos verificadores = opciones vigentes de la característica Cargos de Talento Humano.
+     *
+     * @return array<string, array<int, mixed>>
+     */
     protected function rules(): array
     {
         return [
@@ -166,6 +184,9 @@ final class CompanySettingsForm extends Form
 
     /**
      * Datos validados con el SMMLV como mapa año => valor, como lo guarda CompanySettings.
+     * - minimum_wages: filas → mapa ordenado por año ascendente (ej. ['2024' => 1300000, '2025' => 1423500]).
+     * - provider_verifier_positions: une las dos listas en un mapa por alcance
+     *   (['administrative' => [3, 7], 'commercial' => []]), sin repetidos; vacío = sin restricción.
      *
      * @return array<string, mixed>
      */

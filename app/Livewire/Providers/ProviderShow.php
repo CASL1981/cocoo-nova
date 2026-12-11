@@ -47,6 +47,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * años del formato aparecen como cajas: al elegir una se consulta la versión de ese año (solo
  * lectura, con su PDF). Lo extienden las páginas SFC de cada módulo, que fijan scope().
  *
+ * Eventos: escucha provider-saved (refresca todo) y emite open-provider-edit hacia
+ * ProviderFormModal. Cada acción autoriza con ProviderLinkagePolicy sobre la vinculación; los
+ * pasos que firman (signatureActions) además exigen la contraseña con SignsElectronically
+ * (openSignature → confirmSignature → acción, que llama a ensureSignatureConfirmed()).
+ *
  * @property-read ProviderLinkage $freshLinkage
  * @property-read ProviderVersion|null $defaultVersion
  * @property-read ProviderVersion|null $version
@@ -59,6 +64,7 @@ abstract class ProviderShow extends Component
 {
     use Notifies, SignsElectronically, WithFileUploads;
 
+    // Vinculación de la ruta; bloqueada para que el cliente no la cambie. Para datos actuales se usa freshLinkage.
     #[Locked]
     public ProviderLinkage $linkage;
 
@@ -72,6 +78,9 @@ abstract class ProviderShow extends Component
 
     // Observaciones de la firma (verificar, cumplimiento, aprobar) o motivo del rechazo.
     public string $reviewNotes = '';
+
+    // Fecha de consulta en listas restrictivas (Y-m-d), obligatoria para verificar (2026-12-10).
+    public string $restrictiveListsCheckedOn = '';
 
     // Registro de la firma física de Gerencia (PEP): modal con la fecha en que firmó.
     public bool $showManagementApproval = false;
@@ -87,6 +96,10 @@ abstract class ProviderShow extends Component
     /** Tipo de proveedor que gestiona la pantalla. */
     abstract protected function scope(): ProviderScope;
 
+    /**
+     * Abre el detalle: 404 si la vinculación es de otro tipo de proveedor y autoriza view (permiso
+     * read del scope). Sin versión de trabajo selecciona la versión de número más alto.
+     */
     public function mount(ProviderLinkage $linkage): void
     {
         // Cada módulo solo abre las vinculaciones de su propio tipo.
@@ -101,18 +114,22 @@ abstract class ProviderShow extends Component
         }
     }
 
+    /** Tipo de proveedor para la vista común. */
     public function providerScope(): ProviderScope
     {
         return $this->scope();
     }
 
-    /** Vinculación con el proveedor, su versión en trámite y la vigente (se recarga tras cada acción). */
+    /**
+     * Vinculación con el proveedor, su versión en trámite y la vigente (se recarga tras cada acción).
+     * Incluye eliminadas para poder ver el detalle de una vinculación eliminada.
+     */
     #[Computed]
     public function freshLinkage(): ProviderLinkage
     {
         return ProviderLinkage::withTrashed()->with([
             'provider.openVersion', 'provider.currentVersion', 'provider.latestVersion', 'provider.linkages',
-            'provider.municipality.parent', 'provider.legacyUpdates', 'evaluationCriterion',
+            'provider.municipality.parent', 'provider.legacyUpdates', 'evaluationCriterion', 'rejecter',
         ])->findOrFail($this->linkage->id);
     }
 
@@ -121,6 +138,7 @@ abstract class ProviderShow extends Component
      * la vigente y, sin vigente, la última si fue rechazada (muestra su motivo y se corrige). Un
      * proveedor básico con formatos de años anteriores (histórico cargado) no tiene versión de
      * trabajo: se ven sus datos básicos y los años se consultan en "Ver años".
+     * Prioridad: reviewVersion() → currentVersion → última versión si está Rechazada → null.
      */
     #[Computed]
     public function defaultVersion(): ?ProviderVersion
@@ -138,7 +156,10 @@ abstract class ProviderShow extends Component
         return $this->selectedVersionId === null || $this->selectedVersionId === $this->defaultVersion?->id;
     }
 
-    /** Versión que se muestra: la elegida en las cajas por año o la de trabajo. */
+    /**
+     * Versión que se muestra: la elegida en las cajas por año o la de trabajo, con todas las
+     * relaciones que pinta la vista (carga explícita: la carga diferida está prohibida).
+     */
     #[Computed]
     public function version(): ?ProviderVersion
     {
@@ -154,7 +175,12 @@ abstract class ProviderShow extends Component
         ]);
     }
 
-    /** @return Collection<int, ProviderVersion> */
+    /**
+     * Todas las versiones del proveedor, de la más reciente (número mayor) a la más antigua, solo
+     * con las columnas que necesitan las cajas por año.
+     *
+     * @return Collection<int, ProviderVersion>
+     */
     #[Computed]
     public function versions(): Collection
     {
@@ -165,6 +191,11 @@ abstract class ProviderShow extends Component
     /**
      * Cajas por año, de la más reciente a la más antigua: una por versión del formato y una
      * informativa por cada actualización del sistema anterior (sin formato digital).
+     *
+     * Cálculo: el año de una versión es el de su creación y su fecha es la de aprobación, o de
+     * rechazo, o de creación (la primera que exista). Un año histórico (provider_legacy_updates)
+     * solo se agrega si ninguna versión cae en ese año. Ej.: versiones de 2026 (V3) y 2025 (V2) más
+     * históricos 2025 y 2024 → cajas 2026 (V3), 2025 (V2), 2024 (sin formato).
      *
      * @return list<array{year: int, version: ProviderVersion|null, date: ?string}>
      */
@@ -195,7 +226,10 @@ abstract class ProviderShow extends Component
         return $boxes;
     }
 
-    /** Consulta el formato de un año (cajas por año). */
+    /**
+     * Consulta el formato de un año (cajas por año). Solo acepta versiones de este proveedor; un
+     * id ajeno vuelve a la versión de trabajo.
+     */
     public function selectVersion(int $versionId): void
     {
         $exists = $this->freshLinkage->provider->versions()->whereKey($versionId)->exists();
@@ -210,7 +244,7 @@ abstract class ProviderShow extends Component
         $this->refreshAll();
     }
 
-    /** El usuario puede ver los datos sensibles (información financiera, PEP, grupo de protección). */
+    /** El usuario puede ver los datos sensibles (información financiera, PEP, grupo de protección): Policy viewSensitive. */
     #[Computed]
     public function canViewSensitive(): bool
     {
@@ -227,6 +261,8 @@ abstract class ProviderShow extends Component
     /**
      * Firmas pendientes por proceso, con el proceso que debe aprobar cada una y quiénes pueden
      * firmar hoy (director y reemplazos). Sin firmantes, la pantalla avisa que falta configurarlo.
+     * Solo en la versión de trabajo, abierta o Aprobada (vinculación nueva sobre la vigente).
+     * La llave es la etiqueta del proceso ("Administrativo", "Comercial" o "de Gerencia (PEP)").
      *
      * @return array<string, array{process: string, approvers: list<string>}>
      */
@@ -265,7 +301,10 @@ abstract class ProviderShow extends Component
         return $version !== null && $version->is_pep && ! app(ProviderApprovalRules::class)->requiresManagementInSystem($version);
     }
 
-    /** Oficiales de cumplimiento configurados, principal y suplente (para informar a quién le corresponde). */
+    /**
+     * Oficiales de cumplimiento configurados, principal y suplente (para informar a quién le corresponde).
+     * Ej.: "Ana Pérez o su suplente Luis Gómez"; con uno solo, su nombre; sin ninguno, null.
+     */
     #[Computed]
     public function complianceOfficerName(): ?string
     {
@@ -282,19 +321,28 @@ abstract class ProviderShow extends Component
     }
 
     /**
-     * Listas de Características usadas en las líneas y las condiciones.
+     * Listas de Características usadas en las líneas y las condiciones (opciones activas; en condición y plazo de
+     * pago se agrega la ya guardada en la vinculación aunque se haya inactivado, para que el select la muestre).
      *
      * @return array<string, array<string, string>>
      */
     #[Computed]
     public function characteristicOptions(): array
     {
+        $linkage = $this->freshLinkage;
+        $saved = ['payment_condition' => $linkage->payment_condition, 'payment_term' => $linkage->payment_term];
+
         return collect([
             'relationship' => ProviderVersion::RELATIONSHIP_CHARACTERISTIC_CODE,
             'payment_condition' => ProviderLinkage::PAYMENT_CONDITION_CHARACTERISTIC_CODE,
             'payment_term' => ProviderLinkage::PAYMENT_TERM_CHARACTERISTIC_CODE,
             'document_type' => ProviderVersionDocument::TYPE_CHARACTERISTIC_CODE,
-        ])->map(fn (string $code) => CharacteristicOption::forCharacteristicCode($code)->all())->all();
+        ])->map(function (string $code, string $key) use ($saved): array {
+            $options = CharacteristicOption::forCharacteristicCode($code)->all();
+            $keep = $saved[$key] ?? null;
+
+            return $keep !== null && $keep !== '' && ! array_key_exists($keep, $options) ? [$keep => $keep, ...$options] : $options;
+        })->all();
     }
 
     /**
@@ -310,7 +358,7 @@ abstract class ProviderShow extends Component
             : [];
     }
 
-    /** Última reevaluación FO-400-38 de la vinculación (solo informa; Administrativo, proveedores de impacto alto). */
+    /** Última reevaluación FO-400-38 de la vinculación, por año (solo informa; Administrativo, proveedores de impacto alto). */
     #[Computed]
     public function latestReevaluation(): ?Reevaluation
     {
@@ -319,6 +367,7 @@ abstract class ProviderShow extends Component
             : null;
     }
 
+    /** Escucha provider-saved (modales): descarta las propiedades computadas para recargar. */
     #[On('provider-saved')]
     public function refreshProvider(): void
     {
@@ -327,6 +376,7 @@ abstract class ProviderShow extends Component
 
     // ── Flujo de revisión ────────────────────────────────────────────────────────
 
+    /** Autoriza update (Borrador) y emite open-provider-edit para abrir ProviderFormModal. */
     public function editDraft(): void
     {
         Gate::authorize('update', $this->freshLinkage);
@@ -334,7 +384,8 @@ abstract class ProviderShow extends Component
     }
 
     /**
-     * Pasos del FO-300-01 que se firman con contraseña (SignsElectronically).
+     * Pasos del FO-300-01 que se firman con contraseña (SignsElectronically): lista blanca de
+     * métodos que openSignature() acepta. Rechazar, devolver y corregir no se firman.
      *
      * @return array<string, array{label: string, warning?: string}>
      */
@@ -350,6 +401,7 @@ abstract class ProviderShow extends Component
         ];
     }
 
+    /** Envía el Borrador a verificación (Policy submit + firma). ProviderWorkflow valida lo obligatorio. */
     public function submit(ProviderWorkflow $workflow): void
     {
         Gate::authorize('submit', $this->freshLinkage);
@@ -357,13 +409,30 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->submit($this->openVersion(), $this->actor()), 'Versión enviada a verificación');
     }
 
+    /**
+     * Botón Verificar: valida primero la fecha de consulta en listas restrictivas (obligatoria y no futura) y
+     * solo entonces abre la firma, para no pedir la contraseña con un dato que falta.
+     */
+    public function startVerification(): void
+    {
+        Gate::authorize('verify', $this->freshLinkage);
+        $this->resetErrorBag('restrictiveListsCheckedOn');
+        ProviderWorkflow::restrictiveListsDate($this->restrictiveListsCheckedOn);
+        $this->openSignature('verify');
+    }
+
+    /**
+     * Firma de verificación (Policy verify: permiso process + cargo verificador + firma). Pasa a
+     * Cumplimiento si es PEP o a En aprobación si no. Guarda la fecha de consulta en listas restrictivas.
+     */
     public function verify(ProviderWorkflow $workflow): void
     {
         Gate::authorize('verify', $this->freshLinkage);
         $this->ensureSignatureConfirmed();
-        $this->runWorkflow(fn () => $workflow->verify($this->openVersion(), $this->actor(), $this->notes()), 'Información verificada');
+        $this->runWorkflow(fn () => $workflow->verify($this->openVersion(), $this->actor(), $this->notes(), $this->restrictiveListsCheckedOn), 'Información verificada');
     }
 
+    /** Visto bueno del oficial de cumplimiento a un PEP (Policy certifyCompliance + firma). */
     public function certifyCompliance(ProviderWorkflow $workflow): void
     {
         Gate::authorize('certifyCompliance', $this->freshLinkage);
@@ -371,6 +440,10 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->certifyCompliance($this->openVersion(), $this->actor(), $this->notes()), 'Revisión de cumplimiento registrada');
     }
 
+    /**
+     * Firma de aprobación (Policy approve + firma): aprueba de una vez todas las vinculaciones
+     * pendientes que el usuario puede aprobar y las lista en el aviso (ej. "Aprobado: Administrativo").
+     */
     public function approve(ProviderWorkflow $workflow): void
     {
         Gate::authorize('approve', $this->freshLinkage);
@@ -381,7 +454,10 @@ abstract class ProviderShow extends Component
         });
     }
 
-    /** Observación del oficial de cumplimiento a un proveedor que no es PEP. */
+    /**
+     * Observación del oficial de cumplimiento a un proveedor que no es PEP (Policy + firma).
+     * La observación es obligatoria (5 a 2000 caracteres) y no cambia el estado.
+     */
     public function addComplianceObservation(ProviderWorkflow $workflow): void
     {
         Gate::authorize('addComplianceObservation', $this->freshLinkage);
@@ -392,7 +468,7 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->addComplianceObservation($this->openVersion(), $this->actor(), trim($this->reviewNotes)), 'Observación de cumplimiento registrada');
     }
 
-    /** Aprobación de Gerencia en el sistema (PEP con el modo "en el sistema"). */
+    /** Aprobación de Gerencia en el sistema (PEP con el modo "en el sistema"); Policy + firma. */
     public function approveAsManagement(ProviderWorkflow $workflow): void
     {
         Gate::authorize('approveAsManagement', $this->freshLinkage);
@@ -400,6 +476,7 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->approveAsManagement($this->openVersion(), $this->actor(), $this->notes()), 'Aprobado por Gerencia');
     }
 
+    /** Abre el modal de la firma física de Gerencia con la fecha de hoy por defecto. */
     public function openManagementApproval(): void
     {
         Gate::authorize('registerManagementApproval', $this->freshLinkage);
@@ -408,7 +485,11 @@ abstract class ProviderShow extends Component
         $this->showManagementApproval = true;
     }
 
-    /** Registra la firma física de Gerencia (informativa; no cambia el estado de la versión). */
+    /**
+     * Registra la firma física de Gerencia (informativa; no cambia el estado de la versión).
+     * Autoriza registerManagementApproval (permiso process); fecha obligatoria y no futura; se
+     * aplica a la versión en trámite o, si no hay, a la vigente. No usa firma electrónica.
+     */
     public function registerManagementApproval(ProviderWorkflow $workflow): void
     {
         Gate::authorize('registerManagementApproval', $this->freshLinkage);
@@ -425,6 +506,10 @@ abstract class ProviderShow extends Component
         }, 'Firma física de Gerencia registrada');
     }
 
+    /**
+     * Rechaza la versión en revisión (Policy reject según la etapa). El motivo es obligatorio
+     * (5 a 2000 caracteres) y se conserva al corregir. No pide firma electrónica.
+     */
     public function reject(ProviderWorkflow $workflow): void
     {
         Gate::authorize('reject', $this->freshLinkage);
@@ -434,13 +519,17 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->reject($this->reviewVersion(), $this->actor(), trim($this->reviewNotes)), 'Rechazado');
     }
 
+    /** Devuelve a Borrador la versión en revisión (Policy returnToDraft: permiso reverse); anula sus firmas. */
     public function returnToDraft(ProviderWorkflow $workflow): void
     {
         Gate::authorize('returnToDraft', $this->freshLinkage);
         $this->runWorkflow(fn () => $workflow->returnToDraft($this->openVersion()), 'Versión devuelta a Borrador');
     }
 
-    /** Abre la actualización anual (o el primer FO-300-01 de un proveedor básico). */
+    /**
+     * Abre la actualización anual (o el primer FO-300-01 de un proveedor básico). Policy
+     * startUpdate (permiso create, sin versión abierta ni versión en el año); vuelve a la versión de trabajo.
+     */
     public function startUpdate(ProviderWorkflow $workflow): void
     {
         Gate::authorize('startUpdate', $this->freshLinkage);
@@ -448,7 +537,10 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->startUpdate($this->freshLinkage->provider), 'FO-300-01 abierto en Borrador');
     }
 
-    /** Reabre en Borrador el FO-300-01 rechazado para corregirlo y volver a enviarlo. */
+    /**
+     * Reabre en Borrador el FO-300-01 rechazado para corregirlo y volver a enviarlo (Policy
+     * correctRejected: permiso reverse). Mismo número de versión; sus firmas se descartan.
+     */
     public function correctRejected(ProviderWorkflow $workflow): void
     {
         Gate::authorize('correctRejected', $this->freshLinkage);
@@ -462,6 +554,7 @@ abstract class ProviderShow extends Component
 
     // ── Condiciones del proceso ──────────────────────────────────────────────────
 
+    /** Abre el modal de condiciones (Policy updateTerms); se abre antes de poblar el formulario. */
     public function openTerms(): void
     {
         Gate::authorize('updateTerms', $this->freshLinkage);
@@ -471,12 +564,17 @@ abstract class ProviderShow extends Component
         $this->termsForm->setLinkage($this->freshLinkage);
     }
 
+    /**
+     * Guarda segmento, condición y plazo de pago y criterio de la vinculación (Policy updateTerms).
+     * Se escribe directo en la vinculación: el formulario valida contra las listas activas (más el valor ya
+     * guardado) con reglas recalculadas desde esta vinculación, no desde lo que envía el navegador.
+     */
     public function saveTerms(): void
     {
         $linkage = $this->freshLinkage;
         Gate::authorize('updateTerms', $linkage);
 
-        $linkage->update($this->termsForm->payload());
+        $linkage->update($this->termsForm->payload($linkage));
         $this->showTerms = false;
         $this->refreshAll();
         $this->toastSuccess('Condiciones actualizadas');
@@ -496,6 +594,10 @@ abstract class ProviderShow extends Component
         }
     }
 
+    /**
+     * Agrega un accionista al Borrador (Policy update). Las líneas solo se tocan en la versión
+     * abierta; el total ≤ 100 % lo valida ManageProviderVersionLines.
+     */
     public function addShareholder(ManageProviderVersionLines $lines): void
     {
         Gate::authorize('update', $this->freshLinkage);
@@ -507,12 +609,14 @@ abstract class ProviderShow extends Component
         }, 'shareholderForm');
     }
 
+    /** Quita un accionista del Borrador; findOrFail sobre la versión abierta evita borrar líneas ajenas. */
     public function removeShareholder(int $shareholderId, ManageProviderVersionLines $lines): void
     {
         Gate::authorize('update', $this->freshLinkage);
         $this->runLine(fn () => $lines->removeShareholder($this->openVersion()->shareholders()->findOrFail($shareholderId)));
     }
 
+    /** Agrega un familiar PEP al Borrador (Policy update); en jurídica se descartan los campos de natural. */
     public function addRelative(ManageProviderVersionLines $lines): void
     {
         Gate::authorize('update', $this->freshLinkage);
@@ -524,12 +628,14 @@ abstract class ProviderShow extends Component
         }, 'relativeForm');
     }
 
+    /** Quita un familiar PEP del Borrador (Policy update). */
     public function removeRelative(int $relativeId, ManageProviderVersionLines $lines): void
     {
         Gate::authorize('update', $this->freshLinkage);
         $this->runLine(fn () => $lines->removePepRelative($this->openVersion()->pepRelatives()->findOrFail($relativeId)));
     }
 
+    /** Adjunta un anexo al Borrador (Policy update); el archivo va al disco privado de anexos. */
     public function addDocument(ManageProviderVersionLines $lines): void
     {
         Gate::authorize('update', $this->freshLinkage);
@@ -542,6 +648,7 @@ abstract class ProviderShow extends Component
         }, 'documentForm');
     }
 
+    /** Quita un anexo del Borrador (Policy update). */
     public function removeDocument(int $documentId, ManageProviderVersionLines $lines): void
     {
         Gate::authorize('update', $this->freshLinkage);
@@ -550,7 +657,10 @@ abstract class ProviderShow extends Component
 
     // ── Descargas ────────────────────────────────────────────────────────────────
 
-    /** Descarga un anexo de cualquier versión del proveedor (disco privado). */
+    /**
+     * Descarga un anexo de cualquier versión del proveedor (disco privado). Policy view; el
+     * whereHas garantiza que el anexo pertenezca a este proveedor.
+     */
     public function downloadDocument(int $documentId): StreamedResponse
     {
         Gate::authorize('view', $this->freshLinkage);
@@ -575,6 +685,7 @@ abstract class ProviderShow extends Component
 
     // ── Apoyo ────────────────────────────────────────────────────────────────────
 
+    /** Versión en trámite; si no hay, error de negocio que runWorkflow/runLine muestran como aviso. */
     private function openVersion(): ProviderVersion
     {
         return $this->freshLinkage->provider->openVersion
@@ -588,6 +699,7 @@ abstract class ProviderShow extends Component
             ?? throw ValidationException::withMessages(['version' => 'El proveedor no tiene firmas pendientes.']);
     }
 
+    /** Observaciones de la firma sin espacios alrededor, recortadas a 2000 caracteres; vacías = null. */
     private function notes(): ?string
     {
         $notes = trim($this->reviewNotes);
@@ -595,7 +707,11 @@ abstract class ProviderShow extends Component
         return $notes === '' ? null : mb_substr($notes, 0, 2000);
     }
 
-    /** Ejecuta un paso del flujo y muestra los errores de negocio como aviso. */
+    /**
+     * Ejecuta un paso del flujo y muestra los errores de negocio como aviso. Cualquier otra
+     * excepción se registra en el log y se muestra un mensaje genérico. Si termina bien limpia las
+     * observaciones, recarga la pantalla y muestra $success (si se indicó).
+     */
     private function runWorkflow(Closure $step, ?string $success = null): void
     {
         try {
@@ -611,7 +727,7 @@ abstract class ProviderShow extends Component
             return;
         }
 
-        $this->reset('reviewNotes');
+        $this->reset('reviewNotes', 'restrictiveListsCheckedOn');
         $this->refreshAll();
 
         if ($success !== null) {
@@ -619,7 +735,11 @@ abstract class ProviderShow extends Component
         }
     }
 
-    /** Ejecuta un cambio de línea; los errores de negocio se muestran en el formulario indicado. */
+    /**
+     * Ejecuta un cambio de línea; los errores de negocio se muestran en el formulario indicado
+     * (ej. "ownership_percentage" → "shareholderForm.ownership_percentage") y también como aviso.
+     * Una llave que ya trae punto se deja tal cual.
+     */
     private function runLine(Closure $change, ?string $formName = null): void
     {
         try {
@@ -638,12 +758,14 @@ abstract class ProviderShow extends Component
         $this->refreshAll();
     }
 
+    /** Descarta las propiedades computadas que dependen del proveedor para recalcularlas. */
     private function refreshAll(): void
     {
         unset($this->freshLinkage, $this->defaultVersion, $this->viewingDefault, $this->version, $this->versions, $this->years,
             $this->canViewSensitive, $this->canEditDraft, $this->pendingApprovals);
     }
 
+    /** Usuario autenticado que firma o ejecuta la acción. */
     private function actor(): User
     {
         /** @var User */

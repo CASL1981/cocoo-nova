@@ -15,6 +15,10 @@ use Modules\Pharmacy\App\Policies\PendingItemPolicy;
 use Modules\Pharmacy\App\Policies\PendingPolicy;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
+/**
+ * Proveedor principal del módulo Farmacia: registra sus subproveedores (eventos y rutas),
+ * el namespace Livewire `pharmacy` para los componentes de clase y las Policies.
+ */
 class PharmacyServiceProvider extends ModuleServiceProvider
 {
     /**
@@ -66,7 +70,8 @@ class PharmacyServiceProvider extends ModuleServiceProvider
             classViewPath: module_path('Pharmacy', 'resources/views/livewire'),
         );
 
-        // Registro explícito: el descubrimiento automático de Policies no cubre el namespace del módulo.
+        // Registro explícito de las Policies del módulo (regla del proyecto). StockOutPolicy queda
+        // comentada porque Laravel sí la descubre por convención (Models\StockOut → Policies\StockOutPolicy).
         // Gate::policy(StockOut::class, StockOutPolicy::class);
         Gate::policy(Pending::class, PendingPolicy::class);
         Gate::policy(PendingItem::class, PendingItemPolicy::class);

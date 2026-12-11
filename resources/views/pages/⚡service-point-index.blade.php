@@ -5,6 +5,7 @@ use App\Livewire\Concerns\HasAuthScopedSession;
 use App\Livewire\Concerns\HasSortableColumns;
 use App\Livewire\Concerns\Notifies;
 use App\Models\ServicePoint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -20,39 +21,55 @@ use Maatwebsite\Excel\Facades\Excel;
 /**
  * Listado de sedes/servicios. Mismo esqueleto que role-index/user-index:
  * paginación, orden por columna y filtros persistidos en sesión por usuario.
+ *
+ * Tabla service_points: cada sede es un centro de costos (C.C./C.U.); la de código '1'
+ * es la Oficina Principal (ServicePoint::HEADQUARTERS_CODE), que abarca todas en Farmacia.
+ * Permisos service-points-*; crear/editar en el modal que emite `service-point-saved`.
+ * Pantalla anterior a la interfaz estándar: búsqueda única y no muestra eliminadas.
  */
 new #[Layout('layouts.app')] #[Title('Sedes y Servicios')] class extends Component
 {
     use WithPagination, DuplicatesRows, HasAuthScopedSession, HasSortableColumns, Notifies;
 
+    // Modelo y propiedad computada que usa DuplicatesRows.
     protected function rowModelClass(): string { return ServicePoint::class; }
     protected function computedRowsProperty(): string { return 'servicePoints'; }
 
-    /** Duplica la sede de la fila (sin selección por checkbox en este listado). */
+    /**
+     * Duplica la sede de la fila (sin selección por checkbox en este listado).
+     * Autoriza `duplicate` (= service-points-create); la copia lleva código y abreviatura
+     * con sufijo -COPIA (-COPIA-2, …) y nace Inactiva (ServicePoint::prepareDuplicate()).
+     */
     public function duplicate(int $id): void
     {
         $this->duplicateRecord($id);
     }
 
+    // Tamaños de página permitidos; cualquier otro valor usa 10.
     private const PER_PAGE = [10, 25, 50, 100];
 
+    // Preferencias recordadas en la sesión de cada usuario ({authId}).
     #[Session(key: 'service-points.index.perPage-{authId}')]
     public int $perPage = 10;
 
+    // Búsqueda única: código, nombre o abreviatura con LIKE %valor% (scope search()).
     #[Session(key: 'service-points.index.filterName-{authId}')]
     public string $filterName = '';
 
+    // Orden por defecto: código ascendente, como número (ej. 1, 2, 10, 1000; ver sortExpressions()).
     #[Session(key: 'service-points.index.sortBy-{authId}')]
     public string $sortBy = 'code';
 
     #[Session(key: 'service-points.index.sortDirection-{authId}')]
     public string $sortDirection = 'asc';
 
+    /** Exige service-points-read (viewAny). */
     public function mount(): void
     {
         Gate::authorize('viewAny', ServicePoint::class);
     }
 
+    /** Al cambiar el tamaño de página o un filtro, vuelve a la página 1. */
     public function updated(string $property): void
     {
         if ($property === 'perPage' || str_starts_with($property, 'filter')) {
@@ -60,17 +77,30 @@ new #[Layout('layouts.app')] #[Title('Sedes y Servicios')] class extends Compone
         }
     }
 
+    /** Limpia la búsqueda y vuelve a la página 1. */
     public function resetFilters(): void
     {
         $this->reset(['filterName']);
         $this->resetPage();
     }
 
+    /**
+     * El código es texto (string(20)) pero hoy todos son números de distinto largo (1, 1000, 1100…): ordenado
+     * como texto quedaría '1', '10', '2'. Se ordena primero por largo y luego por el texto, que para números
+     * equivale al orden numérico y no falla si mañana aparece un código con letras (2026-12-10).
+     */
+    protected function sortExpressions(): array
+    {
+        return ['code' => [DB::raw('LENGTH(code)'), 'code']];
+    }
+
+    /** Columnas por las que HasSortableColumns acepta ordenar (lista blanca). */
     protected function sortableColumns(): array
     {
         return ['id', 'code', 'name', 'abbreviation', 'type', 'status', 'created_at'];
     }
 
+    /** Página actual: búsqueda + orden; la misma consulta que usa export(). */
     #[Computed]
     public function servicePoints(): LengthAwarePaginator
     {
@@ -81,21 +111,28 @@ new #[Layout('layouts.app')] #[Title('Sedes y Servicios')] class extends Compone
         return $this->applySort($query)->paginate($perPage);
     }
 
+    /** Recalcula la página cuando el modal crea o edita una sede. */
     #[On('service-point-saved')]
     public function refreshServicePoints(): void
     {
         unset($this->servicePoints);
     }
 
+    /**
+     * Elimina una sede (service-points-delete). Una sede en uso no se elimina y se informa el motivo
+     * (ServicePoint::usageReason(): usuarios, pendientes, requisiciones, órdenes, Oficina Principal).
+     */
     public function delete(int $id): void
     {
         $servicePoint = ServicePoint::findOrFail($id);
-        Gate::authorize('delete', $servicePoint);
 
-        if (\App\Models\User::where('service_point_id', $servicePoint->id)->exists()) {
-            $this->toastError('No puedes eliminar un centro de costos con usuarios asignados.');
+        if (($reason = $servicePoint->usageReason()) !== null) {
+            $this->toastError($reason);
+
             return;
         }
+
+        Gate::authorize('delete', $servicePoint);
 
         $servicePoint->delete();
         $this->toastSuccess('Centro de costos eliminado correctamente');
@@ -103,11 +140,13 @@ new #[Layout('layouts.app')] #[Title('Sedes y Servicios')] class extends Compone
 
     /**
      * Exporta el listado respetando el filtro y el orden actuales de la tabla.
-     * $format: 'xlsx' o 'csv' — Maatwebsite\Excel infiere el escritor por la extensión.
+     * $format: 'xlsx' o 'csv' (lista blanca, como ExportsRows; otro valor → 404). Maatwebsite\Excel infiere el
+     * escritor por la extensión. Nombre: sedes-servicios-AAAA-MM-DD_HHMMSS.
      */
     public function export(string $format)
     {
         Gate::authorize('viewAny', ServicePoint::class); // mismo permiso que ver el listado
+        abort_unless(in_array($format, ['xlsx', 'csv'], true), 404);
 
         $query = $this->applySort(ServicePoint::query()->search($this->filterName));
 

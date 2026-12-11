@@ -5,6 +5,10 @@ namespace App\Policies;
 use App\Models\User;
 use App\Policies\Concerns\ChecksModulePermissions;
 
+/**
+ * Autorización de Usuarios (permisos users-*). Regla extra: nadie se elimina a sí mismo.
+ * No define duplicate, toggle ni import: el Gate los niega.
+ */
 class UserPolicy
 {
     use ChecksModulePermissions;
@@ -32,7 +36,8 @@ class UserPolicy
     }
 
     /**
-     * Summary of delete
+     * Eliminar: users-delete y que el usuario objetivo no sea quien actúa (evita que un administrador
+     * se bloquee el acceso a sí mismo).
      */
     public function delete(User $actor, User $target): bool
     {

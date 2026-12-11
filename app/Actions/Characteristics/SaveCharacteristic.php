@@ -5,12 +5,22 @@ namespace App\Actions\Characteristics;
 use App\Models\Characteristic;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Punto único de escritura de las Características generales (pantalla de Características).
+ *
+ * El código de una característica es la llave con la que el resto del sistema busca sus
+ * opciones (ej. vat_rates, supply_article_category); por eso se bloquea cuando ya tiene opciones.
+ */
 final class SaveCharacteristic
 {
     /**
      * Crea o actualiza una característica. El código no cambia si ya tiene opciones (isCodeLocked).
      *
-     * @param  array<string, mixed>  $data
+     * Rechaza con error de validación en el campo "code" cuando se intenta cambiar el código
+     * de una característica bloqueada; el nombre y demás campos sí se pueden corregir.
+     *
+     * @param  array<string, mixed>  $data  Datos validados por CharacteristicForm.
+     * @param  Characteristic|null  $characteristic  null = crear.
      */
     public function execute(array $data, ?Characteristic $characteristic = null): Characteristic
     {

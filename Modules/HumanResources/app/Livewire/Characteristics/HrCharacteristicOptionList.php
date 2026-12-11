@@ -31,6 +31,8 @@ use Modules\HumanResources\App\Models\HrCharacteristicOption;
 /**
  * Panel derecho de Talento Humano → Características: opciones de la característica elegida.
  * En Cargos muestra además el proceso y el jefe inmediato de cada cargo.
+ *
+ * @property-read HrCharacteristic|null $characteristic
  */
 final class HrCharacteristicOptionList extends Component
 {
@@ -116,6 +118,7 @@ final class HrCharacteristicOptionList extends Component
         return ['name', 'status'];
     }
 
+    /** @return LengthAwarePaginator<int, HrCharacteristicOption>|null Opciones paginadas; null sin característica elegida. */
     #[Computed]
     public function options(): ?LengthAwarePaginator
     {
@@ -139,12 +142,16 @@ final class HrCharacteristicOptionList extends Component
 
     protected function exportHeadings(): array
     {
-        return array_values([...array_column($this->columns(), 'label'), 'Eliminado']);
+        return [...array_column($this->columns(), 'label'), 'Eliminado'];
     }
 
-    /** @param HrCharacteristicOption $row */
+    /** @return list<mixed> */
     protected function exportRow(Model $row): array
     {
+        if (! $row instanceof HrCharacteristicOption) {
+            return [];
+        }
+
         $values = [$row->name];
 
         if ($this->isPositions()) {

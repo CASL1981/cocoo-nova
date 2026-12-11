@@ -16,13 +16,16 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Mattiverse\Userstamps\Traits\Userstamps;
 use Modules\Pharmacy\Database\Factories\StockOutFactory;
 
-// use Modules\Pharmacy\Database\Factories\StockOutFactory;
-
 /**
  * Producto agotado reportado mediante circular.
  *
  * Mientras esté activo, las líneas de solicitud con el mismo generic_code
  * se marcan automáticamente como Agotado.
+ *
+ * Tabla: pharmacy_stock_outs (índice generic_code + status). Escritura en SaveStockOut;
+ * la marca de Agotado en los ítems la hace SavePendingItem al guardar cada ítem (no es
+ * retroactiva: activar o inactivar un agotado no cambia los ítems ya guardados).
+ * Si hay varios agotados activos del mismo genérico, SavePendingItem toma el de mayor id.
  *
  * @property int $id
  * @property string $generic_name
@@ -36,6 +39,7 @@ use Modules\Pharmacy\Database\Factories\StockOutFactory;
  */
 final class StockOut extends Model implements Duplicable, HasToggleableStatus
 {
+    /** @use HasFactory<StockOutFactory> */
     use HasFactory, SoftDeletes, Userstamps;
 
     /**
@@ -50,7 +54,7 @@ final class StockOut extends Model implements Duplicable, HasToggleableStatus
     protected $table = 'pharmacy_stock_outs';
 
     /**
-     * The attributes that are mass assignable.
+     * Atributos asignables en bloque (status: Activo/Inactivo del enum Status).
      */
     protected $fillable = [
         'generic_name', 'product_name', 'brand', 'classification',
@@ -72,20 +76,45 @@ final class StockOut extends Model implements Duplicable, HasToggleableStatus
 
     /**
      * Agotados vigentes: los únicos que bloquean líneas de solicitud.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
      */
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', Status::Active);
     }
 
-    /** La copia nace inactiva para no marcar ítems como agotados antes de revisarla. */
+    /**
+     * Ya hay otro agotado activo (no eliminado) con el mismo código genérico. Un genérico tiene como máximo un
+     * agotado activo (decisión del 2026-12-09): lo validan SaveStockOut al guardar y StockOutPolicy al activar o
+     * restaurar. Los inactivos sí se pueden repetir (ej. la copia de Duplicar o circulares anteriores).
+     */
+    public static function activeExistsFor(string $genericCode, ?int $ignoreId = null): bool
+    {
+        return self::query()->active()->where('generic_code', $genericCode)
+            ->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->exists();
+    }
+
+    /** Este agotado está (o quedaría) activo mientras otro activo ocupa su código genérico. */
+    public function conflictsWithActive(): bool
+    {
+        return self::activeExistsFor($this->generic_code, $this->id);
+    }
+
+    /**
+     * La copia nace inactiva para no marcar ítems como agotados antes de revisarla.
+     * El resto de campos se copian tal cual; $actor no se usa (lo exige el contrato Duplicable).
+     */
     public function prepareDuplicate(User $actor): void
     {
         $this->status = Status::Inactive;
     }
 
     /**
-     * Alterna entre activo e inactivo (usado por las acciones masivas).
+     * Alterna entre activo e inactivo y guarda (usado por las acciones masivas).
+     * Solo afecta los ítems que se guarden después; los ya marcados como Agotado siguen así.
      */
     public function toggleStatus(): void
     {

@@ -19,20 +19,32 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * producto y sede (ítems Pendiente y Parcial de pendientes Terminados) y, al lado,
  * la de los productos nuevos abiertos (Sin asignar y Parcial).
  * Ver y exportar: inventory-balances-read. Cálculos en PendingConsolidation y NewProductConsolidation.
+ *
+ * Falta por enviar de cada celda = Σ(cantidad pedida − enviada) de los ítems de ese genérico y
+ * sede (ej. pidió 10 y se enviaron 4 → falta 6). Solo aparecen columnas de sedes con cantidades,
+ * encabezadas por su abreviatura. Ruta inventory-balances.consolidation.
  */
 new #[Layout('layouts.app')] #[Title('Consolidado de pendientes')] class extends Component
 {
     use HasAuthScopedSession;
 
+    /**
+     * Búsqueda parcial para ambas tablas: en pendientes por nombre o código genérico; en productos
+     * nuevos por nombre o marca. Vacío = todo. Se recuerda por usuario.
+     */
     #[Session(key: 'inventory-balances.consolidation.search-{authId}')]
     public string $search = '';
 
+    /** Exige inventory-balances-read (Policy viewAny de InventoryBalance). */
     public function mount(): void
     {
         Gate::authorize('viewAny', InventoryBalance::class);
     }
 
     /**
+     * Tabla de pendientes: columns = sedes (código → abreviatura), rows = producto con la
+     * cantidad que falta por sede y su total (suma de la fila).
+     *
      * @return array{columns: array<int|string, string>, rows: list<array{product: string, quantities: array<int|string, int>, total: int}>}
      */
     #[Computed]
@@ -42,6 +54,8 @@ new #[Layout('layouts.app')] #[Title('Consolidado de pendientes')] class extends
     }
 
     /**
+     * Misma estructura para los productos nuevos abiertos: falta = cantidad − enviado.
+     *
      * @return array{columns: array<int|string, string>, rows: list<array{product: string, quantities: array<int|string, int>, total: int}>}
      */
     #[Computed]
@@ -52,6 +66,8 @@ new #[Layout('layouts.app')] #[Title('Consolidado de pendientes')] class extends
 
     /**
      * Totales por sede de un reporte (fila final de cada tabla).
+     * Total de la sede = Σ de su columna; arranca en 0 para cada sede del encabezado.
+     * Ej.: sede 5 con 6 y 4 en dos productos → 10.
      *
      * @param  array{columns: array<int|string, string>, rows: list<array{product: string, quantities: array<int|string, int>, total: int}>}  $report
      * @return array<int|string, int>
@@ -69,6 +85,7 @@ new #[Layout('layouts.app')] #[Title('Consolidado de pendientes')] class extends
         return $totals;
     }
 
+    /** Descarga el libro Excel (hoja de pendientes + hoja PRODUCTOS NUEVOS) con el filtro actual. */
     public function export(): BinaryFileResponse
     {
         Gate::authorize('viewAny', InventoryBalance::class);

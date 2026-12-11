@@ -19,14 +19,31 @@ use Livewire\Attributes\Locked;
  * en el servidor con límite de 5 intentos por minuto y se borra de la propiedad en la misma petición.
  * Las acciones que firman llaman a ensureSignatureConfirmed(): invocarlas directamente, sin pasar por
  * confirmSignature(), responde 403. La evidencia la registra la Action (RecordElectronicSignature).
+ *
+ * Qué declara el componente:
+ * - signatureActions(): lista blanca nombre de método => ['label' => paso, 'warning' => aviso?].
+ *   La clave DEBE ser el nombre exacto de un método público del componente.
+ * - Cada uno de esos métodos llama primero $this->ensureSignatureConfirmed() y luego la Action.
+ * - La vista incluye <x-signature-modal> y los botones llaman openSignature('metodo').
+ *
+ * Orden de una firma:
+ * 1. openSignature('approve'): valida que esté en la lista, limpia la contraseña y abre el modal.
+ * 2. El usuario escribe la contraseña → confirmSignature(): límite de intentos, Hash::check,
+ *    cierra el modal, marca $signatureConfirmed = true y llama al método 'approve'.
+ * 3. 'approve' pasa ensureSignatureConfirmed() y ejecuta la Action, que registra la evidencia.
+ * 4. Al terminar (con o sin error) $signatureConfirmed vuelve a false.
+ * En pruebas se usa el macro ->sign('accion') de tests/Pest.php.
  */
 trait SignsElectronically
 {
+    /** Visibilidad del modal de firma. */
     public bool $showSignature = false;
 
+    /** Método que se va a firmar; bloqueado para que el navegador no lo cambie entre abrir y confirmar. */
     #[Locked]
     public string $signatureAction = '';
 
+    /** Contraseña escrita en el modal; se vacía en la misma petición en que se valida. */
     public string $signaturePassword = '';
 
     // Solo vale true dentro de la petición que validó la contraseña: no viaja al navegador.
@@ -42,6 +59,7 @@ trait SignsElectronically
      */
     abstract protected function signatureActions(): array;
 
+    /** Abre el modal para firmar $action; 404 si la acción no está en signatureActions(). */
     public function openSignature(string $action): void
     {
         abort_unless(array_key_exists($action, $this->signatureActions()), 404);
@@ -52,6 +70,16 @@ trait SignsElectronically
         $this->showSignature = true;
     }
 
+    /**
+     * Valida la contraseña y ejecuta la acción firmada.
+     *
+     * Límite: 5 intentos fallidos por usuario en una ventana de 60 segundos (clave
+     * 'electronic-signature:{id}'). Ej. 5 contraseñas erradas seguidas: el 6.º intento se
+     * rechaza sin revisar la contraseña con "Intenta de nuevo en N segundos"; la ventana
+     * cuenta desde el primer fallo. Una contraseña correcta reinicia el contador.
+     * Los errores se muestran en el campo signaturePassword (ValidationException) y el modal
+     * sigue abierto. Si la acción falla, la firma no queda confirmada para otra llamada.
+     */
     public function confirmSignature(): void
     {
         $action = $this->signatureAction;
@@ -95,6 +123,7 @@ trait SignsElectronically
         return $this->signatureActions()[$this->signatureAction]['label'] ?? '';
     }
 
+    /** Aviso opcional del paso (ej. consecuencias de aprobar), o null si no tiene. */
     public function signatureWarning(): ?string
     {
         return $this->signatureActions()[$this->signatureAction]['warning'] ?? null;

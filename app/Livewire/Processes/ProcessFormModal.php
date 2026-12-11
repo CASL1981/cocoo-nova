@@ -19,6 +19,10 @@ use Livewire\Component;
 
 /**
  * Modal de creación y edición de procesos (nombre y director).
+ *
+ * Escucha: 'open-process-create' (sin parámetros) y 'open-process-edit' (parámetro processId).
+ * Emite: 'process-saved' (sin parámetros), que refresca process-index. Permisos: processes-create / -update.
+ * El director aprueba proveedores, órdenes de compra y requisiciones de su proceso.
  */
 final class ProcessFormModal extends Component
 {
@@ -42,9 +46,14 @@ final class ProcessFormModal extends Component
         // El modal se abre (y resetea) antes de poblar el formulario (lección #3).
         $this->openModal();
         $this->form->setProcess($process);
+        // El buscador muestra el director actual como texto inicial.
         $this->userSearch = $process->director ? self::userLabel($process->director) : '';
     }
 
+    /**
+     * Fija el director elegido en el buscador y muestra su etiqueta. Si el id no está en los
+     * resultados actuales, conserva el texto escrito; la validez la decide ProcessForm al guardar.
+     */
     public function selectUser(string $id): void
     {
         $this->form->director_id = $id;
@@ -65,6 +74,7 @@ final class ProcessFormModal extends Component
         $this->resetErrorBag();
     }
 
+    /** Valida y guarda con SaveProcess; errores de base de datos: log + toast. */
     public function save(SaveProcess $saveProcess): void
     {
         $process = $this->form->process;

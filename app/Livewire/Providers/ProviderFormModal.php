@@ -37,6 +37,11 @@ use Modules\Administrative\App\Models\EvaluationCriterion;
  * registrar, si la identificación ya existe ofrece "Vincular a mi proceso" para reutilizar
  * el formulario vigente en lugar de duplicar al tercero.
  *
+ * Eventos que escucha: open-provider-create y open-provider-edit (linkageId).
+ * Eventos que emite: provider-saved (refresca listado/detalle) y open-provider-basic-edit (deriva
+ * la edición de un proveedor básico a ProviderBasicModal). Autoriza con ProviderLinkagePolicy:
+ * create (por scope), update (Borrador), startUpdate (actualización anual) y updateBasic.
+ *
  * @property-read Provider|null $existingProvider
  */
 final class ProviderFormModal extends Component
@@ -46,6 +51,7 @@ final class ProviderFormModal extends Component
     /** Máximo de actividades CIIU sugeridas en el buscador. */
     private const ACTIVITY_RESULTS_LIMIT = 15;
 
+    // Valor de ProviderScope de la pantalla que incluye el modal; lo fija el servidor en mount().
     #[Locked]
     public string $scope;
 
@@ -82,11 +88,16 @@ final class ProviderFormModal extends Component
         'commercial_segment' => 'commercialSegment',
     ];
 
+    /** Recibe el scope de la pantalla; ProviderScope::from() rechaza valores desconocidos. */
     public function mount(string $scope): void
     {
         $this->scope = ProviderScope::from($scope)->value;
     }
 
+    /**
+     * Abre el registro de un proveedor nuevo (autoriza create del scope). Valores iniciales: los
+     * cinco contactos vacíos y Colombia como país de residencia o constitución.
+     */
     #[On('open-provider-create')]
     public function openCreate(): void
     {
@@ -97,6 +108,13 @@ final class ProviderFormModal extends Component
         $this->form->country_id = (string) GeographicLocation::colombiaId();
     }
 
+    /**
+     * Decide qué abrir para "Editar", en este orden:
+     * 1. Proveedor básico (updateBasic) → emite open-provider-basic-edit y no abre este modal.
+     * 2. Sin permiso de editar pero con startUpdate (versión aprobada, sin Borrador y sin versión
+     *    en el año) → abre la confirmación de "Abrir actualización".
+     * 3. Si no, exige update (Borrador abierto) y carga el formulario.
+     */
     #[On('open-provider-edit')]
     public function openEdit(int $linkageId): void
     {
@@ -124,7 +142,11 @@ final class ProviderFormModal extends Component
         $this->fillDraft($linkage);
     }
 
-    /** Crea la versión de actualización en Borrador y carga el formulario para editarla. */
+    /**
+     * Crea la versión de actualización en Borrador (ProviderWorkflow::startUpdate copia la vigente
+     * sin firmas ni cifras financieras) y carga el formulario para editarla. Autoriza startUpdate;
+     * si el flujo lo rechaza (ej. ya hay versión en el año) muestra el error y cierra. Emite provider-saved.
+     */
     public function startUpdate(ProviderWorkflow $workflow): void
     {
         $linkage = $this->findLinkage((int) $this->updateLinkageId);
@@ -145,7 +167,11 @@ final class ProviderFormModal extends Component
         $this->toastSuccess("Actualización abierta: versión {$draft->number} en Borrador.");
     }
 
-    /** Carga en el formulario el Borrador abierto del proveedor. */
+    /**
+     * Carga en el formulario el Borrador abierto del proveedor. Desde Comercial también trae el
+     * segmento de la vinculación comercial (y lo guarda como aceptado aunque se inactive) y llena
+     * los textos de los buscadores CIIU con la actividad guardada.
+     */
     private function fillDraft(ProviderLinkage $linkage): void
     {
         $version = $linkage->provider->openVersion()
@@ -159,8 +185,14 @@ final class ProviderFormModal extends Component
 
         $this->activitySearch = (string) $version->economicActivity?->label();
         $this->employerActivitySearch = (string) $version->employerEconomicActivity?->label();
+
+        // Un Borrador con una descripción escrita antes de este cambio muestra la del CIIU (la que se guardará).
+        if ($version->economicActivity !== null) {
+            $this->form->economic_activity_description = $version->economicActivity->description;
+        }
     }
 
+    /** Limpia formulario, campos propios del modal (criterio, segmento, buscadores) y errores. */
     protected function resetModalState(): void
     {
         $this->form->reset();
@@ -168,7 +200,10 @@ final class ProviderFormModal extends Component
         $this->resetErrorBag();
     }
 
-    /** Al cambiar el tipo de persona se propone su primer tipo de documento válido. */
+    /**
+     * Al cambiar el tipo de persona, si el documento actual no es válido para él se propone uno
+     * por defecto: CC para natural y NIT para jurídica. Si sigue siendo válido, se conserva.
+     */
     public function updatedFormPersonType(): void
     {
         $types = array_map(fn (IdentityDocumentType $type) => $type->value, $this->form->personType()->documentTypes());
@@ -178,17 +213,23 @@ final class ProviderFormModal extends Component
         }
     }
 
+    /** Al cambiar el departamento se limpia el municipio (pertenecía al departamento anterior). */
     public function updatedFormDepartmentId(): void
     {
         $this->form->municipality_id = null;
     }
 
+    /** Igual que el anterior, para el lugar de nacimiento (persona natural). */
     public function updatedFormBirthDepartmentId(): void
     {
         $this->form->birth_municipality_id = null;
     }
 
-    /** Detecta si la identificación ya es de un proveedor (solo al registrar). */
+    /**
+     * Detecta si la identificación ya es de un proveedor (solo al registrar): guarda su id para
+     * ofrecer "Vincular a mi proceso". Coincidencia exacta sin espacios alrededor; los
+     * proveedores eliminados no aparecen (scope de SoftDeletes).
+     */
     public function updatedFormIdentification(): void
     {
         if ($this->form->version !== null) {
@@ -210,7 +251,10 @@ final class ProviderFormModal extends Component
             : null;
     }
 
-    /** El proveedor existente ya tiene una vinculación vigente con este proceso. */
+    /**
+     * El proveedor existente ya tiene una vinculación vigente con este proceso: cualquier estado
+     * salvo Rechazada (Pendiente, Activa o Inactiva) impide volver a vincularlo.
+     */
     #[Computed]
     public function alreadyLinked(): bool
     {
@@ -218,7 +262,13 @@ final class ProviderFormModal extends Component
             ->contains(fn (ProviderLinkage $linkage) => $linkage->scope === $this->scopeEnum() && $linkage->status !== ProviderLinkageStatus::Rejected);
     }
 
-    /** Vincula el proveedor existente a este proceso y abre su detalle. */
+    /**
+     * Vincula el proveedor existente a este proceso (ProviderWorkflow::link, con criterio en
+     * Administrativo y segmento en Comercial) y navega a su detalle. Autoriza create del scope.
+     * En Administrativo queda Activa de inmediato; en Comercial queda Pendiente y, si no hay
+     * versión en trámite ni versión en el año, se abre una actualización en Borrador. Errores de
+     * criterio/segmento van a sus campos; los demás, a la identificación.
+     */
     public function linkExisting(ProviderWorkflow $workflow): void
     {
         Gate::authorize('create', [ProviderLinkage::class, $this->scopeEnum()]);
@@ -239,13 +289,20 @@ final class ProviderFormModal extends Component
         $this->redirectRoute("{$this->scopeEnum()->module()}.show", ['linkage' => $linkage->id], navigate: true);
     }
 
+    /**
+     * Fija el CIIU elegido en el buscador. Solo acepta activos o el ya guardado; un id no válido
+     * deja el campo vacío (lo detiene la validación al guardar). La descripción de la actividad se llena con la
+     * del CIIU (2026-12-10; ej. 4645 → "Comercio al por mayor de productos farmacéuticos…").
+     */
     public function selectActivity(string $id): void
     {
         $activity = EconomicActivity::query()->selectable($this->form->version?->economic_activity_id)->find((int) $id);
         $this->form->economic_activity_id = $activity ? (string) $activity->id : null;
+        $this->form->economic_activity_description = $activity?->description;
         $this->activitySearch = (string) $activity?->label();
     }
 
+    /** Igual que selectActivity(), para el CIIU del empleador (persona natural empleada). */
     public function selectEmployerActivity(string $id): void
     {
         $activity = EconomicActivity::query()->selectable($this->form->version?->employer_economic_activity_id)->find((int) $id);
@@ -253,14 +310,22 @@ final class ProviderFormModal extends Component
         $this->employerActivitySearch = (string) $activity?->label();
     }
 
-    /** @return array<int, string> */
+    /**
+     * Sugerencias del buscador CIIU del proveedor (máximo ACTIVITY_RESULTS_LIMIT).
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function activityResults(): array
     {
         return $this->searchActivities($this->activitySearch, $this->form->version?->economic_activity_id);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Sugerencias del buscador CIIU del empleador.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function employerActivityResults(): array
     {
@@ -274,7 +339,11 @@ final class ProviderFormModal extends Component
         return $this->form->version === null && EvaluationCriterion::requiredFor($this->scopeEnum());
     }
 
-    /** @return array<int, string> */
+    /**
+     * Criterios FO-400-37 activos; vacío cuando no se pide el criterio.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function criterionOptions(): array
     {
@@ -288,14 +357,24 @@ final class ProviderFormModal extends Component
         return $this->scopeEnum() === ProviderScope::Commercial;
     }
 
-    /** @return array<string, string> */
+    /**
+     * Segmentos comerciales activos más el ya guardado; vacío fuera de Comercial.
+     *
+     * @return array<string, string>
+     */
     #[Computed]
     public function segmentOptions(): array
     {
         return $this->asksSegment() ? ProviderLinkage::segmentOptions($this->savedSegment) : [];
     }
 
-    /** @return array<int, string> */
+    /**
+     * Departamentos activos de Colombia para la dirección y el nacimiento. Se unen (+) dos
+     * listas para conservar tanto el departamento guardado de la dirección como el de nacimiento
+     * aunque alguno esté inactivo; las llaves repetidas se toman una sola vez.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function departments(): array
     {
@@ -303,21 +382,34 @@ final class ProviderFormModal extends Component
             + GeographicLocation::childOptions(GeographicLevel::Department, GeographicLocation::colombiaId(), $this->form->birth_department_id);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Ciudades activas del departamento de la dirección, más la ya guardada.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function municipalities(): array
     {
         return GeographicLocation::childOptions(GeographicLevel::City, $this->form->department_id, $this->form->municipality_id);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Ciudades activas del departamento de nacimiento, más la ya guardada.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function birthMunicipalities(): array
     {
         return GeographicLocation::childOptions(GeographicLevel::City, $this->form->birth_department_id, $this->form->birth_municipality_id);
     }
 
-    /** @return array<int, string> */
+    /**
+     * Países activos para residencia/constitución, nacionalidad y cuenta en el exterior: una sola
+     * lista que une (+) las tres para no perder ninguno de los guardados aunque esté inactivo.
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function countries(): array
     {
@@ -327,7 +419,9 @@ final class ProviderFormModal extends Component
     }
 
     /**
-     * Listas del formato desde Características, por código.
+     * Listas del formato desde Características (solo opciones activas), indexadas por el nombre
+     * corto que usa la vista: occupation, education_level, protection_group, tax_regime,
+     * company_type y relationship.
      *
      * @return array<string, array<string, string>>
      */
@@ -344,6 +438,12 @@ final class ProviderFormModal extends Component
         ])->map(fn (string $code) => CharacteristicOption::forCharacteristicCode($code)->all())->all();
     }
 
+    /**
+     * Guarda con SaveProviderVersion (calcula PEP y riesgo). Editar exige update de la vinculación
+     * de este scope; registrar exige create del scope. Un proveedor nuevo queda en Borrador y se
+     * navega a su detalle (para accionistas, familiares PEP y anexos); una edición emite
+     * provider-saved y cierra. Los errores de criterio/segmento se muestran en los campos del modal.
+     */
     public function save(SaveProviderVersion $action): void
     {
         $version = $this->form->version;
@@ -380,11 +480,13 @@ final class ProviderFormModal extends Component
         $this->closeModal();
     }
 
+    /** Vista del modal del FO-300-01. */
     public function render(): View
     {
         return view('livewire.providers.provider-form-modal');
     }
 
+    /** Scope de la pantalla como enum. */
     private function scopeEnum(): ProviderScope
     {
         return ProviderScope::from($this->scope);
@@ -396,6 +498,7 @@ final class ProviderFormModal extends Component
         return ProviderLinkage::query()->with('provider')->where('scope', $this->scopeEnum())->findOrFail($linkageId);
     }
 
+    /** Vinculación de este proceso del proveedor de la versión (falla si no existe). */
     private function linkageOf(ProviderVersion $version): ProviderLinkage
     {
         return ProviderLinkage::query()->with('provider')

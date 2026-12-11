@@ -6,11 +6,15 @@ use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
+/**
+ * Reglas de nombre y correo del perfil, compartidas por el registro de Fortify y Mi cuenta.
+ */
 trait ProfileValidationRules
 {
     /**
-     * Get the validation rules used to validate user profiles.
+     * Reglas del perfil (nombre y correo).
      *
+     * @param  int|null  $userId  Usuario que se edita (su propio correo no cuenta como repetido); null al registrar.
      * @return array<string, array<int, ValidationRule|array<mixed>|string>>
      */
     protected function profileRules(?int $userId = null): array
@@ -22,7 +26,7 @@ trait ProfileValidationRules
     }
 
     /**
-     * Get the validation rules used to validate user names.
+     * Nombre obligatorio de hasta 255 caracteres.
      *
      * @return array<int, ValidationRule|array<mixed>|string>
      */
@@ -32,7 +36,9 @@ trait ProfileValidationRules
     }
 
     /**
-     * Get the validation rules used to validate user emails.
+     * Correo obligatorio, con formato válido, de hasta 255 caracteres y único en users.
+     * Rule::unique sobre el modelo no excluye eliminados: un correo de un usuario eliminado
+     * lógicamente sigue ocupado.
      *
      * @return array<int, ValidationRule|array<mixed>|string>
      */

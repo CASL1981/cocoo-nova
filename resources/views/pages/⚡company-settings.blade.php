@@ -22,6 +22,11 @@ use Livewire\WithFileUploads;
 /**
  * Datos de la empresa (configuración global): los usan formatos, PDF y correos,
  * como la orden de compra FO-400-28. Ver con company-settings-read, editar con -update.
+ *
+ * Muestra una ficha de solo lectura y edita todo en un modal (CompanySettingsForm).
+ * Los valores se guardan en CompanySettings (spatie/laravel-settings, no en una tabla
+ * de modelo) a través de UpdateCompanySettings: contacto, logo, oficial de cumplimiento
+ * y suplente, SMMLV por año, cargos verificadores de proveedores, aprobación de Gerencia, etc.
  */
 new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Component
 {
@@ -29,10 +34,13 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
 
     public CompanySettingsForm $form;
 
+    // Logo nuevo subido en el modal (temporal hasta guardar); null = conservar el actual.
     public ?TemporaryUploadedFile $logo = null;
 
+    // true = el usuario pidió quitar el logo guardado (UpdateCompanySettings lo borra).
     public bool $removeLogo = false;
 
+    /** Solo consulta: company-settings-read. Editar se autoriza aparte en openEdit()/save(). */
     public function mount(): void
     {
         Gate::authorize('company-settings-read');
@@ -49,7 +57,11 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         return HrCharacteristicOption::optionsFor(HrCharacteristic::POSITIONS_CODE);
     }
 
-    /** Nombres de los cargos verificadores configurados para un tipo de proveedor. */
+    /**
+     * Nombres de los cargos verificadores configurados para un tipo de proveedor,
+     * separados por coma (incluye cargos eliminados para no perder lo configurado).
+     * Lista vacía = sin restricción por cargo: verifica cualquiera con el permiso process.
+     */
     public function verifierNames(ProviderScope $scope): string
     {
         $ids = $this->settings->verifierPositions($scope);
@@ -58,6 +70,7 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             : HrCharacteristicOption::withTrashed()->whereKey($ids)->orderBy('name')->pluck('name')->join(', ');
     }
 
+    /** Configuración vigente (se vuelve a leer tras guardar con unset($this->settings)). */
     #[Computed]
     public function settings(): CompanySettings
     {
@@ -67,7 +80,11 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
     // Segundo buscador del formulario: oficial de cumplimiento suplente.
     public string $alternateUserSearch = '';
 
-    /** @return array<int, string> */
+    /**
+     * Usuarios activos que coinciden con el texto del buscador del suplente (id => etiqueta).
+     *
+     * @return array<int, string>
+     */
     #[Computed]
     public function alternateUserResults(): array
     {
@@ -83,6 +100,11 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         return $id ? User::find($id, ['id', 'name', 'lastname', 'identification']) : null;
     }
 
+    /**
+     * Fija el suplente elegido en el buscador y muestra su etiqueta en el campo.
+     * Un id inexistente deja el suplente vacío. Solo cambia el formulario: la
+     * autorización y la validación ocurren en save().
+     */
     public function selectAlternateUser(string $id): void
     {
         $user = User::find((int) $id, ['id', 'name', 'lastname', 'identification']);
@@ -106,6 +128,10 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         return $id ? User::find($id, ['id', 'name', 'lastname', 'identification']) : null;
     }
 
+    /**
+     * Fija el oficial de cumplimiento principal elegido en el buscador ($userSearch del
+     * trait SearchesActiveUsers). Igual que el suplente: solo el formulario, se valida al guardar.
+     */
     public function selectUser(string $id): void
     {
         $user = User::find((int) $id, ['id', 'name', 'lastname', 'identification']);
@@ -113,11 +139,13 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         $this->userSearch = $user ? self::userLabel($user) : '';
     }
 
+    /** Agrega una fila vacía (año + valor) a la tabla de SMMLV por año del formulario. */
     public function addMinimumWage(): void
     {
         $this->form->addMinimumWage();
     }
 
+    /** Quita la fila de SMMLV en la posición $index (índice del arreglo del formulario). */
     public function removeMinimumWage(int $index): void
     {
         $this->form->removeMinimumWage($index);
@@ -130,6 +158,10 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         $this->userSearch = '';
     }
 
+    /**
+     * Abre el modal de edición (company-settings-update) con los valores vigentes y
+     * los buscadores de oficial y suplente ya rellenos con su nombre.
+     */
     public function openEdit(): void
     {
         Gate::authorize('company-settings-update');
@@ -141,6 +173,7 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         $this->alternateUserSearch = $this->alternateComplianceOfficer ? self::userLabel($this->alternateComplianceOfficer) : '';
     }
 
+    /** Limpia formulario, logo temporal, buscadores y errores al abrir o cerrar el modal. */
     protected function resetModalState(): void
     {
         $this->form->reset();
@@ -148,6 +181,12 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         $this->resetErrorBag();
     }
 
+    /**
+     * Valida y guarda la configuración (company-settings-update).
+     * Primero valida el formulario (payload()) y luego el logo: imagen png/jpg/jpeg/webp
+     * de máximo 1024 KB (1 MB). Un fallo al escribir registra en el log solo el mensaje
+     * de la excepción y se avisa con un toast, dejando el modal abierto para reintentar.
+     */
     public function save(UpdateCompanySettings $updateSettings): void
     {
         Gate::authorize('company-settings-update');

@@ -6,12 +6,20 @@ use App\Models\CharacteristicOption;
 use App\Models\User;
 use App\Policies\Concerns\ChecksModulePermissions;
 
+/**
+ * Autorización de las opciones de una característica (panel detalle de Utilidades → Características).
+ *
+ * Usa la misma línea de permisos "characteristics-*" que la característica. Regla extra: duplicar, editar,
+ * eliminar y restaurar exigen que la característica padre no esté eliminada (crear lo valida el formulario
+ * con Rule::exists sin eliminados). Activar/inactivar con characteristics-toggle. No define import: el Gate lo niega.
+ */
 class CharacteristicOptionPolicy
 {
     use ChecksModulePermissions;
 
     protected string $module = 'characteristics';   // mismo módulo que Characteristic, a propósito
 
+    /** Ver las opciones: characteristics-read. */
     public function viewAny(User $actor): bool
     {
         return $this->can($actor, 'read');
@@ -41,6 +49,12 @@ class CharacteristicOptionPolicy
     public function delete(User $actor, CharacteristicOption $o): bool
     {
         return $this->can($actor, 'delete') && $this->parentIsActive($o);
+    }
+
+    /** Activar/inactivar: characteristics-toggle y la característica de la opción no eliminada. */
+    public function toggle(User $actor, CharacteristicOption $o): bool
+    {
+        return $this->can($actor, 'toggle') && $this->parentIsActive($o);
     }
 
     public function restore(User $actor, CharacteristicOption $o): bool

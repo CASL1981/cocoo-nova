@@ -24,8 +24,22 @@ use Modules\Administrative\App\Models\EvaluationCriterion;
 final class SaveProviderBasic
 {
     /**
+     * Registra (sin $linkage) o edita (con $linkage) un proveedor básico y su vinculación.
+     *
+     * Al registrar: crea el Provider y una ProviderLinkage Activa con approved_at = ahora (no pasa por
+     * aprobación). Al editar: bloquea el proveedor, actualiza sus datos y las condiciones de la vinculación;
+     * si la identificación está bloqueada (Provider::isIdentityLocked()) se conservan tipo de persona,
+     * tipo de documento e identificación actuales aunque el formulario envíe otros.
+     *
+     * El criterio de evaluación se resuelve con EvaluationCriterion::ensureFor(): al editar, el criterio
+     * ya guardado en la vinculación se admite aunque hoy esté inactivo.
+     *
+     * Lanza ValidationException si el proceso exige siempre el FO-300-01 (Comercial), si falta o no es
+     * válido el criterio de evaluación, o si el proveedor ya tiene un FO-300-01 vigente (current_version_id).
+     *
      * @param  array<string, mixed>  $data  Campos básicos del proveedor ya validados.
-     * @param  array{payment_condition: ?string, payment_term: ?string, evaluation_criterion_id?: mixed}  $terms
+     * @param  array{payment_condition: ?string, payment_term: ?string, evaluation_criterion_id?: mixed}  $terms  Condiciones de la vinculación con el proceso.
+     * @return ProviderLinkage La vinculación creada o actualizada.
      */
     public function execute(array $data, array $terms, ProviderScope $scope, ?ProviderLinkage $linkage = null): ProviderLinkage
     {
@@ -55,6 +69,7 @@ final class SaveProviderBasic
                 throw ValidationException::withMessages(['name' => 'El proveedor tiene FO-300-01: sus datos se actualizan con una nueva versión del formato.']);
             }
 
+            // Identificación bloqueada: los valores guardados pisan los recibidos (array_merge da prioridad al segundo arreglo).
             if ($provider->isIdentityLocked()) {
                 $data = array_merge($data, $provider->only(['person_type', 'document_type', 'identification']));
             }

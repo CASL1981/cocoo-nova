@@ -19,7 +19,13 @@ use Illuminate\Validation\Rules\Exists;
 use Mattiverse\Userstamps\Traits\Userstamps;
 
 /**
- * Ubicación geográfica (país, departamento o ciudad) en una sola tabla jerárquica.
+ * Ubicación geográfica (país, departamento o ciudad) en una sola tabla jerárquica `geographic_locations`
+ * (reemplazó a countries, departments y municipalities). Pantalla: Configuración → Ubicación geográfica
+ * (permiso `geographic-locations-*`); escritura en SaveGeographicLocation.
+ *
+ * Jerarquía por `parent_id`: país (sin padre) → departamento (padre = país) → ciudad (padre = departamento);
+ * GeographicLevel::parentLevel() dice qué nivel debe tener el padre. Código único global: ISO alfa-2 para
+ * países (CO), DANE para Colombia (23 = Córdoba, 23001 = Montería) e ISO 3166-2 en el exterior.
  *
  * La mantienen los usuarios. Una ubicación inactiva no se ofrece en los formularios nuevos, pero
  * los registros que ya la usan la siguen mostrando. Si está en uso o tiene hijos no se elimina ni
@@ -39,9 +45,10 @@ final class GeographicLocation extends Model implements HasToggleableStatus
     /** @use HasFactory<GeographicLocationFactory> */
     use HasFactory, SoftDeletes, Userstamps;
 
+    /** Código ISO alfa-2 de Colombia: país por defecto del FO-300-01 (colombiaId()). */
     public const COLOMBIA_CODE = 'CO';
 
-    /** Columnas de proveedores que apuntan a esta tabla, por tabla. */
+    /** Columnas de proveedores que apuntan a esta tabla, por tabla (las revisa isInUse()). */
     private const REFERENCES = [
         'providers' => ['municipality_id'],
         'provider_versions' => ['country_id', 'department_id', 'municipality_id', 'nationality_country_id', 'birth_department_id', 'birth_municipality_id'],
@@ -70,6 +77,7 @@ final class GeographicLocation extends Model implements HasToggleableStatus
         return $this->hasMany(self::class, 'parent_id');
     }
 
+    /** Activa ↔ Inactiva. No afecta a las hijas: una ciudad activa puede quedar bajo un departamento inactivo. */
     public function toggleStatus(): void
     {
         $this->status = $this->status === Status::Active ? Status::Inactive : Status::Active;
@@ -77,7 +85,8 @@ final class GeographicLocation extends Model implements HasToggleableStatus
     }
 
     /**
-     * Búsqueda libre por código o nombre, propio o de su padre.
+     * Búsqueda libre por código o nombre, propio o de su padre (contiene el término).
+     * Ej.: "córdoba" encuentra el departamento y todas sus ciudades. El padre se busca aunque esté eliminado.
      *
      * @param  Builder<GeographicLocation>  $query
      */
@@ -95,7 +104,8 @@ final class GeographicLocation extends Model implements HasToggleableStatus
         $names = [];
         $node = $this;
 
-        // Se detiene en el país (sin padre): no consulta más allá de lo cargado con with('parent.parent').
+        // Se detiene en el país (sin padre). Recorre la relación parent nivel por nivel: el llamador debe
+        // cargarla antes con with('parent.parent') (la carga diferida está prohibida fuera de producción).
         while ($node->parent_id !== null && ($node = $node->parent) !== null) {
             $names[] = $node->name;
         }
@@ -105,7 +115,8 @@ final class GeographicLocation extends Model implements HasToggleableStatus
 
     /**
      * Opciones activas [id => nombre] de todo un nivel (ej. países) para los selects.
-     * $selectedId conserva la opción ya guardada aunque se haya inactivado.
+     * $selectedId conserva la opción ya guardada aunque se haya inactivado. Orden alfabético por nombre.
+     * Ej.: options(GeographicLevel::Country) = [1 => 'Colombia', 2 => 'Ecuador', ...].
      *
      * @return array<int, string>
      */
@@ -116,7 +127,7 @@ final class GeographicLocation extends Model implements HasToggleableStatus
 
     /**
      * Opciones activas [id => nombre] hijas de $parentId (ej. ciudades de un departamento);
-     * vacío mientras no se elija el padre.
+     * vacío mientras no se elija el padre (null o ''). $selectedId funciona igual que en options().
      *
      * @return array<int, string>
      */
@@ -129,7 +140,11 @@ final class GeographicLocation extends Model implements HasToggleableStatus
         return self::optionsQuery($level, $selectedId)->where('parent_id', (int) $parentId)->pluck('name', 'id')->all();
     }
 
-    /** @return Builder<GeographicLocation> */
+    /**
+     * Consulta común de options()/childOptions(): nivel pedido, no eliminadas, (activas OR id = $selectedId).
+     *
+     * @return Builder<GeographicLocation>
+     */
     private static function optionsQuery(GeographicLevel $level, int|string|null $selectedId): Builder
     {
         return self::query()
@@ -139,7 +154,7 @@ final class GeographicLocation extends Model implements HasToggleableStatus
             ->orderBy('name');
     }
 
-    /** Id del país Colombia, país por defecto del FO-300-01. */
+    /** Id del país Colombia (código CO), país por defecto del FO-300-01; null si aún no está cargado. */
     public static function colombiaId(): ?int
     {
         $id = self::query()->where('level', GeographicLevel::Country)->where('code', self::COLOMBIA_CODE)->value('id');
@@ -149,6 +164,8 @@ final class GeographicLocation extends Model implements HasToggleableStatus
 
     /**
      * Regla "existe y es del nivel indicado" (opcionalmente hija de $parentId), sin eliminadas.
+     * No exige que esté activa (para no rechazar la ya guardada que se inactivó). Con $withParent y
+     * $parentId vacío compara parent_id = 0, es decir, rechaza: una ciudad sin departamento no es válida.
      */
     public static function existsRule(GeographicLevel $level, int|string|null $parentId = null, bool $withParent = false): Exists
     {
@@ -157,7 +174,10 @@ final class GeographicLocation extends Model implements HasToggleableStatus
         return $withParent ? $rule->where('parent_id', (int) $parentId) : $rule;
     }
 
-    /** Algún proveedor o formato FO-300-01 la usa. */
+    /**
+     * Algún proveedor (municipio de los básicos) o formato FO-300-01 (país, departamento, municipio,
+     * nacionalidad, lugar de nacimiento) la usa. Una consulta por tabla de REFERENCES.
+     */
     public function isInUse(): bool
     {
         if (! $this->exists) {
@@ -187,6 +207,7 @@ final class GeographicLocation extends Model implements HasToggleableStatus
 
     /**
      * Motivo por el que no se pueden cambiar código, nivel ni padre; null si se pueden cambiar.
+     * Va al final del mensaje "la ubicación {motivo}". Prioridad: primero el uso en proveedores.
      */
     public function structureLockReason(): ?string
     {
@@ -199,7 +220,9 @@ final class GeographicLocation extends Model implements HasToggleableStatus
 
     /**
      * Valida que $changes (level, parent_id, code) no modifiquen la estructura de una ubicación
-     * bloqueada. Devuelve [campo => mensaje] con los cambios no permitidos.
+     * bloqueada. Devuelve [campo => mensaje] con los cambios no permitidos; vacío si no cambia nada de
+     * eso, si la ubicación es nueva o si no está bloqueada. Ej.: cambiar el código de Montería (usada
+     * por un proveedor) → ['code' => 'No se puede cambiar el código: la ubicación ya está en uso en proveedores.'].
      *
      * @param  array<string, mixed>  $changes
      * @return array<string, string>
@@ -225,7 +248,10 @@ final class GeographicLocation extends Model implements HasToggleableStatus
         return array_map(fn (string $field) => "No se puede cambiar {$labels[$field]}: la ubicación {$reason}.", array_combine(array_keys($changed), array_keys($changed)));
     }
 
-    /** No se elimina si está en uso o si tiene hijas activas (sin eliminar). */
+    /**
+     * No se elimina si está en uso o si tiene hijas sin eliminar (activas o inactivas: cuenta el borrado
+     * lógico, no el estado). Las hijas ya eliminadas no lo impiden.
+     */
     public function isDeletable(): bool
     {
         return ! $this->isInUse() && $this->children()->doesntExist();

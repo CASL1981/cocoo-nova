@@ -66,7 +66,10 @@ final class GeographicLocationImporter implements DataAwareRule, RowImporter, Va
         ];
     }
 
-    /** Nivel y estado por valor o etiqueta (sin distinguir mayúsculas); códigos en mayúsculas. */
+    /**
+     * Nivel y estado por valor o etiqueta (sin distinguir mayúsculas); códigos en mayúsculas.
+     * Ej.: "Departamento" → valor del enum; "Inactivo" → "inactive"; "co-ant" → "CO-ANT".
+     */
     public function prepare(array $row): array
     {
         foreach (['level' => GeographicLevel::options(), 'status' => Status::options()] as $field => $options) {
@@ -85,6 +88,10 @@ final class GeographicLocationImporter implements DataAwareRule, RowImporter, Va
         return $row;
     }
 
+    /**
+     * Traduce parent_code a parent_id y guarda con SaveGeographicLocation (que vuelve a
+     * aplicar bloqueos y jerarquía).
+     */
     public function save(array $data, ?Model $existing): void
     {
         // Código del padre vacío: conserva el padre actual (en una nueva, la validación ya lo exigió).
@@ -104,7 +111,12 @@ final class GeographicLocationImporter implements DataAwareRule, RowImporter, Va
         $this->saveLocation->execute($data, $existing instanceof GeographicLocation ? $existing : null);
     }
 
-    /** @param array<string, mixed> $data */
+    /**
+     * Laravel entrega aquí la fila completa antes de validar (DataAwareRule), para que
+     * validate() pueda mirar nivel, nombre y padre además del código.
+     *
+     * @param  array<string, mixed>  $data
+     */
     public function setData(array $data): static
     {
         $this->row = $data;
@@ -115,6 +127,11 @@ final class GeographicLocationImporter implements DataAwareRule, RowImporter, Va
     /**
      * Coherencia de la fila: una nueva exige nivel y nombre; el padre debe ser del nivel
      * correcto; una ubicación en uso o con hijas no cambia nivel ni padre.
+     *
+     * Se engancha a la regla de "code" (siempre presente por ser la clave). Busca la existente
+     * incluidas las eliminadas (como ImportRows). Nivel y padre efectivos = los del archivo o,
+     * si vienen vacíos, los actuales. Reporta un solo error por fila (el primero que encuentra).
+     * El padre se busca solo entre las no eliminadas.
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
@@ -149,6 +166,7 @@ final class GeographicLocationImporter implements DataAwareRule, RowImporter, Va
         }
     }
 
+    /** Id de la ubicación (no eliminada) con ese código; null si el código está vacío o no existe. */
     private function parentId(mixed $code): ?int
     {
         if ($code === null || $code === '') {

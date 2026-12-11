@@ -9,6 +9,8 @@ use App\Policies\Concerns\ChecksModulePermissions;
 /**
  * Autoriza el CRUD de ServicePoint usando los permisos reales del catálogo
  * (service-points-read, service-points-create, etc.), igual que User y Role.
+ * Regla extra: no se elimina una sede en uso (ServicePoint::usageReason()). No define toggle, restore ni import:
+ * el Gate los niega.
  */
 class ServicePointPolicy
 {
@@ -44,8 +46,8 @@ class ServicePointPolicy
 
     public function delete(User $actor, ServicePoint $servicePoint): bool
     {
-        // No se puede borrar una sede con usuarios asignados (misma regla que Role).
-        return $this->can($actor, 'delete')
-            && User::where('service_point_id', $servicePoint->id)->doesntExist();
+        // Una sede en uso no se elimina (2026-12-10): usuarios, pendientes, productos nuevos, requisiciones u
+        // órdenes de compra (incluidos eliminados), ni la Oficina Principal. Ver ServicePoint::usageReason().
+        return $this->can($actor, 'delete') && $servicePoint->usageReason() === null;
     }
 }

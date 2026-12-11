@@ -16,9 +16,21 @@ use InvalidArgumentException;
  *
  * Código propio, sin dependencias: el Domingo de Pascua se obtiene con el algoritmo gregoriano
  * anónimo (Meeus/Jones/Butcher), válido para cualquier año del calendario gregoriano.
+ *
+ * Ejemplo 2026 (Pascua = domingo 5 de abril):
+ * - Fijos: 01/01, 01/05, 20/07, 07/08, 08/12 y 25/12.
+ * - Trasladables: Reyes 06/01 (martes) → lunes 12/01; San José 19/03 (jueves) → 23/03;
+ *   San Pedro 29/06 ya es lunes → 29/06; Asunción 15/08 (sábado) → 17/08; Raza 12/10 ya es lunes;
+ *   Todos los Santos 01/11 (domingo) → 02/11; Cartagena 11/11 (miércoles) → 16/11.
+ * - Pascua: Jueves Santo 02/04 (−3), Viernes Santo 03/04 (−2), Ascensión 18/05 (+43),
+ *   Corpus Christi 08/06 (+64), Sagrado Corazón 15/06 (+71).
+ *
+ * La usan GenerateColombianHolidays (botón "Generar festivos de Colombia") y HolidaySeeder; solo
+ * propone fechas: los días no hábiles reales son los guardados en la tabla holidays (BusinessDays).
  */
 final class ColombianHolidays
 {
+    /** Festivos de fecha fija (mes-día): se celebran el día exacto aunque caigan en domingo. */
     private const FIXED = [
         '01-01' => 'Año Nuevo',
         '05-01' => 'Día del Trabajo',
@@ -28,6 +40,10 @@ final class ColombianHolidays
         '12-25' => 'Navidad',
     ];
 
+    /**
+     * Festivos de la Ley Emiliani (mes-día original): si la fecha no es lunes se corren al lunes
+     * siguiente (ej. jueves 19/03/2026 → lunes 23/03/2026); si ya es lunes se quedan.
+     */
     private const MOVABLE_TO_MONDAY = [
         '01-06' => 'Día de los Reyes Magos',
         '03-19' => 'Día de San José',
@@ -38,7 +54,11 @@ final class ColombianHolidays
         '11-11' => 'Independencia de Cartagena',
     ];
 
-    /** Días contados desde el Domingo de Pascua; los trasladados ya caen en lunes. */
+    /**
+     * Días contados desde el Domingo de Pascua; los trasladados ya caen en lunes.
+     * Ascensión es jueves +39 días y se corre al lunes (+43); Corpus Christi es jueves +60 → lunes +64;
+     * Sagrado Corazón es viernes +68 → lunes +71.
+     */
     private const EASTER_OFFSETS = [
         -3 => 'Jueves Santo',
         -2 => 'Viernes Santo',
@@ -49,6 +69,11 @@ final class ColombianHolidays
 
     /**
      * Festivos del año ordenados por fecha.
+     *
+     * Rango admitido: 1984 (primer año completo de la Ley 51 de 1983) a 2200; fuera de él lanza
+     * InvalidArgumentException. Si dos festivos caen el mismo lunes (ej. 2014: San Pedro 29/06 domingo
+     * → 30/06 y Sagrado Corazón también 30/06) la fecha aparece una sola vez con el último nombre
+     * asignado, así que el año puede tener menos de 18 entradas.
      *
      * @return array<string, string> fecha Y-m-d => nombre
      */
@@ -79,7 +104,16 @@ final class ColombianHolidays
         return $holidays;
     }
 
-    /** Domingo de Pascua (algoritmo gregoriano anónimo). */
+    /**
+     * Domingo de Pascua (algoritmo gregoriano anónimo): solo divisiones enteras y residuos.
+     * a = posición en el ciclo lunar de 19 años; b, c = siglo y año del siglo; d, e, f, g = correcciones
+     * de los años bisiestos seculares y de la órbita lunar; h = días desde el equinoccio hasta la luna
+     * llena pascual; l = días hasta el domingo siguiente; m = corrección para casos límite.
+     * Mes = (h + l − 7m + 114) div 31; día = ((h + l − 7m + 114) mod 31) + 1.
+     *
+     * Ejemplo 2026: a=12, b=20, c=26, d=5, e=0, f=1, g=6, h=12, i=6, k=2, l=2, m=0;
+     * h + l − 7m + 114 = 128 → mes 128 div 31 = 4 (abril), día (128 mod 31) + 1 = 5 → 5 de abril de 2026.
+     */
     public static function easterSunday(int $year): CarbonImmutable
     {
         $a = $year % 19;

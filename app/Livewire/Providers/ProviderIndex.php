@@ -35,6 +35,10 @@ use Modules\Administrative\App\Models\EvaluationCriterion;
  * Lo extienden las páginas SFC de cada módulo (Administrative y Shopping), que solo fijan el
  * tipo en scope() y su título e incluyen la vista común livewire.providers.provider-index-body.
  * Filtros, orden y columnas se guardan por usuario y por tipo de proveedor.
+ *
+ * Escucha provider-saved (de los modales) para refrescar la tabla. Autoriza viewAny del scope en
+ * mount(); las acciones masivas autorizan fila por fila (delete, toggle) con ProviderLinkagePolicy.
+ * Valores por defecto: 10 filas por página, orden por nombre ascendente, sin filtros.
  */
 abstract class ProviderIndex extends Component
 {
@@ -59,6 +63,7 @@ abstract class ProviderIndex extends Component
     #[Session(key: 'providers.index.filterStatus-{scopeKey}-{authId}')]
     public string $filterStatus = '';
 
+    // Valor de ProviderFormStatus; se resuelve con filterByFormStatus() porque el estado se calcula.
     #[Session(key: 'providers.index.filterFormStatus-{scopeKey}-{authId}')]
     public string $filterFormStatus = '';
 
@@ -73,6 +78,7 @@ abstract class ProviderIndex extends Component
     #[Session(key: 'providers.index.hiddenColumns-{scopeKey}-{authId}')]
     public array $hiddenColumns = [];
 
+    // Llave de columns(); 'open_version' activa el orden calculado de applySort().
     #[Session(key: 'providers.index.sortBy-{scopeKey}-{authId}')]
     public string $sortBy = 'providers.name';
 
@@ -82,21 +88,28 @@ abstract class ProviderIndex extends Component
     /** Tipo de proveedor que gestiona la pantalla. */
     abstract protected function scope(): ProviderScope;
 
+    /**
+     * Fija scopeKey en cada petición (boot corre en todas, también antes de mount), así las
+     * claves #[Session] de Administrativo y Comercial no se mezclan.
+     */
     public function boot(): void
     {
         $this->scopeKey = $this->scope()->value;
     }
 
+    /** Exige el permiso read del tipo de proveedor de la pantalla. */
     public function mount(): void
     {
         Gate::authorize('viewAny', [ProviderLinkage::class, $this->scope()]);
     }
 
+    /** Modelo de las filas para las acciones masivas (HasBulkRowActions). */
     protected function rowModelClass(): string
     {
         return ProviderLinkage::class;
     }
 
+    /** Propiedad computada que se refresca tras una acción masiva. */
     protected function computedRowsProperty(): string
     {
         return 'linkages';
@@ -104,7 +117,9 @@ abstract class ProviderIndex extends Component
 
     /**
      * Vinculaciones del proceso con los datos del tercero (incluidas las eliminadas).
-     * Se une con providers para filtrar y ordenar por sus columnas.
+     * Se une con providers para filtrar y ordenar por sus columnas; el select limita el resultado
+     * a las columnas de provider_linkages para que el join no pise id ni timestamps. La misma
+     * consulta alimenta la tabla, la selección ampliada y la exportación.
      *
      * @return Builder<ProviderLinkage>
      */
@@ -119,13 +134,18 @@ abstract class ProviderIndex extends Component
         return $this->applyColumnFilters($query);
     }
 
-    /** @return LengthAwarePaginator<int, ProviderLinkage> */
+    /**
+     * Página actual del listado, filtrada y ordenada.
+     *
+     * @return LengthAwarePaginator<int, ProviderLinkage>
+     */
     #[Computed]
     public function linkages(): LengthAwarePaginator
     {
         return $this->applySort($this->baseQuery())->paginate($this->resolvedPerPage());
     }
 
+    /** Escucha provider-saved: descarta la página en caché para volver a consultarla. */
     #[On('provider-saved')]
     public function refreshLinkages(): void
     {
@@ -135,6 +155,7 @@ abstract class ProviderIndex extends Component
     /**
      * Edición: una sola vinculación seleccionada de un proveedor básico, con un Borrador abierto o,
      * si está aprobado y sin versión en trámite, que el usuario pueda abrir su actualización.
+     * Habilita el botón Editar; el modal (open-provider-edit) decide cuál de los tres casos abrir.
      */
     public function singleEditableSelected(): bool
     {
@@ -148,7 +169,10 @@ abstract class ProviderIndex extends Component
             && (Gate::allows('updateBasic', $linkage) || Gate::allows('update', $linkage) || Gate::allows('startUpdate', $linkage));
     }
 
-    /** Abre el detalle de la única vinculación seleccionada. */
+    /**
+     * Abre el detalle de la única vinculación seleccionada (no aplica con la selección ampliada).
+     * Solo busca vinculaciones de este scope y autoriza view.
+     */
     public function viewSelected(): void
     {
         if ($this->selectAllMatching || count($this->selected) !== 1) {
@@ -161,16 +185,31 @@ abstract class ProviderIndex extends Component
         $this->redirectRoute($this->showRoute(), ['linkage' => $linkage->id], navigate: true);
     }
 
+    /**
+     * Elimina las vinculaciones seleccionadas que la Policy permite (delete: Pendientes o
+     * Rechazadas); las demás se omiten y se informan con el mensaje indicado.
+     */
     public function deleteSelected(): void
     {
         $this->runBulkAction('delete', fn (ProviderLinkage $row) => $row->delete(), 'eliminado(s)',
             'solo se eliminan vinculaciones Pendientes o Rechazadas (las aprobadas se inactivan).');
     }
 
+    /**
+     * Activa/inactiva las vinculaciones aprobadas seleccionadas (toggle); omite e informa las demás.
+     * Las que al activarse quedan Pendientes (su director no firmó el FO-300-01 vigente) se avisan aparte.
+     */
     public function toggleSelected(): void
     {
-        $this->runBulkAction('toggle', fn (ProviderLinkage $row) => $row->toggleStatus(), 'actualizado(s)',
-            'solo se activan o inactivan vinculaciones aprobadas.');
+        $pending = 0;
+        $this->runBulkAction('toggle', function (ProviderLinkage $row) use (&$pending): void {
+            $row->toggleStatus();
+            $pending += $row->status === ProviderLinkageStatus::Pending ? 1 : 0;
+        }, 'actualizado(s)', 'solo se activan o inactivan vinculaciones aprobadas.');
+
+        if ($pending > 0) {
+            $this->toastSuccess("{$pending} vinculación(es) quedaron Pendientes: su director debe aprobarlas porque no firmó el FO-300-01 vigente.");
+        }
     }
 
     /** Inactiva y rechazada se distinguen en amarillo; eliminada en rojo. */
@@ -193,12 +232,17 @@ abstract class ProviderIndex extends Component
         return "{$this->scope()->module()}.show";
     }
 
+    /** Nombre del archivo exportado, ej. "proveedores-commercial". */
     protected function exportFileName(): string
     {
         return 'proveedores-'.$this->scope()->value;
     }
 
-    /** @return list<string> */
+    /**
+     * Encabezados de la exportación; Administrativo agrega Criterio de evaluación e Impacto.
+     *
+     * @return list<string>
+     */
     protected function exportHeadings(): array
     {
         return [
@@ -209,7 +253,13 @@ abstract class ProviderIndex extends Component
         ];
     }
 
-    /** @return list<mixed> */
+    /**
+     * Fila exportada en el orden de exportHeadings(). La columna FO-300-01 combina la situación
+     * con la versión en trámite, ej. "En trámite (V2 · En verificación)"; sin criterio se exporta
+     * "Sin criterio" y el impacto vacío.
+     *
+     * @return list<mixed>
+     */
     protected function exportRow(Model $row): array
     {
         if (! $row instanceof ProviderLinkage) {
@@ -231,7 +281,11 @@ abstract class ProviderIndex extends Component
         ];
     }
 
-    /** @return list<string> */
+    /**
+     * Columnas por las que se puede ordenar: todas las de columns() salvo el criterio.
+     *
+     * @return list<string>
+     */
     protected function sortableColumns(): array
     {
         // El criterio es una relación: no se ordena por esa columna.
@@ -242,6 +296,9 @@ abstract class ProviderIndex extends Component
      * Filtro de la columna FO-300-01 con las mismas reglas de Provider::formStatus(): sin versión
      * vigente es En trámite si tiene una versión abierta (si no, Sin FO-300-01); con versión vigente
      * es Vencido si llegó la fecha de actualización (si no, Vigente). Un valor desconocido no filtra.
+     * "Versión abierta" = subconsulta EXISTS sobre provider_versions no eliminadas en un estado
+     * de ProviderVersionStatus::open(). Vigente incluye next_update_on nulo. Ej. con hoy 09/12/2026:
+     * next_update_on 09/12/2026 → Vencido; 10/12/2026 → Vigente.
      *
      * @param  Builder<ProviderLinkage>  $query
      */
@@ -272,6 +329,9 @@ abstract class ProviderIndex extends Component
     /**
      * La columna FO-300-01 se ordena por la situación del formato (ProviderFormStatus, que se
      * calcula): Sin FO-300-01, En trámite, Vigente y Vencido; a igual situación, por nombre.
+     * El CASE asigna 0 = Sin FO-300-01, 1 = En trámite, 2 = Vigente, 3 = Vencido (mismas reglas que
+     * filterByFormStatus); los estados abiertos y la fecha de hoy van como parámetros enlazados.
+     * Las demás columnas se ordenan directo, con providers.name si la columna no es ordenable.
      *
      * @template TModel of Model
      *
@@ -302,7 +362,9 @@ abstract class ProviderIndex extends Component
     }
 
     /**
-     * Fuente única de verdad: encabezado, filtro y orden de cada columna.
+     * Fuente única de verdad: encabezado, filtro y orden de cada columna. Las llaves son columnas
+     * reales con su tabla (por el join), salvo open_version y evaluation_criterion, que son
+     * calculadas y se filtran con su método 'query'. El criterio solo existe en Administrativo.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -326,6 +388,7 @@ abstract class ProviderIndex extends Component
 
     /**
      * Filtro de la columna Criterio de evaluación: descripción del FO-400-37, o "sin" para los que no lo tienen.
+     * "sin" se compara sin mayúsculas ni espacios; cualquier otro texto busca por coincidencia parcial (LIKE).
      *
      * @param  Builder<ProviderLinkage>  $query
      */
@@ -333,7 +396,7 @@ abstract class ProviderIndex extends Component
     {
         mb_strtolower(trim($value)) === 'sin'
             ? $query->whereNull('provider_linkages.evaluation_criterion_id')
-            : $query->whereHas('evaluationCriterion', fn (Builder $criterion) => $criterion->where('description', 'like', "%{$value}%"));
+            : $query->whereHas('evaluationCriterion', fn (Builder $criterion) => $criterion->where('description', 'like', '%'.addcslashes($value, '%_\\').'%'));
     }
 
     /** Tipo de proveedor para la vista común. */

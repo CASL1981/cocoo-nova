@@ -42,6 +42,18 @@ final class MenuCatalog
             'label' => 'Inicio', 'path' => [], 'route' => 'dashboard', 'icon' => 'bi-house',
             'can' => null, 'keywords' => ['dashboard', 'tablero', 'principal'],
         ],
+        'indicators-administrative' => [
+            'label' => 'Indicadores Administrativo', 'path' => ['Home', 'Indicadores'], 'route' => 'indicators.administrative', 'icon' => 'bi-briefcase',
+            'can' => 'view-administrative-indicators', 'keywords' => ['kpi', 'tablero', 'requisiciones', 'órdenes de compra', 'kardex', 'proveedores administrativos'],
+        ],
+        'indicators-purchasing' => [
+            'label' => 'Indicadores Compras', 'path' => ['Home', 'Indicadores'], 'route' => 'indicators.purchasing', 'icon' => 'bi-cart3',
+            'can' => 'view-purchasing-indicators', 'keywords' => ['kpi', 'tablero', 'proveedores comerciales', 'laboratorios', 'segmentos'],
+        ],
+        'indicators-pharmacy' => [
+            'label' => 'Indicadores Farmacia', 'path' => ['Home', 'Indicadores'], 'route' => 'indicators.pharmacy', 'icon' => 'bi-capsule',
+            'can' => 'view-pharmacy-indicators', 'keywords' => ['kpi', 'tablero', 'pendientes', 'envíos', 'agotados', 'productos nuevos'],
+        ],
         'profile' => [
             'label' => 'Perfil', 'path' => ['Mi cuenta'], 'route' => 'profile.edit', 'icon' => 'bi-person-circle',
             'can' => null, 'keywords' => ['foto', 'nombre', 'sede preferida'],
@@ -209,6 +221,21 @@ final class MenuCatalog
             'label' => 'Entregas de requisiciones por período', 'path' => ['Reportes', 'Administrativo'], 'route' => 'supply-periods.delivery-report',
             'icon' => 'bi-bar-chart-line', 'can' => 'supply-periods-read',
             'keywords' => ['reporte', 'consulta', 'recibido', 'sin confirmar', 'entregas', 'requisiciones', 'empleados'],
+        ],
+        'administrative-provider-report' => [
+            'label' => 'Proveedores administrativos: información completa', 'path' => ['Reportes', 'Administrativo'],
+            'route' => 'administrative-providers.report', 'icon' => 'bi-table', 'can' => 'administrative-providers-read',
+            'keywords' => ['reporte', 'proveedores', 'consulta', 'excel', 'contactos', 'accionistas', 'fo-300-01'],
+        ],
+        'commercial-provider-report' => [
+            'label' => 'Proveedores comerciales: información completa', 'path' => ['Reportes', 'Compras'],
+            'route' => 'commercial-providers.report', 'icon' => 'bi-table', 'can' => 'commercial-providers-read',
+            'keywords' => ['reporte', 'proveedores', 'consulta', 'excel', 'contactos', 'accionistas', 'fo-300-01', 'laboratorios'],
+        ],
+        'provider-pep-report' => [
+            'label' => 'Terceros PEP', 'path' => ['Reportes', 'Cumplimiento'], 'route' => 'provider-reports.pep',
+            'icon' => 'bi-shield-exclamation', 'can' => 'view-provider-pep-report',
+            'keywords' => ['pep', 'personas expuestas', 'políticamente', 'cumplimiento', 'sagrilaft', 'reporte'],
         ],
         'hr-characteristics' => [
             'label' => 'Características', 'path' => ['Talento Humano'], 'route' => 'hr-characteristics.index', 'icon' => 'bi-person-vcard',

@@ -127,9 +127,10 @@ final class ManageProviderVersionLines
      * Si el registro falla (ej. la versión ya no está en Borrador → ValidationException) el archivo se
      * borra y se relanza la excepción. Lanza RuntimeException si el disco no pudo guardar el archivo.
      *
-     * @param  array{type: string, issued_on: ?string}  $data  Tipo de anexo (texto de la característica) y fecha de expedición (solo cámara de comercio).
+     * @param  array{type: string, issued_on: ?string}  $data  Tipo de anexo (texto de la característica) y fecha del documento (cámara de comercio y RUT).
+     * @param  User|null  $actor  Usuario que lo carga; null = el proveedor desde el enlace de actualización (2026-12-11).
      */
-    public function addDocument(ProviderVersion $version, array $data, UploadedFile $file, User $actor): ProviderVersionDocument
+    public function addDocument(ProviderVersion $version, array $data, UploadedFile $file, ?User $actor): ProviderVersionDocument
     {
         $path = $file->store("providers/{$version->provider_id}", ProviderVersionDocument::DISK)
             ?: throw new RuntimeException('No se pudo guardar el anexo del proveedor.');
@@ -139,7 +140,7 @@ final class ManageProviderVersionLines
                 ...$data,
                 'path' => $path,
                 'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
-                'uploaded_by' => $actor->id,
+                'uploaded_by' => $actor?->id,
             ]));
         } catch (\Throwable $e) {
             // Sin registro no debe quedar un archivo huérfano.

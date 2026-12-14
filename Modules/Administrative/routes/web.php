@@ -65,6 +65,13 @@ Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.per
         Route::livewire('/requisition-deliveries', 'administrative::pages.requisition-delivery-report')->name('delivery-report');
     });
 
+// Reportes → Administrativo → Proveedores: información completa (2026-12-14). "report" no se mapea en module.permission:
+// la página autoriza en mount() con ProviderLinkagePolicy::viewAny del proceso (administrative-providers-read).
+Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.permission'])
+    ->prefix('reports/administrative')->name('administrative-providers.')->group(function (): void {
+        Route::livewire('/providers', 'administrative::pages.administrative-provider-report')->name('report');
+    });
+
 // Órdenes de compra (línea purchase-orders): listado con module.permission. El detalle va aparte, sin
 // module.permission, porque también lo abre el director del proceso Administrativo para aprobar aunque no tenga
 // permisos de la línea (PurchaseOrderPolicy::view).

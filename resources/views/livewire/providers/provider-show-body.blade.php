@@ -70,6 +70,12 @@
                     <i class="bi bi-arrow-repeat" aria-hidden="true"></i> {{ $startLabel }}
                 </button>
             @endcan
+            {{-- Actualización anual diligenciada y firmada por el proveedor desde un enlace, sin usuario (2026-12-11). --}}
+            @can('inviteProvider', $linkage)
+                <button type="button" wire:click="openInvitation" class="btn btn-sm btn-outline-primary" id="provider-invite">
+                    <i class="bi bi-envelope-paper" aria-hidden="true"></i> Enviar enlace al proveedor
+                </button>
+            @endcan
         </x-slot:actions>
 
         <x-document.section title="Proveedor" icon="bi-person-vcard">
@@ -244,6 +250,35 @@
                 <span class="badge {{ $version->risk_level->badgeClass() }}">Riesgo {{ $version->risk_level->label() }}</span>
             </div>
             <div class="card-body">
+                {{-- Enlace del proveedor: estado del último enviado para esta versión. --}}
+                @if ($invitation = $version->latestInvitation)
+                    @php $invitationStatus = $invitation->status(); @endphp
+                    <div class="alert {{ $invitationStatus->alertClass() }} d-flex flex-wrap align-items-center gap-2" id="provider-invitation">
+                        <i class="bi {{ $invitationStatus === \App\Enums\ProviderInvitationStatus::Completed ? 'bi-patch-check' : 'bi-envelope-paper' }}" aria-hidden="true"></i>
+                        <div class="me-auto">
+                            <strong>{{ $invitationStatus->label() }}</strong>
+                            @if ($invitationStatus === \App\Enums\ProviderInvitationStatus::Completed)
+                                el {{ $invitation->completed_at->format('Y/m/d H:i') }} (correo verificado {{ $invitation->email }}).
+                                @if ($version->status === ProviderVersionStatus::Draft)
+                                    Revisa los datos y envíalo a verificación.
+                                @endif
+                            @else
+                                · enviado a {{ $invitation->email }} el {{ $invitation->created_at->format('Y/m/d H:i') }}{{ $invitation->sender ? ' por '.$invitation->sender->fullName() : '' }}
+                                @if ($invitationStatus->isUsable())
+                                    · vence el {{ $invitation->expires_at->format('Y/m/d') }}
+                                    @if ($invitation->opened_at) · abierto el {{ $invitation->opened_at->format('Y/m/d H:i') }} @endif
+                                @endif
+                            @endif
+                        </div>
+                        @if ($viewingDefault && $invitationStatus->isUsable() && auth()->user()->can('inviteProvider', $linkage))
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="provider-invitation-revoke"
+                                    x-on:click="confirmAction({ title: 'Anular enlace', text: 'El proveedor ya no podrá entrar con el enlace enviado.' }).then(() => $wire.revokeInvitation()).catch(() => {})">
+                                <i class="bi bi-x-circle" aria-hidden="true"></i> Anular enlace
+                            </button>
+                        @endif
+                    </div>
+                @endif
+
                 @if ($version->rejected_at)
                     <div @class(['alert d-flex gap-2', 'alert-danger' => $version->status === ProviderVersionStatus::Rejected, 'alert-warning' => $version->status !== ProviderVersionStatus::Rejected])>
                         <i class="bi bi-x-octagon" aria-hidden="true"></i>
@@ -382,207 +417,18 @@
 
         {{-- Accionistas (solo persona jurídica) --}}
         @if ($version->person_type === PersonType::Legal)
-            <x-document.lines title="Accionistas, propietarios o consorciados (5 % o más)" icon="bi-diagram-2" entry-title="Agregar accionista">
-                @if ($editing)
-                    <x-slot:entry>
-                        <form wire:submit="addShareholder" class="row g-3 align-items-start">
-                            <div class="col-lg-2 col-md-4">
-                                <x-forms.select name="shareholderForm.document_type" id="shareholder-type" label="Tipo" required model-modifier="live"
-                                                :options="IdentityDocumentType::optionsFor(IdentityDocumentType::forShareholders())" />
-                            </div>
-                            <div class="col-lg-2 col-md-4"><x-forms.input name="shareholderForm.identification" id="shareholder-id" label="Identificación" required /></div>
-                            <div class="col-lg-4 col-md-4"><x-forms.input name="shareholderForm.name" id="shareholder-name" label="Nombre o razón social" required /></div>
-                            <div class="col-lg-2 col-md-4"><x-forms.input name="shareholderForm.ownership_percentage" id="shareholder-pct" label="%" type="number" step="0.01" min="5" max="100" required /></div>
-                            {{-- Accionista con NIT = persona jurídica: su representante legal es obligatorio. --}}
-                            @if ($this->shareholderForm->requiresLegalRepresentative())
-                                <div class="col-lg-4 col-md-6"><x-forms.input name="shareholderForm.legal_representative_name" id="shareholder-rep" label="Representante legal" required /></div>
-                                <div class="col-lg-2 col-md-6"><x-forms.input name="shareholderForm.legal_representative_identification" id="shareholder-rep-id" label="Cédula del representante" required /></div>
-                            @endif
-                            <div class="col-lg-2 document-entry-actions">
-                                <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="addShareholder">
-                                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar
-                                </button>
-                            </div>
-                        </form>
-                    </x-slot:entry>
-                @endif
-
-                <div class="table-responsive border rounded document-lines-table">
-                    <table class="table align-middle">
-                        <thead><tr><th class="col-fit">Documento</th><th>Nombre o razón social</th><th>Representante legal</th><th class="col-fit">Cédula RL</th><th class="col-fit text-end">%</th><th class="col-fit text-end">Acciones</th></tr></thead>
-                        <tbody>
-                            @forelse ($version->shareholders as $shareholder)
-                                <tr wire:key="shareholder-{{ $shareholder->id }}">
-                                    <td class="text-nowrap">{{ $shareholder->document_type->value }} {{ $shareholder->identification }}</td>
-                                    <td>{{ $shareholder->name }}</td>
-                                    <td>{{ $shareholder->legal_representative_name ?? '-' }}</td>
-                                    <td class="text-nowrap">{{ $shareholder->legal_representative_identification ?? '-' }}</td>
-                                    <td class="text-end">{{ number_format((float) $shareholder->ownership_percentage, 2) }}</td>
-                                    <td class="text-end">
-                                        @if ($editing)
-                                            <x-tooltip text="Quitar accionista">
-                                                <button type="button" class="btn btn-sm btn-outline-danger btn-table-icon" aria-label="Quitar accionista"
-                                                        x-on:click="confirmAction({ title: 'Quitar accionista', text: '¿Quitar este accionista de la versión?' }).then(() => $wire.removeShareholder({{ $shareholder->id }})).catch(() => {})">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </x-tooltip>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <x-document.empty-row colspan="6" text="Sin accionistas registrados" />
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </x-document.lines>
+            @include('livewire.providers.partials.provider-shareholders', ['version' => $version, 'editing' => $editing, 'options' => $options])
         @endif
 
         {{-- Grupo básico familiar PEP (dato sensible). Natural (FO-300-01 V10): cada fila lleva Es PEP, cargo y
              fin del cargo, y la persona PEP con quien "tiene relación" es una fila más. Jurídica: esa persona
              se registra en el formulario y se ve en la sección PEP. --}}
-        @php $naturalRelatives = $version->isNatural(); @endphp
         @if ($sensitive || $editing)
-            <x-document.lines title="Grupo básico familiar PEP" icon="bi-people" entry-title="Agregar familiar PEP">
-                @if ($editing)
-                    <x-slot:entry>
-                        <form wire:submit="addRelative" class="row g-3 align-items-start">
-                            <div class="col-lg-2 col-md-4">
-                                <x-forms.select name="relativeForm.document_type" id="relative-type" label="Tipo de identificación" required
-                                                :options="IdentityDocumentType::optionsFor(IdentityDocumentType::forPeople())" placeholder="Seleccione" />
-                            </div>
-                            <div class="col-lg-2 col-md-4"><x-forms.input name="relativeForm.identification" id="relative-id" label="Número de documento" required /></div>
-                            <div class="col-lg-4 col-md-4"><x-forms.input name="relativeForm.name" id="relative-name" label="Nombres y apellidos" required /></div>
-                            <div class="col-lg-2 col-md-4">
-                                <x-forms.select name="relativeForm.relationship" id="relative-relationship" label="Parentesco" required
-                                                :options="$options['relationship']" placeholder="Seleccione" />
-                            </div>
-                            @if ($naturalRelatives)
-                                <div class="col-lg-2 col-md-4 d-flex align-items-end">
-                                    <x-forms.checkbox name="relativeForm.is_pep" id="relative-is-pep" label="Es PEP" model-modifier="live" />
-                                </div>
-                                @if ($relativeForm->is_pep)
-                                    <div class="col-lg-4 col-md-4"><x-forms.input name="relativeForm.public_office" id="relative-office" label="Cargo del PEP" required /></div>
-                                    <div class="col-lg-2 col-md-4">
-                                        <x-forms.input name="relativeForm.pep_ends_on" id="relative-ends" label="Fin del cargo PEP" type="date" hint="Vacío si sigue vigente." />
-                                    </div>
-                                @endif
-                            @endif
-                            <div class="col-lg-2 document-entry-actions">
-                                <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="addRelative">
-                                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar
-                                </button>
-                            </div>
-                        </form>
-                    </x-slot:entry>
-                @endif
-
-                <div class="table-responsive border rounded document-lines-table">
-                    <table class="table align-middle">
-                        <thead>
-                            <tr>
-                                <th class="col-fit">Documento</th><th>Nombres y apellidos</th><th>Parentesco</th>
-                                @if ($naturalRelatives)<th class="col-fit">Es PEP</th><th>Cargo del PEP</th><th class="col-fit">Fin del cargo</th>@endif
-                                <th class="col-fit text-end">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($version->pepRelatives as $relative)
-                                <tr wire:key="relative-{{ $relative->id }}">
-                                    <td class="text-nowrap">{{ trim($relative->document_type?->value.' '.$relative->identification) ?: '-' }}</td>
-                                    <td>{{ $relative->name }}</td>
-                                    <td>{{ $relative->relationship }}</td>
-                                    @if ($naturalRelatives)
-                                        <td>{{ $relative->is_pep ? 'Sí' : 'No' }}</td>
-                                        <td>{{ $relative->public_office ?? '-' }}</td>
-                                        <td class="text-nowrap">{{ $relative->is_pep ? ($relative->pep_ends_on?->format('d/m/Y') ?? 'Vigente') : '-' }}</td>
-                                    @endif
-                                    <td class="text-end">
-                                        @if ($editing)
-                                            <x-tooltip text="Quitar familiar">
-                                                <button type="button" class="btn btn-sm btn-outline-danger btn-table-icon" aria-label="Quitar familiar"
-                                                        x-on:click="confirmAction({ title: 'Quitar familiar', text: '¿Quitar este familiar PEP de la versión?' }).then(() => $wire.removeRelative({{ $relative->id }})).catch(() => {})">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </x-tooltip>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @empty
-                                <x-document.empty-row :colspan="$naturalRelatives ? 7 : 4" text="Sin familiares PEP registrados" />
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </x-document.lines>
+            @include('livewire.providers.partials.provider-pep-relatives', ['version' => $version, 'editing' => $editing, 'options' => $options])
         @endif
 
         {{-- Anexos --}}
-        <x-document.lines title="Documentos anexos" icon="bi-paperclip" entry-title="Cargar anexo" entry-icon="bi-upload">
-            @if ($editing)
-                <x-slot:entry>
-                    <form wire:submit="addDocument" class="row g-3 align-items-start">
-                        <div class="col-lg-4 col-md-6">
-                            <x-forms.select name="documentForm.type" id="document-type" label="Tipo de anexo" required
-                                            :options="$options['document_type']" placeholder="Seleccione" model-modifier="live" />
-                        </div>
-                        @if (ProviderVersionDocument::requiresIssueDate($documentForm->type))
-                            <div class="col-lg-2 col-md-6"><x-forms.input name="documentForm.issued_on" id="document-issued" label="Expedición" type="date" required /></div>
-                        @endif
-                        <div class="col-lg-4 col-md-8">
-                            <x-forms.field id="document-file" name="documentForm.file" label="Archivo" required hint="PDF, JPG o PNG; máximo 5 MB.">
-                                <input id="document-file" type="file" wire:model="documentForm.file" accept=".pdf,.jpg,.jpeg,.png"
-                                       @class(['form-control', 'is-invalid' => $errors->has('documentForm.file')])>
-                            </x-forms.field>
-                        </div>
-                        <div class="col-lg-2 document-entry-actions">
-                            <button type="submit" class="btn btn-primary" wire:loading.attr="disabled" wire:target="addDocument,documentForm.file">
-                                <i class="bi bi-upload" aria-hidden="true"></i> Cargar
-                            </button>
-                        </div>
-                    </form>
-                </x-slot:entry>
-            @endif
-
-            <div class="table-responsive border rounded document-lines-table">
-                <table class="table align-middle">
-                    <thead><tr><th>Tipo</th><th>Archivo</th><th class="col-fit">Expedición</th><th class="col-fit">Cargado</th><th class="col-fit text-end">Acciones</th></tr></thead>
-                    <tbody>
-                        @forelse ($version->documents as $document)
-                            <tr wire:key="document-{{ $document->id }}">
-                                <td>
-                                    {{ $document->type }}
-                                    @if ($document->isExpired())<span class="badge bg-danger ms-1">Vencido</span>@endif
-                                </td>
-                                <td class="text-break">{{ $document->original_name }}</td>
-                                <td>{{ $date($document->issued_on) ?? '-' }}</td>
-                                <td class="text-nowrap">{{ $date($document->created_at) }} · {{ $document->uploader?->fullName() }}</td>
-                                <td class="text-end">
-                                    <div class="table-actions-group">
-                                        <x-tooltip text="Descargar">
-                                            <button type="button" wire:click="downloadDocument({{ $document->id }})" class="btn btn-sm btn-outline-primary btn-table-icon" aria-label="Descargar anexo">
-                                                <i class="bi bi-download"></i>
-                                            </button>
-                                        </x-tooltip>
-                                        @if ($editing)
-                                            <x-tooltip text="Quitar anexo">
-                                                <button type="button" class="btn btn-sm btn-outline-danger btn-table-icon" aria-label="Quitar anexo"
-                                                        x-on:click="confirmAction({ title: 'Quitar anexo', text: '¿Quitar este anexo de la versión?' }).then(() => $wire.removeDocument({{ $document->id }})).catch(() => {})">
-                                                    <i class="bi bi-trash"></i>
-                                                </button>
-                                            </x-tooltip>
-                                        @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <x-document.empty-row colspan="5" text="Sin anexos"
-                                                  hint="Documento de identificación, cámara de comercio (máx. 3 meses), RUT y políticas de devolución." />
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </x-document.lines>
+        @include('livewire.providers.partials.provider-documents', ['version' => $version, 'editing' => $editing, 'options' => $options])
 
         {{-- Revisión: firmas y acciones según el estado --}}
         <div class="card">
@@ -595,6 +441,13 @@
                             $signature = fn ($at, $user, $position) => collect([$date($at), $user?->fullName(), $position])->filter()->join(' · ');
                         @endphp
                         <ul class="list-group">
+                            @if ($providerSignature = $version->signatureFor(SignatureStep::ProviderSignature))
+                                <li class="list-group-item" id="provider-signature">
+                                    <strong>Firma del proveedor:</strong>
+                                    {{ $date($providerSignature->signed_at) }} · {{ $providerSignature->signer_name }}{{ $providerSignature->signer_position ? ' · '.$providerSignature->signer_position : '' }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $providerSignature])
+                                </li>
+                            @endif
                             <li class="list-group-item">
                                 <strong>Enviada a verificación:</strong>
                                 {{ $version->submitted_at ? $signature($version->submitted_at, $version->submitter, $version->submitted_position) : 'Pendiente' }}
@@ -777,6 +630,29 @@
     </x-modal>
 
     {{-- Condiciones que negocia el proceso --}}
+    {{-- Enlace del proveedor: correo de destino (prellenado; se puede cambiar). --}}
+    <x-modal wire-model="showInvitation" title="Enviar enlace al proveedor" subtitle="Actualización del FO-300-01 sin usuario" icon="bi-envelope-paper" size="md">
+        <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <x-forms.input name="invitationEmail" id="invitation-email" label="Correo del proveedor" type="email" required
+                                       hint="Se propone el del representante de ventas, si no el del jefe comercial o el correo general." />
+                    </div>
+                    <div class="col-12">
+                        <div class="alert alert-info small mb-0">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                            Si aún no existe, se abre la actualización en Borrador copiada del último FO-300-01 aprobado (vigente, vencido o de años anteriores). El proveedor recibe un enlace que vence en
+                            {{ \App\Models\ProviderFormInvitation::VALIDITY_DAYS }} días; entra con un código que le llega al mismo correo, diligencia el formato y
+                            lo firma. Después tú lo revisas y lo envías a verificación. Un reenvío anula el enlace anterior.
+                        </div>
+                    </div>
+                </div>
+        </div>
+        <x-slot:footer>
+            <x-forms.modal-actions submit="sendInvitation" submit-label="Enviar enlace" submit-icon="bi-send" />
+        </x-slot:footer>
+    </x-modal>
+
     <x-modal wire-model="showTerms" title="Condiciones del proceso" :subtitle="'Vinculación '.mb_strtolower($scope->label())" icon="bi-cash-stack" size="md">
         <div class="modal-body">
             <div class="row g-3">

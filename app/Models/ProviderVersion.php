@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Mattiverse\Userstamps\Traits\Userstamps;
@@ -87,7 +88,6 @@ use Mattiverse\Userstamps\Traits\Userstamps;
  * @property string|null $total_liabilities Jurídica: pasivos totales (pesos).
  * @property string|null $total_equity Jurídica: patrimonio (pesos).
  * @property bool $in_insolvency Jurídica: está en proceso de insolvencia o reorganización.
- * @property bool $accepts_risk_bureau Natural: autoriza la consulta en centrales de riesgo.
  * @property string|null $monthly_income Ingresos mensuales (pesos); obligatorio para enviar.
  * @property string|null $other_income Otros ingresos (jurídica: no operacionales) en pesos.
  * @property string|null $other_income_activity Concepto de los otros ingresos.
@@ -177,7 +177,7 @@ final class ProviderVersion extends Model implements Signable
         'foreign_account_type', 'accepts_electronic_means', 'pep_type', 'other_activity_income',
         'tax_regime', 'company_type', 'legal_representative_name', 'legal_representative_document_type',
         'legal_representative_identification', 'total_assets', 'total_liabilities', 'total_equity', 'in_insolvency',
-        'accepts_risk_bureau', 'monthly_income', 'other_income', 'other_income_activity', 'foreign_currency_operations',
+        'monthly_income', 'other_income', 'other_income_activity', 'foreign_currency_operations',
         'foreign_currency_detail', 'manages_public_resources', 'declares_pep', 'public_office', 'pep_starts_on',
         'pep_ends_on', 'has_pep_relationship', 'dispatch_schedule', 'accepts_truthfulness', 'accepts_data_processing',
         'accepts_information_received', 'accepts_funds_origin', ...self::PEP_RELATION_FIELDS,
@@ -204,7 +204,7 @@ final class ProviderVersion extends Model implements Signable
         'document_issued_on', 'nationality_country_id', 'birth_date', 'birth_department_id', 'birth_municipality_id',
         'education_level', 'residence_zone', 'protection_groups', 'protection_group_other', 'occupation', 'occupation_other',
         'employer_name', 'employer_activity', 'employer_economic_activity_id', 'minor_representative_name',
-        'minor_representative_identification', 'accepts_risk_bureau', 'pep_type',
+        'minor_representative_identification', 'pep_type',
     ];
 
     /**
@@ -312,7 +312,6 @@ final class ProviderVersion extends Model implements Signable
             'has_foreign_accounts' => 'boolean',
             'accepts_electronic_means' => 'boolean',
             'in_insolvency' => 'boolean',
-            'accepts_risk_bureau' => 'boolean',
             'foreign_currency_operations' => 'boolean',
             'manages_public_resources' => 'boolean',
             'declares_pep' => 'boolean',
@@ -528,7 +527,27 @@ final class ProviderVersion extends Model implements Signable
     }
 
     /**
-     * Firmas electrónicas de la versión (envío, verificación, cumplimiento, aprobaciones y Gerencia).
+     * Enlaces enviados al proveedor para diligenciar y firmar esta versión (actualización anual, 2026-12-11).
+     *
+     * @return HasMany<ProviderFormInvitation, $this>
+     */
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(ProviderFormInvitation::class, 'provider_version_id');
+    }
+
+    /**
+     * Último enlace enviado (el que muestra el detalle del proveedor).
+     *
+     * @return HasOne<ProviderFormInvitation, $this>
+     */
+    public function latestInvitation(): HasOne
+    {
+        return $this->hasOne(ProviderFormInvitation::class, 'provider_version_id')->latestOfMany();
+    }
+
+    /**
+     * Firmas electrónicas de la versión (proveedor, envío, verificación, cumplimiento, aprobaciones y Gerencia).
      *
      * @return MorphMany<ElectronicSignature, $this>
      */

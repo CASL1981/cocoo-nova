@@ -32,6 +32,15 @@ enum ProviderScope: string
     }
 
     /** Slug de permisos de PermissionCatalog; también es el prefijo de los nombres de sus rutas. */
+    /** Adjetivo en plural y minúscula para los títulos: "Proveedores administrativos", "Proveedores comerciales". */
+    public function pluralLabel(): string
+    {
+        return match ($this) {
+            self::Administrative => 'administrativos',
+            self::Commercial => 'comerciales',
+        };
+    }
+
     public function module(): string
     {
         return match ($this) {

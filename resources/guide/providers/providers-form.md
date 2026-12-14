@@ -106,7 +106,7 @@ Baja dentro de la ventana para ver las siguientes secciones.
    - Declaración de información recibida por COODESCOR.
    - Declaración de origen de fondos.
 
-   Las demás son opcionales: los mecanismos electrónicos de identificación y autenticación (Ley 527 de 1999), en ambos formatos, y, solo para persona natural, la autorización de consulta en centrales de riesgo.
+   La quinta es opcional: los mecanismos electrónicos de identificación y autenticación (Ley 527 de 1999), en ambos formatos.
 
    Pasa el mouse por el ícono **ⓘ** de cada declaración para leer su texto completo, tal como está en el formato físico.
 3. Haz clic en **Guardar**. Verás "Borrador actualizado". Puedes guardar sin terminar y volver después.
@@ -153,7 +153,9 @@ Carga los soportes del formato en archivos PDF, JPG o PNG de máximo 5 MB.
 ![Carga de documentos anexos](images/providers-form/07-documents.png)
 
 1. **Tipo de anexo:** por defecto, Documento de identificación, Certificado de existencia y representación legal, Registro único tributario (RUT), Políticas de devolución, Formulario FO-300-01 firmado y Otro. La lista se administra en [Características](guide:admin-catalogs) ("Tipo de anexo (proveedores)"), así que pueden aparecer tipos nuevos.
-2. **Expedición:** solo se pide para el certificado de existencia y representación legal (cámara de comercio). Si tiene más de 3 meses, la tabla lo marca como **Vencido**.
+2. **Fecha del documento:** se pide para el certificado de existencia y representación legal (cámara de comercio) y para el RUT. Estos dos solo se cargan en **PDF**; los demás anexos aceptan PDF, JPG o PNG.
+
+> **Regla:** la cámara de comercio vale **3 meses** y el RUT **30 días** desde su fecha, contados hasta el día en que el formato se envía a verificación (mientras está en Borrador, hasta hoy). Si ya no estaba vigente, la tabla lo marca **Vencido** y explica hasta cuándo valía, por ejemplo "Vencido: el RUT vence a los 30 días de su fecha (vigente hasta el 01/12/2026). Carga uno reciente." Es un aviso: no impide enviar el formato, pero conviene cargar un documento reciente.
 3. **Archivo:** selecciona el archivo en tu equipo.
 4. Haz clic en **Cargar**.
 

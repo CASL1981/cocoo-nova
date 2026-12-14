@@ -4,6 +4,7 @@
 
         Accesos directos: cajas con ícono hacia las pantallas principales (App\Support\DashboardShortcuts).
         Salen del catálogo del buscador de menús (MenuCatalog) y se filtran por los permisos del usuario.
+        Los indicadores están en pantallas propias por proceso (menú Home: Indicadores Administrativo, Compras y Farmacia).
     --}}
     @php
         $user = auth()->user();
@@ -35,6 +36,7 @@
     @else
         <p class="text-body-secondary">No tienes accesos directos. Agrégalos en Mi cuenta → Accesos directos o pide a un administrador los permisos de tu rol.</p>
     @endif
+
 
     {{--
         ================================================================================================

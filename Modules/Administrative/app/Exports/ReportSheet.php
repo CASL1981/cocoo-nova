@@ -42,7 +42,21 @@ final class ReportSheet implements FromArray, ShouldAutoSize, WithEvents, WithTi
      */
     public function array(): array
     {
-        return [[$this->subtitle], $this->headings, ...$this->rows];
+        return [[$this->subtitle], $this->headings, ...array_map(fn (array $row): array => array_map(self::cell(...), $row), $this->rows)];
+    }
+
+    /**
+     * Valor que PhpSpreadsheet sabe escribir. Un enum o una fecha sin convertir hacían fallar la descarga con
+     * "Unable to bind unstringable object" (reporte de proveedores, 2026-12-14): los enums salen con su etiqueta y las
+     * fechas como AAAA-MM-DD.
+     */
+    private static function cell(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof \BackedEnum => method_exists($value, 'label') ? $value->label() : $value->value,
+            $value instanceof \DateTimeInterface => $value->format('Y-m-d'),
+            default => $value,
+        };
     }
 
     /**

@@ -22,6 +22,7 @@ enum MailNotification: string
     case RequisitionWithoutApprover = 'requisition_without_approver';
     case RequisitionReceiptIssue = 'requisition_receipt_issue';
     case RequisitionsReviewExpiredSummary = 'requisitions_review_expired_summary';
+    case ProviderFormSigned = 'provider_form_signed';
 
     /** Nombre corto del aviso en la pestaña Notificaciones. */
     public function label(): string
@@ -34,6 +35,7 @@ enum MailNotification: string
             self::RequisitionWithoutApprover => 'Requisición sin aprobador',
             self::RequisitionReceiptIssue => 'Recibido con novedad',
             self::RequisitionsReviewExpiredSummary => 'Requisiciones con la revisión vencida',
+            self::ProviderFormSigned => 'FO-300-01 diligenciado por el proveedor',
         };
     }
 
@@ -48,6 +50,7 @@ enum MailNotification: string
             self::RequisitionWithoutApprover => 'Te avisa cuando se envía una requisición de un proceso sin director que la revise.',
             self::RequisitionReceiptIssue => 'Te avisa cuando un empleado confirma el recibido de una entrega con novedad.',
             self::RequisitionsReviewExpiredSummary => 'Te avisa qué requisiciones quedaron sin revisar al vencer el plazo.',
+            self::ProviderFormSigned => 'Te avisa cuando un proveedor al que le enviaste el enlace diligencia y firma la actualización del FO-300-01.',
         };
     }
 
@@ -61,6 +64,7 @@ enum MailNotification: string
             self::RequisitionReviewResult, self::RequisitionDelivered => MailAudience::RequisitionRequester,
             self::RequisitionExtraordinarySubmitted, self::RequisitionReviewExpired => MailAudience::RequisitionReviewer,
             self::RequisitionWithoutApprover, self::RequisitionReceiptIssue, self::RequisitionsReviewExpiredSummary => MailAudience::RequisitionManager,
+            self::ProviderFormSigned => MailAudience::ProviderManager,
         };
     }
 

@@ -106,9 +106,6 @@ final class ProviderForm extends Form
 
     public ?string $minor_representative_identification = null;
 
-    // Autorización de consulta en centrales de riesgo (declaración solo del formato natural).
-    public bool $accepts_risk_bureau = false;
-
     // Valor de PepType; solo natural y solo si declara PEP.
     public ?string $pep_type = null;
 
@@ -337,7 +334,6 @@ final class ProviderForm extends Form
             'employer_economic_activity_id' => ['nullable', 'integer', EconomicActivity::selectableRule($this->version?->employer_economic_activity_id)],
             'minor_representative_name' => [$natural && $this->isMinor() ? 'required' : 'nullable', 'string', 'max:255'],
             'minor_representative_identification' => [$natural && $this->isMinor() ? 'required' : 'nullable', 'string', 'max:20'],
-            'accepts_risk_bureau' => ['boolean'],
             // Tipo de PEP: solo el formato natural lo pide, cuando se declara PEP.
             'pep_type' => [$natural && $this->declares_pep ? 'required' : 'nullable', Rule::enum(PepType::class)],
 

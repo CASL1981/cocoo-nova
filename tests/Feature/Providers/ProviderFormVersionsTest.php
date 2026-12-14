@@ -109,24 +109,22 @@ it('limpia los datos que no aplican: cuenta en el exterior, tipo de PEP y relaci
         'has_foreign_accounts' => false, 'foreign_account_bank' => 'Banco X', 'foreign_account_type' => 'Ahorros',
         'declares_pep' => false, 'pep_type' => PepType::National->value,
         'has_pep_relationship' => true, 'pep_relation_name' => 'Solo aplica a jurídica',
-        'accepts_risk_bureau' => true, 'other_activity_income' => 1000,
+        'other_activity_income' => 1000,
     ]), [], ProviderScope::Administrative, $version);
 
     expect($saved->foreign_account_bank)->toBeNull()
         ->and($saved->foreign_account_type)->toBeNull()
         ->and($saved->pep_type)->toBeNull()
         ->and($saved->pep_relation_name)->toBeNull()
-        ->and($saved->accepts_risk_bureau)->toBeTrue()
         ->and($saved->other_activity_income)->toBeNull()
         ->and($saved->is_pep)->toBeTrue();
 
-    // En jurídica centrales de riesgo no existe (V11) y sí los ingresos de otra actividad.
+    // En jurídica sí aplican los ingresos de otra actividad.
     $legal = ProviderVersion::factory()->create();
     $savedLegal = app(SaveProviderVersion::class)->execute(versionData($legal, [
-        'accepts_risk_bureau' => true, 'other_activity_income' => 2500000, 'declares_pep' => true, 'pep_type' => PepType::Foreign->value,
+        'other_activity_income' => 2500000, 'declares_pep' => true, 'pep_type' => PepType::Foreign->value,
     ]), [], ProviderScope::Commercial, $legal);
 
-    expect($savedLegal->accepts_risk_bureau)->toBeFalse()
-        ->and($savedLegal->other_activity_income)->toBe('2500000.00')
+    expect($savedLegal->other_activity_income)->toBe('2500000.00')
         ->and($savedLegal->pep_type)->toBeNull();
 });

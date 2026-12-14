@@ -14,3 +14,10 @@ Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.per
         Route::livewire('/', 'shopping::pages.commercial-provider-index')->name('index');
         Route::livewire('/{linkage}', 'shopping::pages.commercial-provider-show')->name('show');
     });
+
+// Reportes → Compras → Proveedores: información completa (2026-12-14). "report" no se mapea en module.permission:
+// la página autoriza en mount() con ProviderLinkagePolicy::viewAny del proceso (commercial-providers-read).
+Route::middleware(['auth', 'ensure.active', 'force.password.change', 'module.permission'])
+    ->prefix('reports/purchasing')->name('commercial-providers.')->group(function (): void {
+        Route::livewire('/providers', 'shopping::pages.commercial-provider-report')->name('report');
+    });

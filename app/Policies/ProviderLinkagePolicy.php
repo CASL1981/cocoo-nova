@@ -125,6 +125,27 @@ final class ProviderLinkagePolicy
     }
 
     /**
+     * Enviar, reenviar o anular el enlace del proveedor para la actualización anual (2026-12-11): permisos create y
+     * update del scope (abrir la actualización y editar su Borrador), vinculación no eliminada y algún FO-300-01
+     * aprobado: vigente, vencido o histórico del sistema anterior (Provider::hasApprovedForm, ampliado el 2026-12-14).
+     * Sin versión en trámite aplica la regla anual de startUpdate; con versión en trámite, debe estar en Borrador
+     * (el enlace se puede reenviar mientras el usuario interno no la envíe a verificación).
+     */
+    public function inviteProvider(User $actor, ProviderLinkage $linkage): bool
+    {
+        if (! $this->allows($actor, $linkage->scope, 'create') || ! $this->allows($actor, $linkage->scope, 'update')
+            || $linkage->trashed() || ! $linkage->provider->hasApprovedForm()) {
+            return false;
+        }
+
+        $open = $this->openVersion($linkage);
+
+        return $open === null
+            ? ! $linkage->provider->hasVersionInYear(now()->year)
+            : $open->status === ProviderVersionStatus::Draft;
+    }
+
+    /**
      * "Corregir FO-300-01": reabrir la última versión si fue Rechazada (vuelve a Borrador con el
      * mismo número). Permiso reverse del scope y sin otra versión abierta.
      */
@@ -275,6 +296,25 @@ final class ProviderLinkagePolicy
 
         return $version !== null && in_array($version->status, [ProviderVersionStatus::Approval, ProviderVersionStatus::Approved], true)
             && $this->rules->scopesApprovableBy($version, $actor) !== [];
+    }
+
+    /**
+     * Columnas sensibles (financieras, PEP, grupo de protección) en los reportes de proveedores de un proceso
+     * (2026-12-14): la misma regla de viewSensitive para todo el proceso, sin el caso del aprobador de una
+     * vinculación puntual. Permiso process del scope u oficial de cumplimiento (o su suplente).
+     */
+    public function viewSensitiveReport(User $actor, ProviderScope $scope): bool
+    {
+        return $this->allows($actor, $scope, 'process') || $this->rules->isComplianceOfficer($actor);
+    }
+
+    /**
+     * Reporte de terceros PEP (2026-12-14): quien puede ver los datos sensibles de algún proceso. Cada usuario ve
+     * solo los proveedores de los procesos donde los puede ver (el oficial de cumplimiento, de todos).
+     */
+    public function viewPepReport(User $actor): bool
+    {
+        return collect(ProviderScope::cases())->contains(fn (ProviderScope $scope): bool => $this->viewSensitiveReport($actor, $scope));
     }
 
     /** El usuario tiene el permiso `{slug del scope}-{acción}` (ej. commercial-providers-process). */

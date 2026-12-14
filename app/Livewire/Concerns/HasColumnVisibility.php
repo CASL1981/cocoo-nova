@@ -53,11 +53,12 @@ trait HasColumnVisibility
         // Un filtro activo en una columna oculta filtraría sin que el usuario lo vea: se limpia.
         $filter = $columns[$column]['filter'] ?? null;
 
-        if ($filter !== null && $this->{$filter} !== '') {
-            $this->reset($filter);
+        // El filtro puede ser una propiedad (filterName) o una ruta dentro de un arreglo (filters.name, reportes en memoria).
+        if ($filter !== null && (string) data_get($this, $filter, '') !== '') {
+            str_contains($filter, '.') ? data_set($this, $filter, '') : $this->reset($filter);
             $this->resetPage();
 
-            if (in_array(HasRowSelection::class, class_uses_recursive($this), true)) {
+            if (method_exists($this, 'clearSelection')) {
                 $this->clearSelection();
             }
         }

@@ -14,8 +14,9 @@ it('muestra a todo usuario los temas generales y solo los temas de sus permisos'
 
     $sections = Livewire::actingAs(userWith('administrative-providers-read'))->test('pages::guide')->get('sections');
 
-    expect(array_keys($sections))->toBe(['start', 'providers'])
-        ->and($sections['providers'])->toHaveKey('providers-basic');
+    expect(array_keys($sections))->toBe(['start', 'providers', 'reports'])
+        ->and($sections['providers'])->toHaveKey('providers-basic')
+        ->and($sections['reports'])->toHaveKey('reports-providers')->not->toHaveKey('reports-provider-pep');
 });
 
 it('no abre un tema sin permiso aunque se pida por la URL', function (): void {

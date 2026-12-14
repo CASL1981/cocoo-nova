@@ -154,7 +154,7 @@ Antes de mostrar estas opciones, el sistema puede pedirte confirmar tu contrase�
 
 ## Pedir ayuda: la guía de usuario
 
-Pulsa **?** en la barra superior desde cualquier pantalla. La guía se abre en el tema que explica esa pantalla. Si la pantalla no tiene un tema propio, se abre este tema. También puedes entrar desde **Guía de usuario** en el menú del perfil.
+Pulsa **?** en la barra superior, o la tecla **F1**, desde cualquier pantalla. La guía se abre en el tema que explica esa pantalla. Si la pantalla no tiene un tema propio, se abre este tema. También puedes entrar desde **Guía de usuario** en el menú del perfil. Si bajaste en un tema largo, el botón flotante con la flecha hacia arriba, en la esquina inferior derecha, te lleva de nuevo al inicio.
 
 ![Guía de usuario con la búsqueda](images/getting-started/07-guide.png)
 

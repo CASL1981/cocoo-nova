@@ -5,6 +5,13 @@ use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('home');
 
+// Enlace del proveedor para actualizar y firmar el FO-300-01 sin usuario (2026-12-11): pública, fuera de 'auth'.
+// El token secreto va en la URL; la identidad se confirma con un código enviado al correo del enlace.
+Route::livewire('/providers/form-update/{token}', 'pages::provider-portal')
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware('throttle:30,1')
+    ->name('provider-portal.show');
+
 // routes/web.php
 Route::middleware(['auth', 'ensure.active'])->group(function () {
     // Fuera de 'force.password.change' a propósito: es la única pantalla
@@ -24,6 +31,17 @@ Route::middleware(['auth', 'ensure.active'])->group(function () {
 
         // Verificar una firma electrónica por el código impreso en el PDF: abierta a todo usuario autenticado.
         Route::livewire('/signatures/verify', 'pages::signature-verify')->name('signatures.verify');
+
+        // Reportes → Proveedores → Terceros PEP (2026-12-14): sin línea de permisos propia; la página autoriza en mount()
+        // con ProviderLinkagePolicy::viewPepReport (datos sensibles de algún proceso u oficial de cumplimiento).
+        Route::livewire('/reports/providers/pep', 'pages::provider-pep-report')->name('provider-reports.pep');
+
+        // Indicadores por proceso (menú Home, 2026-12-14): cada pantalla autoriza con su Gate en mount().
+        Route::prefix('indicators')->name('indicators.')->group(function () {
+            Route::livewire('/administrative', 'pages::indicators.administrative')->name('administrative');
+            Route::livewire('/purchasing', 'pages::indicators.purchasing')->name('purchasing');
+            Route::livewire('/pharmacy', 'pages::indicators.pharmacy')->name('pharmacy');
+        });
 
         Route::middleware('module.permission')->prefix('users')->name('users.')->group(function () {
             Route::livewire('/', 'pages::user-index')->name('index');

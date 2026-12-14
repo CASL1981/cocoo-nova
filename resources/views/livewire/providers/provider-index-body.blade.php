@@ -9,7 +9,7 @@
 
 <div x-data>
     <div class="card">
-        <div class="card-header"><h4 class="card-title mb-0">Proveedores {{ mb_strtolower($scope->label()) }}s</h4></div>
+        <div class="card-header"><h4 class="card-title mb-0">Proveedores {{ $scope->pluralLabel() }}</h4></div>
 
         <div class="card-body">
             <p class="small text-muted mb-2">

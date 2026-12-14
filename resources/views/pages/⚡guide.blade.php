@@ -184,4 +184,13 @@ new #[Layout('layouts.app')] #[Title('Guía de usuario')] class extends Componen
             </div>
         @endif
     </section>
+
+    {{-- Botón flotante "Volver arriba" (2026-12-11): aparece al bajar más de 300 px y sube al inicio de la guía,
+         donde están el índice y la barra superior (buscador F2). Solo Alpine, sin petición al servidor. --}}
+    <div x-data="{ visible: window.scrollY > 300 }" x-on:scroll.window.passive="visible = window.scrollY > 300">
+        <button type="button" class="btn btn-primary guide-back-to-top" id="guide-back-to-top" x-show="visible" x-cloak x-transition.opacity
+                x-on:click="window.scrollTo({ top: 0, behavior: 'smooth' })" title="Volver arriba" aria-label="Volver arriba">
+            <i class="bi bi-arrow-up" aria-hidden="true"></i>
+        </button>
+    </div>
 </div>

@@ -114,6 +114,13 @@ final class GuideCatalog
             'abilities' => ['administrative-providers-read', 'commercial-providers-read'],
             'routes' => [],
         ],
+        'providers-portal' => [
+            'section' => 'providers',
+            'title' => 'Enlace para que el proveedor actualice y firme',
+            'summary' => 'Enviar al proveedor el enlace de la actualización anual: código por correo, diligenciamiento y firma sin usuario.',
+            'abilities' => ['administrative-providers-update', 'commercial-providers-update'],
+            'routes' => [],
+        ],
         'providers-evaluation-criteria' => [
             'section' => 'providers',
             'title' => 'Criterios de evaluación (FO-400-37)',
@@ -192,6 +199,27 @@ final class GuideCatalog
             'summary' => 'Quién ya recibió el envío de su requisición, quién no ha confirmado el recibido y quién no la hizo.',
             'abilities' => ['supply-periods-read'],
             'routes' => ['supply-periods.delivery-report'],
+        ],
+        'reports-providers' => [
+            'section' => 'reports',
+            'title' => 'Proveedores: información completa',
+            'summary' => 'Todos los datos del FO-300-01 de los proveedores administrativos o comerciales en una tabla con filtros y Excel.',
+            'abilities' => ['administrative-providers-read', 'commercial-providers-read'],
+            'routes' => ['administrative-providers.report', 'commercial-providers.report'],
+        ],
+        'reports-provider-pep' => [
+            'section' => 'reports',
+            'title' => 'Terceros PEP',
+            'summary' => 'Proveedores PEP, personas PEP relacionadas y familiares PEP, para el oficial de cumplimiento y quienes verifican.',
+            'abilities' => ['view-provider-pep-report'],
+            'routes' => ['provider-reports.pep'],
+        ],
+        'start-indicators' => [
+            'section' => 'start',
+            'title' => 'Indicadores por proceso',
+            'summary' => 'Pantallas de indicadores de Administrativo, Compras y Farmacia: período, comparativo, gráficos y listas de acción.',
+            'abilities' => ['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'],
+            'routes' => ['indicators.administrative', 'indicators.purchasing', 'indicators.pharmacy'],
         ],
         'hr-characteristics' => [
             'section' => 'hr',

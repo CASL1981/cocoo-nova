@@ -1,0 +1,14 @@
+# Cocoo Nova: proteccion de la carpeta raiz de la aplicacion (se copia como .htaccess en la raiz del paquete).
+# Si la aplicacion queda dentro de public_html, el dominio principal podria servir .env, vendor, storage, etc.
+# Toda peticion que entre por esta carpeta se envia a public/; lo demas nunca se sirve.
+# Con el subdominio apuntando a public/ este archivo no interviene (public/.htaccess tiene sus propias reglas).
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Respaldo si mod_rewrite no estuviera activo.
+<FilesMatch "^(\.env.*|artisan|composer\.(json|lock)|package(-lock)?\.json|vite\.config\.js|modules_statuses\.json)$">
+    Require all denied
+</FilesMatch>

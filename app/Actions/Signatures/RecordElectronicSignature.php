@@ -40,26 +40,58 @@ final class RecordElectronicSignature
      */
     public function execute(Model&Signable $document, SignatureStep $step, User $signer): ElectronicSignature
     {
-        $document->signatures()->where('step', $step)->whereNull('voided_at')->update(['voided_at' => now()]);
-
-        return $document->signatures()->create([
-            'step' => $step,
+        return $this->record($document, $step, [
             'user_id' => $signer->id,
             'signer_name' => $signer->fullName(),
             'signer_identification' => $signer->identification,
             'signer_position' => $signer->positionName(),
+        ]);
+    }
+
+    /**
+     * Registra la firma de una persona sin usuario en la aplicación (hoy el proveedor desde el enlace de
+     * actualización del FO-300-01, 2026-12-11). Misma evidencia que execute(), con user_id null y los datos que
+     * recibe: representante legal (jurídica) o la persona (natural). La identidad la confirmó el código enviado al
+     * correo del proveedor (ProviderFormInvitations).
+     */
+    public function executeForPerson(Model&Signable $document, SignatureStep $step, string $name, string $identification, ?string $position = null): ElectronicSignature
+    {
+        return $this->record($document, $step, [
+            'user_id' => null,
+            'signer_name' => Str::limit($name, 250, ''),
+            'signer_identification' => Str::limit($identification, 30, ''),
+            'signer_position' => $position,
+        ]);
+    }
+
+    /**
+     * Anula las firmas vigentes del documento (vuelve a Borrador o se corrige un rechazo). La firma del proveedor
+     * se conserva (2026-12-11): es su declaración sobre lo que diligenció; solo la reemplaza una nueva firma suya.
+     * Si después alguien cambia los datos, la consulta por código informa que el documento cambió.
+     */
+    public function voidAll(Model&Signable $document): void
+    {
+        $document->signatures()->whereNull('voided_at')->where('step', '!=', SignatureStep::ProviderSignature)->update(['voided_at' => now()]);
+    }
+
+    /**
+     * Anula la firma vigente del mismo paso y crea la nueva con fecha, IP, navegador, huella y código.
+     *
+     * @param  array{user_id: int|null, signer_name: string, signer_identification: string, signer_position: string|null}  $signer
+     */
+    private function record(Model&Signable $document, SignatureStep $step, array $signer): ElectronicSignature
+    {
+        $document->signatures()->where('step', $step)->whereNull('voided_at')->update(['voided_at' => now()]);
+
+        return $document->signatures()->create([
+            'step' => $step,
+            ...$signer,
             'signed_at' => now(),
             'ip_address' => request()->ip(),
             'user_agent' => Str::limit((string) request()->userAgent(), 250, ''),
             'document_hash' => ElectronicSignature::hashContent($document->signatureContent()),
             'verification_code' => $this->uniqueCode(),
         ]);
-    }
-
-    /** Anula las firmas vigentes del documento (vuelve a Borrador o se corrige un rechazo). */
-    public function voidAll(Model&Signable $document): void
-    {
-        $document->signatures()->whereNull('voided_at')->update(['voided_at' => now()]);
     }
 
     /**

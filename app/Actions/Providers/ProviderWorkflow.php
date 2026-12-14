@@ -43,14 +43,14 @@ final class ProviderWorkflow
     ) {}
 
     /**
-     * Nueva versión en Borrador copiada de la vigente (Actualización) o, si el proveedor nunca se
-     * aprobó, de su última versión rechazada (nueva Vinculación), con sus tablas hijas.
+     * Nueva versión en Borrador copiada de la vigente o, si no tiene vigente, de su última versión (un formato
+     * histórico o uno rechazado), con sus tablas hijas.
      * Un proveedor básico (sin versiones) inicia su primer FO-300-01 con sus datos básicos.
      * Los anexos copian la referencia al archivo (no se duplica en disco).
      *
      * Número de la nueva versión = mayor número existente del proveedor (incluidas las eliminadas) + 1.
-     * Ej.: versiones 1 y 2 → la nueva es la 3. Tipo de solicitud: Actualización si hay versión vigente,
-     * Vinculación si no.
+     * Ej.: versiones 1 y 2 → la nueva es la 3. Tipo de solicitud: Actualización si el proveedor tiene algún
+     * formato aprobado (vigente, vencido o histórico: Provider::hasApprovedForm), Vinculación si no.
      *
      * Lanza ValidationException si ya hay una versión en trámite o si el proveedor ya tiene una versión
      * creada en el año en curso (regla anual).
@@ -72,8 +72,9 @@ final class ProviderWorkflow
             }
 
             $children = ['contacts', 'shareholders', 'pepRelatives', 'documents'];
-            $isUpdate = $provider->current_version_id !== null;
-            $current = $isUpdate
+            // Actualización si alguna vez tuvo un formato aprobado (vigente, vencido o histórico del sistema anterior).
+            $isUpdate = $provider->hasApprovedForm();
+            $current = $provider->current_version_id !== null
                 ? $provider->currentVersion()->with($children)->first()
                 : $provider->versions()->with($children)->orderByDesc('number')->first();
 
@@ -197,27 +198,44 @@ final class ProviderWorkflow
     }
 
     /**
+     * Requisitos del envío que dependen solo de lo que diligencia el proveedor: las cuatro declaraciones
+     * obligatorias, la información financiera del año y, en natural con relación PEP, al menos un familiar marcado
+     * "Es PEP". Los usan submit() y la firma del proveedor desde el enlace (ProviderFormInvitations::sign).
+     *
+     * @throws ValidationException (clave "version") con el primer requisito que falte
+     */
+    public static function ensureProviderDataComplete(ProviderVersion $version): void
+    {
+        $missing = array_filter(ProviderVersion::REQUIRED_DECLARATIONS, fn (string $field) => ! $version->{$field});
+
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['version' => 'Para enviar la versión deben aceptarse las declaraciones de veracidad, tratamiento de datos, información recibida y origen de fondos.']);
+        }
+
+        // Una actualización anual nace sin cifras financieras: no se envía sin las del año.
+        if ($version->missingFinancialData()) {
+            throw ValidationException::withMessages(['version' => 'Diligencie la información financiera del año (ingresos'.($version->isNatural() ? '' : ', activos, pasivos y patrimonio').') antes de enviar.']);
+        }
+
+        // Formato natural: la persona PEP con quien tiene relación se registra en el grupo familiar.
+        if ($version->isNatural() && $version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
+            throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agréguelo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
+        }
+    }
+
+    /**
      * Envía el Borrador a verificación; exige las declaraciones obligatorias.
      *
-     * Antes de enviar exige: 1) las cuatro declaraciones de ProviderVersion::REQUIRED_DECLARATIONS;
-     * 2) la información financiera del año (missingFinancialData); 3) el segmento comercial si hay una
+     * Antes de enviar exige: 1) y 2) ensureProviderDataComplete() (declaraciones, información financiera y, en natural con
+     * relación PEP, un familiar marcado "Es PEP"); 3) el segmento comercial si hay una
      * vinculación comercial no rechazada; 4) al menos una vinculación Activa o Pendiente (quién aprueba);
-     * 5) en natural con relación PEP, al menos un familiar marcado "Es PEP". Registra quién envió, cuándo y su cargo, y firma el paso Envío.
+     * Registra quién envió, cuándo y su cargo, y firma el paso Envío.
      * Lanza ValidationException si falta alguno de esos requisitos o si la versión no está en Borrador.
      */
     public function submit(ProviderVersion $version, User $actor): ProviderVersion
     {
         return $this->transition($version, [ProviderVersionStatus::Draft], function (ProviderVersion $version) use ($actor): void {
-            $missing = array_filter(ProviderVersion::REQUIRED_DECLARATIONS, fn (string $field) => ! $version->{$field});
-
-            if ($missing !== []) {
-                throw ValidationException::withMessages(['version' => 'Para enviar la versión deben aceptarse las declaraciones de veracidad, tratamiento de datos, información recibida y origen de fondos.']);
-            }
-
-            // Una actualización anual nace sin cifras financieras: no se envía sin las del año.
-            if ($version->missingFinancialData()) {
-                throw ValidationException::withMessages(['version' => 'Diligencie la información financiera del año (ingresos'.($version->isNatural() ? '' : ', activos, pasivos y patrimonio').') antes de enviar.']);
-            }
+            self::ensureProviderDataComplete($version);
 
             // Segmento comercial obligatorio (2026-12-09): la vinculación comercial en trámite debe tenerlo.
             $commercialWithoutSegment = ProviderLinkage::query()->where('provider_id', $version->provider_id)->where('scope', ProviderScope::Commercial)
@@ -231,11 +249,6 @@ final class ProviderWorkflow
             // la versión no tendría quién la apruebe.
             if ($this->rules->requiredScopes($version) === []) {
                 throw ValidationException::withMessages(['version' => 'El proveedor no tiene vinculaciones activas ni pendientes: active la de su proceso antes de enviar.']);
-            }
-
-            // Formato natural: la persona PEP con quien tiene relación se registra en el grupo familiar.
-            if ($version->isNatural() && $version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
-                throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agréguelo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
             }
 
             $version->fill(['status' => ProviderVersionStatus::Verification, 'submitted_by' => $actor->id, 'submitted_at' => now(),

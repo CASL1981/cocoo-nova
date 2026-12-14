@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace App\Livewire\Providers;
 
-use App\Actions\Providers\ManageProviderVersionLines;
+use App\Actions\Providers\ProviderFormInvitations;
 use App\Actions\Providers\ProviderWorkflow;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
+use App\Livewire\Concerns\EditsProviderVersionLines;
 use App\Livewire\Concerns\Notifies;
 use App\Livewire\Concerns\SignsElectronically;
-use App\Livewire\Forms\ProviderDocumentForm;
 use App\Livewire\Forms\ProviderLinkageTermsForm;
-use App\Livewire\Forms\ProviderPepRelativeForm;
-use App\Livewire\Forms\ProviderShareholderForm;
 use App\Models\CharacteristicOption;
 use App\Models\Process;
 use App\Models\ProviderLinkage;
@@ -62,17 +60,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 abstract class ProviderShow extends Component
 {
-    use Notifies, SignsElectronically, WithFileUploads;
+    use EditsProviderVersionLines, Notifies, SignsElectronically, WithFileUploads;
 
     // Vinculación de la ruta; bloqueada para que el cliente no la cambie. Para datos actuales se usa freshLinkage.
     #[Locked]
     public ProviderLinkage $linkage;
-
-    public ProviderShareholderForm $shareholderForm;
-
-    public ProviderPepRelativeForm $relativeForm;
-
-    public ProviderDocumentForm $documentForm;
 
     public ProviderLinkageTermsForm $termsForm;
 
@@ -89,6 +81,11 @@ abstract class ProviderShow extends Component
 
     // Modal de condiciones del proceso.
     public bool $showTerms = false;
+
+    // Modal "Enviar enlace al proveedor" (actualización anual sin usuario, 2026-12-11) y correo de destino.
+    public bool $showInvitation = false;
+
+    public string $invitationEmail = '';
 
     // Versión elegida en las cajas por año (null = la versión de trabajo). Se valida al consultarla.
     public ?int $selectedVersionId = null;
@@ -167,12 +164,18 @@ abstract class ProviderShow extends Component
             ? $this->defaultVersion
             : $this->freshLinkage->provider->versions()->find($this->selectedVersionId);
 
-        return $version?->load([
+        $version?->load([
             'contacts', 'shareholders', 'pepRelatives', 'documents.uploader:id,name,lastname', 'approvals.user:id,name,lastname', 'signatures',
             'department', 'municipality', 'country', 'nationality', 'birthDepartment', 'birthMunicipality', 'foreignAccountCountry',
             'economicActivity', 'employerEconomicActivity', 'submitter:id,name,lastname', 'verifier:id,name,lastname',
             'complianceOfficer:id,name,lastname', 'rejecter:id,name,lastname', 'managementSigner:id,name,lastname',
+            'latestInvitation.sender:id,name,lastname',
         ]);
+
+        // El estado del enlace depende del estado de la versión: se le asigna sin otra consulta.
+        $version?->latestInvitation?->setRelation('version', $version);
+
+        return $version;
     }
 
     /**
@@ -552,6 +555,57 @@ abstract class ProviderShow extends Component
         $this->runWorkflow(fn () => $workflow->correctRejected($version), 'FO-300-01 reabierto en Borrador para corregirlo');
     }
 
+    // ── Enlace del proveedor (actualización anual sin usuario, 2026-12-11) ─────────
+
+    /**
+     * Abre el modal del enlace (Policy inviteProvider) con el correo prellenado: el del último enlace o, si no hay,
+     * representante de ventas → jefe comercial → correo general (Provider::preferredContactEmail).
+     */
+    public function openInvitation(): void
+    {
+        Gate::authorize('inviteProvider', $this->freshLinkage);
+        $this->resetValidation('invitationEmail');
+        $this->invitationEmail = (string) ($this->freshLinkage->provider->openVersion?->latestInvitation()->value('email')
+            ?? $this->freshLinkage->provider->preferredContactEmail());
+        $this->showInvitation = true;
+    }
+
+    /**
+     * Envía el enlace (ProviderFormInvitations::invite): abre la actualización si hace falta y anula el enlace
+     * anterior. Un correo no válido se muestra en el campo; los demás errores, como aviso.
+     */
+    public function sendInvitation(ProviderFormInvitations $invitations): void
+    {
+        $linkage = $this->freshLinkage;
+        Gate::authorize('inviteProvider', $linkage);
+
+        try {
+            $invitations->invite($linkage, $this->invitationEmail, $this->actor());
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+            isset($errors['email']) ? $this->addError('invitationEmail', $errors['email'][0]) : $this->toastError(collect($errors)->flatten()->first());
+
+            return;
+        }
+
+        $this->showInvitation = false;
+        $this->selectedVersionId = null;
+        $this->refreshAll();
+        $this->toastSuccess('Enlace enviado a '.mb_strtolower(trim($this->invitationEmail)));
+    }
+
+    /** Anula el último enlace sin firmar de la actualización en trámite (Policy inviteProvider). */
+    public function revokeInvitation(ProviderFormInvitations $invitations): void
+    {
+        Gate::authorize('inviteProvider', $this->freshLinkage);
+
+        $this->runWorkflow(function () use ($invitations): void {
+            $invitation = $this->openVersion()->invitations()->whereNull('completed_at')->whereNull('revoked_at')->latest('id')->first()
+                ?? throw ValidationException::withMessages(['invitation' => 'No hay un enlace vigente para anular.']);
+            $invitations->revoke($invitation);
+        }, 'Enlace anulado');
+    }
+
     // ── Condiciones del proceso ──────────────────────────────────────────────────
 
     /** Abre el modal de condiciones (Policy updateTerms); se abre antes de poblar el formulario. */
@@ -580,79 +634,30 @@ abstract class ProviderShow extends Component
         $this->toastSuccess('Condiciones actualizadas');
     }
 
-    // ── Líneas del Borrador ──────────────────────────────────────────────────────
+    // ── Líneas del Borrador (trait EditsProviderVersionLines) ────────────────────
 
-    /**
-     * Al cambiar el tipo de documento del accionista a uno distinto de NIT se descarta el
-     * representante legal: solo lo lleva una persona jurídica.
-     */
-    public function updatedShareholderFormDocumentType(): void
-    {
-        if (! $this->shareholderForm->requiresLegalRepresentative()) {
-            $this->shareholderForm->legal_representative_name = null;
-            $this->shareholderForm->legal_representative_identification = null;
-        }
-    }
-
-    /**
-     * Agrega un accionista al Borrador (Policy update). Las líneas solo se tocan en la versión
-     * abierta; el total ≤ 100 % lo valida ManageProviderVersionLines.
-     */
-    public function addShareholder(ManageProviderVersionLines $lines): void
+    /** Las líneas se modifican con el permiso de editar el Borrador (Policy update). */
+    protected function authorizeLines(): void
     {
         Gate::authorize('update', $this->freshLinkage);
-        $data = $this->shareholderForm->payload();
-
-        $this->runLine(function () use ($lines, $data): void {
-            $lines->addShareholder($this->openVersion(), $data);
-            $this->shareholderForm->reset();
-        }, 'shareholderForm');
     }
 
-    /** Quita un accionista del Borrador; findOrFail sobre la versión abierta evita borrar líneas ajenas. */
-    public function removeShareholder(int $shareholderId, ManageProviderVersionLines $lines): void
+    /** Las líneas solo se tocan en la versión en trámite. */
+    protected function linesVersion(): ProviderVersion
     {
-        Gate::authorize('update', $this->freshLinkage);
-        $this->runLine(fn () => $lines->removeShareholder($this->openVersion()->shareholders()->findOrFail($shareholderId)));
+        return $this->openVersion();
     }
 
-    /** Agrega un familiar PEP al Borrador (Policy update); en jurídica se descartan los campos de natural. */
-    public function addRelative(ManageProviderVersionLines $lines): void
+    /** Los anexos quedan a nombre del usuario conectado. */
+    protected function linesUploader(): ?User
     {
-        Gate::authorize('update', $this->freshLinkage);
-        $data = $this->relativeForm->payload();
-
-        $this->runLine(function () use ($lines, $data): void {
-            $lines->addPepRelative($this->openVersion(), $data);
-            $this->relativeForm->reset();
-        }, 'relativeForm');
+        return $this->actor();
     }
 
-    /** Quita un familiar PEP del Borrador (Policy update). */
-    public function removeRelative(int $relativeId, ManageProviderVersionLines $lines): void
+    /** Recarga el detalle después de cambiar una línea. */
+    protected function refreshLines(): void
     {
-        Gate::authorize('update', $this->freshLinkage);
-        $this->runLine(fn () => $lines->removePepRelative($this->openVersion()->pepRelatives()->findOrFail($relativeId)));
-    }
-
-    /** Adjunta un anexo al Borrador (Policy update); el archivo va al disco privado de anexos. */
-    public function addDocument(ManageProviderVersionLines $lines): void
-    {
-        Gate::authorize('update', $this->freshLinkage);
-        $data = $this->documentForm->payload();
-        $file = $this->documentForm->file;
-
-        $this->runLine(function () use ($lines, $data, $file): void {
-            $lines->addDocument($this->openVersion(), $data, $file, $this->actor());
-            $this->documentForm->reset();
-        }, 'documentForm');
-    }
-
-    /** Quita un anexo del Borrador (Policy update). */
-    public function removeDocument(int $documentId, ManageProviderVersionLines $lines): void
-    {
-        Gate::authorize('update', $this->freshLinkage);
-        $this->runLine(fn () => $lines->removeDocument($this->openVersion()->documents()->findOrFail($documentId)));
+        $this->refreshAll();
     }
 
     // ── Descargas ────────────────────────────────────────────────────────────────
@@ -733,29 +738,6 @@ abstract class ProviderShow extends Component
         if ($success !== null) {
             $this->toastSuccess($success);
         }
-    }
-
-    /**
-     * Ejecuta un cambio de línea; los errores de negocio se muestran en el formulario indicado
-     * (ej. "ownership_percentage" → "shareholderForm.ownership_percentage") y también como aviso.
-     * Una llave que ya trae punto se deja tal cual.
-     */
-    private function runLine(Closure $change, ?string $formName = null): void
-    {
-        try {
-            $change();
-        } catch (ValidationException $exception) {
-            foreach ($exception->errors() as $field => $messages) {
-                $key = $formName && ! str_contains($field, '.') ? "{$formName}.{$field}" : $field;
-                $this->addError($key, $messages[0]);
-            }
-
-            $this->toastError(collect($exception->errors())->flatten()->first());
-
-            return;
-        }
-
-        $this->refreshAll();
     }
 
     /** Descarta las propiedades computadas que dependen del proveedor para recalcularlas. */

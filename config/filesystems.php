@@ -40,7 +40,10 @@ return [
 
         'public' => [
             'driver' => 'local',
-            'root' => storage_path('app/public'),
+            // Hosting compartido sin terminal (cPanel, 2026-12-11): no se puede crear el enlace public/storage
+            // (storage:link). Con PUBLIC_STORAGE_IN_PUBLIC=true los archivos públicos (fotos, logo) se guardan
+            // directamente en public/storage y la URL no cambia.
+            'root' => env('PUBLIC_STORAGE_IN_PUBLIC', false) ? public_path('storage') : storage_path('app/public'),
             'url' => rtrim((string) env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
             'throw' => false,

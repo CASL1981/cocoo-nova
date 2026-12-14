@@ -118,7 +118,7 @@ trait HasColumnFilters
     /** Limpia la selección de filas cuando el listado también usa HasRowSelection. */
     private function clearSelectionIfSelectable(): void
     {
-        if (in_array(HasRowSelection::class, class_uses_recursive($this), true)) {
+        if (method_exists($this, 'clearSelection')) {
             $this->clearSelection();
         }
     }

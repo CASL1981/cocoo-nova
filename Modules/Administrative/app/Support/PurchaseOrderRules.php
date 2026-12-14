@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Administrative\App\Support;
 
-use App\Enums\ProviderContactRole;
 use App\Enums\ProviderScope;
 use App\Models\Process;
 use App\Models\Provider;
@@ -69,18 +68,7 @@ final class PurchaseOrderRules
      */
     public function contactEmail(Provider $provider): ?string
     {
-        $provider->loadMissing('currentVersion.contacts');
-        $contacts = $provider->currentVersion->contacts ?? collect();
-
-        foreach ([ProviderContactRole::SalesRepresentative, ProviderContactRole::SalesManager] as $role) {
-            $email = $contacts->first(fn ($contact) => $contact->role === $role && filled($contact->email))?->email;
-
-            if ($email !== null) {
-                return $email;
-            }
-        }
-
-        return filled($provider->email) ? $provider->email : null;
+        return $provider->preferredContactEmail();
     }
 
     /**

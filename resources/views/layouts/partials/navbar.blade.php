@@ -52,10 +52,49 @@
                                 <span class="nav-text ms-2">Home</span>
                             </a>
                             <ul class="iq-header-sub-menu list-unstyled collapse" id="homeData">
-                                <li class="nav-item"><a class="nav-link active" href="{{ route('dashboard') }}">Dashboard</a>
+                                <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}" wire:navigate>Dashboard</a>
                                 </li>
-                                <li class="nav-item"><a class="nav-link "
-                                        href="{{ route('dashboard') }}">Principal</a></li>
+                                {{-- Indicadores por proceso: mismo subnivel que el menú lateral. --}}
+                                @canany(['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'])
+                                    <li class="nav-item">
+                                        <a @class(['nav-link', 'menu-arrow', 'active' => request()->routeIs('indicators.*')]) data-bs-toggle="collapse" href="#navbar-indicators"
+                                            role="button" aria-expanded="false" aria-controls="navbar-indicators" id="navbar-indicators-toggle">
+                                            Indicadores
+                                            <i class="right-icon">
+                                                <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
+                                                    xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
+                                                        stroke-width="1.5" stroke-linecap="round"
+                                                        stroke-linejoin="round"></path>
+                                                </svg>
+                                            </i>
+                                        </a>
+                                        <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
+                                            id="navbar-indicators">
+                                            @can('view-administrative-indicators')
+                                                <li class="nav-item">
+                                                    <a @class(['nav-link', 'active' => request()->routeIs('indicators.administrative')]) href="{{ route('indicators.administrative') }}" wire:navigate>
+                                                        <span class="item-name">Administrativo</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('view-purchasing-indicators')
+                                                <li class="nav-item">
+                                                    <a @class(['nav-link', 'active' => request()->routeIs('indicators.purchasing')]) href="{{ route('indicators.purchasing') }}" wire:navigate>
+                                                        <span class="item-name">Compras</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('view-pharmacy-indicators')
+                                                <li class="nav-item">
+                                                    <a @class(['nav-link', 'active' => request()->routeIs('indicators.pharmacy')]) href="{{ route('indicators.pharmacy') }}" wire:navigate>
+                                                        <span class="item-name">Farmacia</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                        </ul>
+                                    </li>
+                                @endcanany
                                 {{-- <li class="nav-item"><a class="nav-link " href="./crypto-dashboard.html">Crypto</a>
                                 </li> --}}
                             </ul>
@@ -415,13 +454,36 @@
                                 <span class="nav-text ms-2">Reportes</span>
                             </a>
                             <ul class="iq-header-sub-menu list-unstyled collapse" id="reportsMenu">
-                                <li class="nav-item">
-                                    <span class="nav-link disabled" aria-disabled="true">Compras <small class="ms-1">· Próximamente</small></span>
-                                </li>
+                                @can('commercial-providers-read')
+                                    <li class="nav-item">
+                                        <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#reportsPurchasing"
+                                            role="button" aria-expanded="false" aria-controls="reportsPurchasing">
+                                            Compras
+                                            <i class="right-icon">
+                                                <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
+                                                    xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
+                                                        stroke-width="1.5" stroke-linecap="round"
+                                                        stroke-linejoin="round"></path>
+                                                </svg>
+                                            </i>                                        </a>
+                                        <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse" id="reportsPurchasing">
+                                            <li class="nav-item">
+                                                <a class="nav-link" href="{{ route('commercial-providers.report') }}" wire:navigate>
+                                                    <span class="item-name">Proveedores comerciales: información completa</span>
+                                                </a>
+                                            </li>
+                                        </ul>
+                                    </li>
+                                @else
+                                    <li class="nav-item">
+                                        <span class="nav-link disabled" aria-disabled="true">Compras</span>
+                                    </li>
+                                @endcan
                                 <li class="nav-item">
                                     <span class="nav-link disabled" aria-disabled="true">Farmacia <small class="ms-1">· Próximamente</small></span>
                                 </li>
-                                @can('supply-periods-read')
+                                @canany(['supply-periods-read', 'administrative-providers-read'])
                                     <li class="nav-item">
                                         <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#reportsAdministrative"
                                             role="button" aria-expanded="false" aria-controls="reportsAdministrative">
@@ -437,16 +499,32 @@
                                         </a>
                                         <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
                                             id="reportsAdministrative">
-                                            <li class="nav-item">
-                                                <a class="nav-link" href="{{ route('supply-periods.delivery-report') }}" wire:navigate>
-                                                    <span class="item-name">Entregas de requisiciones por período</span>
-                                                </a>
-                                            </li>
+                                            @can('supply-periods-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('supply-periods.delivery-report') }}" wire:navigate>
+                                                        <span class="item-name">Entregas de requisiciones por período</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('administrative-providers-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('administrative-providers.report') }}" wire:navigate>
+                                                        <span class="item-name">Proveedores administrativos: información completa</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
                                         </ul>
                                     </li>
                                 @else
                                     <li class="nav-item">
                                         <span class="nav-link disabled" aria-disabled="true">Administrativo</span>
+                                    </li>
+                                @endcanany
+                                @can('view-provider-pep-report')
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="{{ route('provider-reports.pep') }}" wire:navigate id="navbar-report-pep">
+                                            <span class="item-name">Cumplimiento · Terceros PEP</span>
+                                        </a>
                                     </li>
                                 @endcan
                                 <li class="nav-item">
@@ -667,7 +745,7 @@
                 {{-- Ayuda contextual: abre en la guía el tema de la pantalla actual (GuideCatalog::forRoute). --}}
                 <li class="nav-item">
                     <a href="{{ route('guide.index', ['context' => request()->route()?->getName()]) }}" wire:navigate
-                       class="nav-link" id="guide-help" title="Ayuda de esta pantalla" aria-label="Ayuda de esta pantalla">
+                       class="nav-link" id="guide-help" title="Ayuda de esta pantalla (F1)" aria-label="Ayuda de esta pantalla (F1)" aria-keyshortcuts="F1">
                         <i class="bi bi-question-circle fs-4" aria-hidden="true"></i>
                     </a>
                 </li>

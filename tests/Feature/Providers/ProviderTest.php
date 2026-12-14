@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Settings\CompanySettings;
 use App\Support\ProviderDeclarations;
 use App\Support\ProviderVersionPdf;
+use Carbon\CarbonImmutable;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Database\Seeders\ReferenceCatalogSeeder;
@@ -492,6 +493,36 @@ it('carga y descarga anexos en el disco privado', function (): void {
     Storage::disk('local')->assertExists($document->path);
 
     $page->call('downloadDocument', $document->id)->assertFileDownloaded('camara.pdf');
+});
+
+it('el RUT exige su fecha, solo se carga en PDF y vence a los 30 días de la fecha de envío', function (): void {
+    Storage::fake('local');
+    $this->travelTo('2026-12-11');
+    $linkage = providerInStatus(ProviderVersionStatus::Draft);
+
+    Livewire::actingAs(userWith(['commercial-providers-read', 'commercial-providers-update']))
+        ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
+        ->set('documentForm.type', ProviderVersionDocument::RUT_TYPE)
+        ->set('documentForm.file', UploadedFile::fake()->image('rut.jpg'))
+        ->call('addDocument')
+        ->assertHasErrors(['documentForm.issued_on', 'documentForm.file' => 'mimes'])
+        ->set('documentForm.issued_on', '2026-11-01')
+        ->set('documentForm.file', UploadedFile::fake()->create('rut.pdf', 80, 'application/pdf'))
+        ->call('addDocument')
+        ->assertHasNoErrors()
+        // En Borrador se compara con hoy: 01/11 + 30 días = 01/12 < 11/12 → vencido, con su mensaje.
+        ->assertSee('Vencido: el RUT vence a los 30 días de su fecha (vigente hasta el 01/12/2026).');
+
+    $document = $linkage->provider->versions()->first()->documents()->firstOrFail();
+
+    // Contra la fecha de envío: enviado el 20/11 estaba vigente; enviado el 05/12, vencido.
+    expect($document->isExpired(CarbonImmutable::parse('2026-11-20')))->toBeFalse()
+        ->and($document->isExpired(CarbonImmutable::parse('2026-12-05')))->toBeTrue();
+
+    // La cámara de comercio conserva sus 3 meses: del 01/10 está vigente hasta el 01/01/2027.
+    $chamber = new ProviderVersionDocument(['type' => ProviderVersionDocument::CHAMBER_OF_COMMERCE_TYPE, 'issued_on' => '2026-10-01']);
+    expect($chamber->isExpired())->toBeFalse()
+        ->and($chamber->isExpired(CarbonImmutable::parse('2027-01-02')))->toBeTrue();
 });
 
 it('acepta los tipos de anexo que se agregan en Características y rechaza los inactivos', function (): void {

@@ -113,7 +113,6 @@ return new class extends Migration
                 ->constrained('economic_activities')->nullOnDelete();
             $table->string('minor_representative_name', 255)->nullable()->comment('Representante legal o apoderado de un menor de edad (natural).');
             $table->string('minor_representative_identification', 20)->nullable()->comment('Identificación del representante del menor de edad (natural).');
-            $table->boolean('accepts_risk_bureau')->default(false)->comment('Autoriza la consulta y reporte en centrales de riesgo (natural).');
 
             // Persona jurídica.
             $table->string('tax_regime', 100)->nullable()->comment('Régimen tributario, desde Características (jurídica).');
@@ -253,7 +252,7 @@ return new class extends Migration
             $table->string('path', 255)->comment('Ruta del archivo en el disco privado local.');
             $table->string('original_name', 255)->comment('Nombre original del archivo cargado.');
             $table->date('issued_on')->nullable()->comment('Fecha de expedición (obligatoria para la cámara de comercio).');
-            $table->foreignId('uploaded_by')->nullable()->comment('Usuario que cargó el anexo.')->constrained('users')->nullOnDelete();
+            $table->foreignId('uploaded_by')->nullable()->comment('Usuario que cargó el anexo (null = el proveedor desde el enlace de actualización).')->constrained('users')->nullOnDelete();
             $table->timestamp('created_at')->nullable()->comment('Fecha de carga.');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación.');
         });

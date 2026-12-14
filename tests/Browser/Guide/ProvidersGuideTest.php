@@ -8,6 +8,7 @@
  * falla: es la señal para revisar el tema de la guía correspondiente.
  */
 
+use App\Actions\Providers\ProviderFormInvitations;
 use App\Actions\Providers\ProviderWorkflow;
 use App\Enums\IdentityDocumentType;
 use App\Enums\PersonType;
@@ -22,20 +23,26 @@ use App\Models\ElectronicSignature;
 use App\Models\GeographicLocation;
 use App\Models\Process;
 use App\Models\Provider;
+use App\Models\ProviderFormInvitation;
 use App\Models\ProviderLegacyUpdate;
 use App\Models\ProviderLinkage;
 use App\Models\ProviderVersion;
 use App\Models\ProviderVersionDocument;
+use App\Models\ServicePoint;
 use App\Models\User;
 use App\Settings\CompanySettings;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Modules\Administrative\App\Actions\ReevaluationWorkflow;
 use Modules\Administrative\App\Models\EvaluationCriterion;
 use Modules\Administrative\App\Models\ReevaluationCriterion;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
+use Modules\Pharmacy\App\Enums\PendingItemStatus;
+use Modules\Pharmacy\App\Models\Pending;
+use Modules\Pharmacy\App\Models\PendingItem;
 
 /**
  * Catálogos mínimos para los formularios: dos departamentos, sus municipios, Colombia y dos CIIU.
@@ -372,7 +379,7 @@ it('genera las capturas del diligenciamiento del FO-300-01', function (): void {
     $catalogs = providersGuideCatalogs();
     $admin = providersGuideAdmin();
     $linkage = providersGuideWithForm($catalogs, ['identification' => '901555666', 'name' => 'ASEO Y DOTACIONES DEL SINÚ S.A.S.'],
-        ProviderVersionStatus::Draft, version: ['accepts_risk_bureau' => true]);
+        ProviderVersionStatus::Draft);
     $version = $linkage->provider->versions()->firstOrFail();
     $version->contacts()->create(['role' => ProviderContactRole::SalesRepresentative, 'name' => 'DIANA PATRICIA OSORIO', 'job_title' => 'ASESORA COMERCIAL', 'phone' => '3008765432', 'email' => 'dosorio@aseosinu.test']);
     $version->shareholders()->create(['document_type' => IdentityDocumentType::CitizenshipCard, 'identification' => '10777888',
@@ -850,4 +857,182 @@ it('genera las capturas de la reevaluación de proveedores', function (): void {
         ['#reevaluation-reopen', '2'],
         ['#reevaluation-pdf', '3'],
     ], '.document-header');
+});
+
+it('genera las capturas del enlace del proveedor para la actualización anual', function (): void {
+    $catalogs = providersGuideCatalogs();
+    $admin = providersGuideAdmin();
+
+    // Formato vigente del año anterior: este año aún no tiene solicitud (regla anual).
+    $this->travelTo(now()->subYear());
+    $linkage = providersGuideWithForm($catalogs, ['identification' => '901234567', 'name' => 'DISTRIBUIDORA PAPELERA DEL SINÚ S.A.S.'], ProviderVersionStatus::Approved);
+    $this->travelBack();
+    $linkage->provider->currentVersion->contacts()->create(['role' => ProviderContactRole::SalesRepresentative, 'name' => 'MARÍA JOSÉ RUIZ',
+        'job_title' => 'Asesora comercial', 'phone' => '3104445566', 'email' => 'ventas@papeleradelsinu.test']);
+    $this->actingAs($admin);
+
+    // 1. Botón en la ficha.
+    $page = providersGuideVisit('/administrative/providers/'.$linkage->id);
+    $page->assertSee('Enviar enlace al proveedor');
+    $page->wait(1.5);
+    guideShot($page, 'providers-portal/01-invite-button', [['#provider-invite', '1']], '.document-header');
+
+    // 2. Ventana con el correo propuesto.
+    providersGuideClick($page, '#provider-invite');
+    guideShot($page, 'providers-portal/02-invite-modal', [
+        ['#invitation-email', '2'],
+        ['.app-modal.show .app-modal-submit', '3'],
+    ], '.app-modal.show .modal-content');
+
+    // 3. Estado del enlace enviado.
+    providersGuideClick($page, '.app-modal.show .app-modal-submit', 2);
+    $page->assertSee('Enviado al proveedor');
+    providersGuideScrollTo($page, '#provider-invitation');
+    guideShot($page, 'providers-portal/03-invitation-status', [
+        ['#provider-invitation strong', '1'],
+        ['#provider-invitation-revoke', '2'],
+    ], '#provider-invitation');
+
+    // 4. Página pública: el token se conoce solo en el correo; para la captura se crea un enlace con token fijo.
+    $draft = $linkage->provider->openVersion()->firstOrFail();
+    $draft->update(['monthly_income' => null]);
+    $token = Str::random(64);
+    $invitation = ProviderFormInvitation::factory()->withToken($token)->create([
+        'provider_version_id' => $draft->id, 'provider_linkage_id' => $linkage->id, 'email' => 'ventas@papeleradelsinu.test', 'sent_by' => $admin->id,
+    ]);
+
+    $page = providersGuideVisit('/providers/form-update/'.$token);
+    $page->assertSee('Enviarme el código');
+    providersGuideClick($page, '#portal-request-code', 1.5);
+    // El código real llega al correo: la captura fija uno conocido.
+    $invitation->update(['code_hash' => Hash::make('482913'), 'code_expires_at' => now()->addMinutes(10), 'code_attempts' => 0]);
+    $page->type('#portal-code-input', '482913');
+    guideShot($page, 'providers-portal/04-portal-code', [
+        ['#portal-code-input', '2'],
+        ['#portal-confirm-code', '2'],
+    ], '#portal-code');
+
+    // 5. Formulario del proveedor (sección financiera, que debe diligenciar).
+    providersGuideClick($page, '#portal-confirm-code', 2);
+    $page->assertSee('Firmar y enviar');
+    providersGuideScrollTo($page, '#provider-monthly-income');
+    guideShot($page, 'providers-portal/05-portal-form', [
+        ['#provider-monthly-income', '3'],
+        ['#portal-save', '5'],
+        ['#portal-sign', '6'],
+    ]);
+
+    // 6. Firma con el código.
+    $draft->update(['monthly_income' => 45000000, 'total_assets' => 820000000, 'total_liabilities' => 310000000, 'total_equity' => 510000000]);
+    $page = providersGuideVisit('/providers/form-update/'.$token);
+    $page->assertSee('Firmar y enviar');
+    providersGuideClick($page, '#portal-sign', 2.5);
+    $page->assertSee('Firmar el FO-300-01');
+    guideShot($page, 'providers-portal/06-portal-sign', [
+        ['#portal-signer', '7'],
+        ['#portal-signature-code', '7'],
+    ], '.app-modal.show .modal-content');
+
+    // 7. Firma del proveedor en la ficha (se firma con el flujo real).
+    $invitation->update(['code_hash' => Hash::make('135790'), 'code_expires_at' => now()->addMinutes(10), 'code_attempts' => 0]);
+    app(ProviderFormInvitations::class)->sign($invitation->fresh(), '135790');
+
+    $page = providersGuideVisit('/administrative/providers/'.$linkage->id, 1440, 1000);
+    $page->assertSee('Diligenciado y firmado por el proveedor');
+    providersGuideScrollTo($page, '#provider-signature');
+    guideShot($page, 'providers-portal/07-provider-signature', [
+        ['#provider-signature', '1'],
+    ], '.card:has(#provider-signature)');
+});
+
+it('genera las capturas de los reportes de proveedores y de los indicadores por proceso', function (): void {
+    $catalogs = providersGuideCatalogs();
+    $rows = providersGuideList($catalogs);
+    $admin = providersGuideAdmin();
+
+    // Datos ficticios para el reporte PEP: una empresa relacionada con un PEP y una persona natural con un familiar PEP.
+    $rows['current']->provider->currentVersion->update(['has_pep_relationship' => true, 'pep_relation_name' => 'ROBERTO ANDRÉS LÓPEZ DÍAZ',
+        'pep_relation_identification' => '78111222', 'pep_relation_office' => 'Diputado departamental', 'pep_relation_relationship' => 'Socio',
+        'pep_relation_starts_on' => '2024-01-01']);
+    $rows['current']->provider->currentVersion->contacts()->create(['role' => ProviderContactRole::SalesRepresentative, 'name' => 'MARÍA JOSÉ RUIZ',
+        'job_title' => 'Asesora comercial', 'phone' => '3104445566', 'email' => 'ventas@laribera.test']);
+    $rows['draft']->provider->openVersion->pepRelatives()->create(['document_type' => 'CC', 'identification' => '26111333', 'name' => 'LUZ MARINA ÁLVAREZ MESA',
+        'relationship' => 'Hermano(a)', 'is_pep' => true, 'public_office' => 'Alcaldesa municipal']);
+    // Vigente que vence en 40 días: aparece en Por renovar (60 días) y en el gráfico de vencimientos.
+    $rows['current']->provider->update(['next_update_on' => now()->addDays(40)->toDateString()]);
+    $settings = app(CompanySettings::class);
+    $settings->compliance_officer_id = $admin->id;
+    $settings->save();
+    $this->actingAs($admin);
+
+    // 1. Información completa: se ocultan columnas para que el contacto quepa en la captura.
+    $page = providersGuideVisit('/reports/administrative/providers', 1600, 900);
+    $page->assertSee('CAFETERÍA Y SUMINISTROS LA RIBERA S.A.S.');
+    $page->wait(1);
+    $page->script("const report = Livewire.all().find((component) => component.name === 'administrative::pages.administrative-provider-report');"
+        ."['person_type', 'legal_representative', 'form_year', 'approved_on', 'pep', 'criterion', 'impact', 'payment_term', 'department', 'municipality', 'address', 'phone', 'email', 'legal_representative_identification', 'economic_activity', 'tax_regime', 'company_type', 'contact_sales_manager']"
+        .'.forEach((column) => report.$wire.toggleColumn(column));');
+    $page->wait(1.5);
+    $page->script("document.querySelector('.table-actions-group').style.gap = '16px'; document.querySelector('.table-actions-group').style.display = 'flex'");
+    guideShot($page, 'reports-providers/01-report', [
+        ['#data-table-page thead tr:nth-child(2)', '1'],
+        ['#data-table-page tbody tr:first-child td:nth-child(2) a', '2'],
+        ['#data-table-page thead th:nth-child(26)', '3'],
+        ['#provider-report-export', '4'],
+        ['[aria-label="Configurar columnas"]', '5'],
+    ], '#page_layout .card');
+
+    // 2. Terceros PEP.
+    $page = providersGuideVisit('/reports/providers/pep', 1600, 900);
+    $page->assertSee('ROBERTO ANDRÉS LÓPEZ DÍAZ');
+    $page->wait(1);
+    $page->script("const report = Livewire.all().find((component) => component.name === 'pages::provider-pep-report');"
+        ."['person_identification', 'starts_on', 'ends_on', 'pep_type', 'provider_identification', 'person_type', 'processes', 'form', 'risk'].forEach((column) => report.\$wire.toggleColumn(column));");
+    $page->wait(1.5);
+    $page->script("document.querySelector('.table-actions-group').style.gap = '16px'; document.querySelector('.table-actions-group').style.display = 'flex'");
+    guideShot($page, 'reports-provider-pep/01-report', [
+        ['#pep-report-types', '1'],
+        ['#data-table-page thead tr:nth-child(2)', '2'],
+        ['#data-table-page thead th:nth-child(8)', '3'],
+        ['#data-table-page thead th:nth-child(16)', '4'],
+        ['#pep-report-export', '5'],
+    ], '#page_layout .card');
+
+    // 3. Indicadores por proceso (menú Home): Administrativo (proveedores) y Farmacia con datos ficticios.
+    $page = providersGuideVisit('/indicators/administrative', 1600, 1250);
+    $page->assertSee('Indicadores · Administrativo');
+    $page->wait(2);
+    guideShot($page, 'start-indicators/01-administrative', [
+        ['#indicators-period', '1'],
+        ['#kpi-administrative-renewed', '2'],
+        ['#chart-administrative-expirations', '3'],
+        ['#chart-administrative-form-status', '4'],
+        ['[href*="/reports/administrative/providers"].dashboard-kpi', '5'],
+    ]);
+    $page->script("window.scrollTo(0, document.querySelector('#list-administrative-expiring').getBoundingClientRect().top + window.scrollY - 90)");
+    $page->wait(0.5);
+    guideShot($page, 'start-indicators/02-action-lists', [
+        ['#list-administrative-expiring', '1'],
+        ['#list-administrative-expiring tbody tr:first-child a', '2'],
+        ['#list-administrative-pep', '3'],
+    ]);
+
+    $headquarters = ServicePoint::factory()->create(['name' => 'FARMACIA CENTRO', 'abbreviation' => 'CEN']);
+    $north = ServicePoint::factory()->create(['name' => 'FARMACIA NORTE', 'abbreviation' => 'NOR']);
+    foreach ([[$headquarters, 4, 20], [$north, 2, 9]] as [$point, $count, $days]) {
+        $pending = Pending::factory()->finished()->create(['destination_id' => $point->id]);
+        PendingItem::factory()->count($count)->for($pending)->create(['destination_code' => $point->code, 'status' => PendingItemStatus::Pending,
+            'generic_name' => 'ACETAMINOFÉN 500 MG TABLETA', 'quantity' => 30, 'created_at' => now()->subDays($days)]);
+        PendingItem::factory()->for($pending)->create(['destination_code' => $point->code, 'status' => PendingItemStatus::Fulfilled, 'quantity' => 10,
+            'send_quantity' => 10, 'date_send' => now()->toDateString(), 'number_day' => 3]);
+    }
+    $page = providersGuideVisit('/indicators/pharmacy', 1600, 1250);
+    $page->assertSee('Indicadores · Farmacia');
+    $page->wait(2);
+    guideShot($page, 'start-indicators/03-pharmacy', [
+        ['#kpi-items-to-send', '1'],
+        ['#kpi-items-days', '2'],
+        ['#chart-pharmacy-to-send', '3'],
+        ['#list-pharmacy-oldest', '4'],
+    ]);
 });

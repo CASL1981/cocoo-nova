@@ -200,7 +200,7 @@ final class SaveProviderVersion
      * Limpia los campos del otro tipo de persona y los datos PEP que no aplican.
      *
      * Valores que deja:
-     * - Campos del otro tipo de persona: null, salvo accepts_risk_bureau e in_insolvency (booleanos) → false.
+     * - Campos del otro tipo de persona: null, salvo in_insolvency (booleano) → false.
      * - Sin declararse PEP ni administrar recursos públicos: cargo público y fechas del cargo → null.
      * - Sin declararse PEP: tipo de PEP → null.
      * - Sin la opción "Otro" en grupos de protección: el texto de "Otro" → null.
@@ -217,7 +217,7 @@ final class SaveProviderVersion
         $cleared = $personType === PersonType::Natural ? ProviderVersion::LEGAL_FIELDS : ProviderVersion::NATURAL_FIELDS;
 
         foreach ($cleared as $field) {
-            $data[$field] = in_array($field, ['accepts_risk_bureau', 'in_insolvency'], true) ? false : null;
+            $data[$field] = in_array($field, ['in_insolvency'], true) ? false : null;
         }
 
         if (empty($data['declares_pep']) && empty($data['manages_public_resources'])) {

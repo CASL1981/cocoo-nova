@@ -13,7 +13,8 @@ use App\Settings\CompanySettings;
  * el mouse por el ícono de cada declaración (formulario y detalle) y en el PDF.
  *
  * Diferencias por tipo de persona: el correo de tratamiento de datos del formato natural es
- * contratacion@ y el del jurídico thcalidad@; centrales de riesgo solo está en el natural; los
+ * contratacion@ y el del jurídico thcalidad@; la autorización de centrales de riesgo se quitó del formulario y del PDF
+ * (decisión del 2026-12-11); los
  * mecanismos electrónicos están en ambos, con distinta redacción.
  */
 final class ProviderDeclarations
@@ -28,8 +29,6 @@ final class ProviderDeclarations
 
     private const FUNDS_ORIGIN = 'Declaro que mis ingresos y bienes provienen del desarrollo de mi actividad económica principal. Declaro que el origen de los recursos y demás activos proceden del giro ordinario de actividades lícitas.';
 
-    private const RISK_BUREAU = 'Autorizo a la cooperativa para que consulte y reporte información a las centrales de riesgo y el uso de bases de consulta alternativas.';
-
     private const ELECTRONIC_MEANS_NATURAL = 'La organización podrá usar los mecanismos electrónicos alternativos que garanticen la verificación y autenticación de la identidad de acuerdo con lo señalado en la Ley 527 de 1999.';
 
     private const ELECTRONIC_MEANS_LEGAL = 'Autorización expresa para el uso de mecanismos electrónicos de identificación y autenticación conforme a la Ley 527 de 1999.';
@@ -37,14 +36,11 @@ final class ProviderDeclarations
     // Redacción literal del formato natural V10 (con sus errores), solo para el PDF.
     private const PDF_ELECTRONIC_MEANS_NATURAL = 'La organización podrá usar los mecanismos electronicos alternativos que garanticen la verificación y autenticación de la identidad de acuerdo a lo señalado en la Ley 527 de 999.';
 
-    private const PDF_RISK_BUREAU = 'Autorizo a la cooperativa para que consulte y reporte informacion a las centrales de riesgo y el uso de bases de consulta alternativas.';
-
     /**
      * Declaraciones que aplican al tipo de persona, por campo de ProviderVersion y en el orden del formato.
      *
      * Siempre: veracidad, tratamiento de datos (con el correo según el tipo, reemplazando ":email"),
-     * información recibida y origen de fondos. Natural agrega mecanismos electrónicos y centrales de
-     * riesgo; jurídica solo mecanismos electrónicos (con su propia redacción).
+     * información recibida y origen de fondos, más mecanismos electrónicos con la redacción de cada tipo de persona.
      *
      * @return array<string, array{label: string, text: string}> Campo booleano de ProviderVersion => etiqueta corta y texto completo.
      */
@@ -69,7 +65,6 @@ final class ProviderDeclarations
 
         if ($natural) {
             $declarations['accepts_electronic_means'] = ['label' => 'Acepta mecanismos electrónicos de verificación (Ley 527 de 1999)', 'text' => self::ELECTRONIC_MEANS_NATURAL];
-            $declarations['accepts_risk_bureau'] = ['label' => 'Autoriza la consulta y reporte en centrales de riesgo', 'text' => self::RISK_BUREAU];
         } else {
             $declarations['accepts_electronic_means'] = ['label' => 'Declaración de uso de mecanismos electrónicos', 'text' => self::ELECTRONIC_MEANS_LEGAL];
         }
@@ -79,10 +74,10 @@ final class ProviderDeclarations
 
     /**
      * Declaraciones para el PDF, con la redacción literal del formato físico. 'label' null = casilla
-     * con el texto en la misma línea (así aparecen las dos últimas del formato natural).
+     * con el texto en la misma línea (así aparece la última del formato natural).
      *
      * Parte de for() y solo reemplaza las declaraciones cuya redacción impresa difiere: en natural,
-     * mecanismos electrónicos y centrales de riesgo (sin etiqueta, texto literal con sus errores);
+     * mecanismos electrónicos (sin etiqueta, texto literal con sus errores);
      * en jurídica, la etiqueta de mecanismos electrónicos tal como está escrita en el formato.
      *
      * @return array<string, array{label: string|null, text: string}>
@@ -93,7 +88,6 @@ final class ProviderDeclarations
 
         if ($personType === PersonType::Natural) {
             $declarations['accepts_electronic_means'] = ['label' => null, 'text' => self::PDF_ELECTRONIC_MEANS_NATURAL];
-            $declarations['accepts_risk_bureau'] = ['label' => null, 'text' => self::PDF_RISK_BUREAU];
         } else {
             $declarations['accepts_electronic_means'] = ['label' => 'Declaración de uso de mecanismos eléctronicos', 'text' => self::ELECTRONIC_MEANS_LEGAL];
         }

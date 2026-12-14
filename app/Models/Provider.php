@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\IdentityDocumentType;
 use App\Enums\PersonType;
+use App\Enums\ProviderContactRole;
 use App\Enums\ProviderFormStatus;
 use App\Enums\ProviderLinkageStatus;
 use App\Enums\ProviderScope;
@@ -120,6 +121,18 @@ final class Provider extends Model
     }
 
     /**
+     * Último FO-300-01 aprobado (vigente, vencido o histórico del sistema anterior), el de mayor número. Lo usan
+     * los reportes de proveedores cuando no hay versión vigente (2026-12-14).
+     *
+     * @return HasOne<ProviderVersion, $this>
+     */
+    public function latestApprovedVersion(): HasOne
+    {
+        return $this->hasOne(ProviderVersion::class)->ofMany(['number' => 'max'],
+            fn (Builder $query) => $query->where('status', ProviderVersionStatus::Approved));
+    }
+
+    /**
      * Última versión del formato (cualquier estado, la de mayor número): la rechazada se corrige sobre ella.
      *
      * @return HasOne<ProviderVersion, $this>
@@ -147,6 +160,38 @@ final class Provider extends Model
     public function legacyUpdates(): HasMany
     {
         return $this->hasMany(ProviderLegacyUpdate::class);
+    }
+
+    /**
+     * Correo propuesto para escribirle al proveedor (orden de compra, enlace de actualización del FO-300-01), en orden de
+     * preferencia: representante de ventas del FO-300-01 vigente, jefe comercial y correo general del proveedor; null si
+     * ninguno tiene correo. La pantalla lo muestra prellenado y el usuario lo puede cambiar.
+     */
+    public function preferredContactEmail(): ?string
+    {
+        $this->loadMissing('currentVersion.contacts');
+        $contacts = $this->currentVersion->contacts ?? collect();
+
+        foreach ([ProviderContactRole::SalesRepresentative, ProviderContactRole::SalesManager] as $role) {
+            $email = $contacts->first(fn ($contact) => $contact->role === $role && filled($contact->email))?->email;
+
+            if ($email !== null) {
+                return $email;
+            }
+        }
+
+        return filled($this->email) ? $this->email : null;
+    }
+
+    /**
+     * Tiene algún FO-300-01 aprobado: el vigente, uno vencido o uno de años anteriores cargado del sistema
+     * anterior (versión histórica). Una nueva solicitud de este proveedor es "Actualización de datos", no
+     * "Vinculación", y se le puede enviar el enlace para que la diligencie (2026-12-14).
+     */
+    public function hasApprovedForm(): bool
+    {
+        return $this->current_version_id !== null
+            || $this->versions()->where('status', ProviderVersionStatus::Approved)->exists();
     }
 
     /**

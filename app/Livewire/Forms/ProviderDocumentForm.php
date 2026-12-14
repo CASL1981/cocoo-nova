@@ -41,16 +41,17 @@ final class ProviderDocumentForm extends Form
         return [
             // Tipos activos de la característica de anexos (Utilidades → Características).
             'type' => ['required', 'string', Rule::in(CharacteristicOption::forCharacteristicCode(ProviderVersionDocument::TYPE_CHARACTERISTIC_CODE)->keys()->all())],
-            // La cámara de comercio exige fecha de expedición para controlar su vigencia de 3 meses.
+            // Cámara de comercio y RUT exigen la fecha del documento para controlar su vigencia (3 meses y 30 días).
             'issued_on' => [ProviderVersionDocument::requiresIssueDate($this->type) ? 'required' : 'nullable', 'date', 'before_or_equal:today'],
-            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:'.self::MAX_SIZE_KB],
+            // Cámara de comercio y RUT solo en PDF (2026-12-11); los demás anexos también en imagen.
+            'file' => ['required', 'file', ProviderVersionDocument::requiresPdf($this->type) ? 'mimes:pdf' : 'mimes:pdf,jpg,jpeg,png', 'max:'.self::MAX_SIZE_KB],
         ];
     }
 
     /** @return array<string, string> */
     protected function validationAttributes(): array
     {
-        return ['type' => 'tipo de anexo', 'issued_on' => 'fecha de expedición', 'file' => 'archivo'];
+        return ['type' => 'tipo de anexo', 'issued_on' => 'fecha del documento', 'file' => 'archivo'];
     }
 
     /**

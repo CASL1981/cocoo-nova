@@ -14,6 +14,7 @@ enum MailAudience: string
     case RequisitionRequester = 'requisition_requester';
     case RequisitionReviewer = 'requisition_reviewer';
     case RequisitionManager = 'requisition_manager';
+    case ProviderManager = 'provider_manager';
 
     /** Título del grupo en la pantalla. */
     public function label(): string
@@ -22,6 +23,7 @@ enum MailAudience: string
             self::RequisitionRequester => 'Requisiciones · como solicitante',
             self::RequisitionReviewer => 'Requisiciones · como revisor',
             self::RequisitionManager => 'Requisiciones · Administrativa',
+            self::ProviderManager => 'Proveedores',
         };
     }
 
@@ -32,6 +34,7 @@ enum MailAudience: string
             self::RequisitionRequester => 'bi-cart',
             self::RequisitionReviewer => 'bi-inbox',
             self::RequisitionManager => 'bi-briefcase',
+            self::ProviderManager => 'bi-person-vcard',
         };
     }
 
@@ -39,7 +42,8 @@ enum MailAudience: string
      * Habilidad del Gate que indica si el usuario tiene el perfil:
      * - solicitante: puede hacer requisiciones (users.can_request_supplies y activo);
      * - revisor: director o reemplazo vigente que cubre requisiciones de algún proceso;
-     * - Administrativa: quien recibe los avisos de gestión (RequisitionReviewRules::isManager).
+     * - Administrativa: quien recibe los avisos de gestión (RequisitionReviewRules::isManager);
+     * - Proveedores: quien puede editar proveedores de algún proceso (administrativos o comerciales).
      *
      * MailPreferences::visibleTo() evalúa esta habilidad con Gate::forUser(): si el usuario pierde el perfil,
      * deja de ver el grupo; sus apagados guardados se conservan y vuelven a aplicar si recupera el perfil.
@@ -50,6 +54,7 @@ enum MailAudience: string
             self::RequisitionRequester => 'request-supplies',
             self::RequisitionReviewer => 'review-requisitions',
             self::RequisitionManager => 'receive-requisition-manager-notices',
+            self::ProviderManager => 'manage-providers',
         };
     }
 }

@@ -29,3 +29,5 @@ yarn-error.log
 /database/DB.xlsx
 /database/data
 /database/seeders
+
+/deploy/cpanel/output

@@ -49,7 +49,7 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link active" aria-current="page" href="{{ route('dashboard') }}" wire:navigate>
+                    <a @class(['nav-link', 'active' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}" wire:navigate>
                         <i class="icon" data-bs-toggle="tooltip" title="Dashboard" data-bs-placement="right">
                             <svg width="20" class="icon-20" viewBox="0 0 24 24" fill="none"
                                 xmlns="http://www.w3.org/2000/svg">
@@ -64,21 +64,68 @@
                         <span class="item-name">Dashboard</span>
                     </a>
                 </li>
-                <li class="nav-item">
-                    <a class="nav-link" aria-current="page" href="{{ route('dashboard') }}">
-                        <i class="icon" data-bs-toggle="tooltip" title="Analytics" data-bs-placement="right">
-                            <svg width="20" height="20" class="icon-20" viewBox="0 0 16 16" fill="none"
-                                xmlns="http://www.w3.org/2000/svg">
-                                <path fill-rule="evenodd" clip-rule="evenodd"
-                                    d="M10.1615 3.15833C10.1615 4.639 11.3636 5.83931 12.8464 5.83931C13.0097 5.83851 13.1726 5.82283 13.333 5.79248V11.1076C13.333 13.3437 12.014 14.6666 9.77463 14.6666H4.89725C2.65201 14.6666 1.33301 13.3437 1.33301 11.1076V6.23736C1.33301 4.00126 2.65201 2.66663 4.89725 2.66663H10.2084C10.1769 2.82863 10.1612 2.9933 10.1615 3.15833ZM8.76632 9.93102L10.6716 7.47248V7.46077C10.8347 7.2416 10.793 6.93255 10.5778 6.76419C10.4736 6.68375 10.3411 6.64893 10.2108 6.66768C10.0804 6.68644 9.96324 6.75716 9.88601 6.8637L8.27976 8.93004L6.45074 7.49004C6.34632 7.40869 6.21348 7.37277 6.08221 7.39039C5.95095 7.40802 5.83233 7.47769 5.75313 7.5837L3.78342 10.1242C3.71419 10.2105 3.67691 10.318 3.6779 10.4286C3.66647 10.6521 3.80759 10.855 4.02126 10.9225C4.23493 10.9899 4.46726 10.9048 4.58655 10.7154L6.23384 8.58467L8.06286 10.0188C8.16689 10.1027 8.3006 10.1407 8.43327 10.1242C8.56594 10.1076 8.68617 10.0379 8.76632 9.93102Z"
-                                    fill="currentColor" />
-                                <ellipse opacity="0.4" cx="12.9997" cy="2.99998" rx="1.66667" ry="1.66667"
-                                    fill="currentColor" />
-                            </svg>
-                        </i>
-                        <span class="item-name">Principal</span>
-                    </a>
-                </li>
+                {{-- Indicadores por proceso (2026-12-14): reemplazan el enlace "Principal" de la plantilla.
+                     Primer nivel "Indicadores" y un subnivel por proceso. No se marca "show" en el servidor:
+                     resources/js/qompac/sidebar.js abre el submenú del enlace activo (marcarlo lo cerraba). --}}
+                @canany(['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'])
+                    <li class="nav-item">
+                        <a class="nav-link" data-bs-toggle="collapse" href="#sidebar-indicators" role="button"
+                            aria-expanded="false" aria-controls="sidebar-indicators" id="sidebar-indicators-toggle">
+                            <i class="icon" data-bs-toggle="tooltip" title="Indicadores" data-bs-placement="right">
+                                <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                            </i>
+                            <span class="item-name">Indicadores</span>
+                            <i class="right-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" fill="none"
+                                    viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 5l7 7-7 7" />
+                                </svg>
+                            </i>
+                        </a>
+                        <ul class="sub-nav collapse" id="sidebar-indicators" data-parent="#sidebar-menu">
+                        @can('view-administrative-indicators')
+                            <li class="nav-item">
+                                <a @class(['nav-link', 'active' => request()->routeIs('indicators.administrative')]) href="{{ route('indicators.administrative') }}" wire:navigate>
+                                    <i class="icon">
+                                        <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                            xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                        </svg>
+                                    </i>
+                                    <i class="sidenav-mini-icon" data-bs-toggle="tooltip" title="Administrativo" data-bs-placement="right">A</i>
+                                    <span class="item-name">Administrativo</span>
+                                </a>
+                            </li>
+                        @endcan
+                        @can('view-purchasing-indicators')
+                            <li class="nav-item">
+                                <a @class(['nav-link', 'active' => request()->routeIs('indicators.purchasing')]) href="{{ route('indicators.purchasing') }}" wire:navigate>
+                                    <i class="icon">
+                                        <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                            xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                        </svg>
+                                    </i>
+                                    <i class="sidenav-mini-icon" data-bs-toggle="tooltip" title="Compras" data-bs-placement="right">C</i>
+                                    <span class="item-name">Compras</span>
+                                </a>
+                            </li>
+                        @endcan
+                        @can('view-pharmacy-indicators')
+                            <li class="nav-item">
+                                <a @class(['nav-link', 'active' => request()->routeIs('indicators.pharmacy')]) href="{{ route('indicators.pharmacy') }}" wire:navigate>
+                                    <i class="icon">
+                                        <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                            xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                        </svg>
+                                    </i>
+                                    <i class="sidenav-mini-icon" data-bs-toggle="tooltip" title="Farmacia" data-bs-placement="right">F</i>
+                                    <span class="item-name">Farmacia</span>
+                                </a>
+                            </li>
+                        @endcan
+                        </ul>
+                    </li>
+                @endcanany
                 {{-- <li class="nav-item">
                     <a class="nav-link" aria-current="page" href="./crypto-dashboard.html">
                         <i class="icon" data-bs-toggle="tooltip" title="Crypto" data-bs-placement="right">

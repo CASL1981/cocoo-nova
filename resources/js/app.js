@@ -140,6 +140,25 @@ document.addEventListener('livewire:navigated', () => {
     initializeQompacAfterNavigation();
 });
 
+// F1 abre la guía de usuario en el tema de la pantalla actual (2026-12-11), como F2 abre el buscador de menús.
+// Pulsa el botón "?" de la barra superior (#guide-help), cuyo enlace ya lleva ?context={ruta}; preventDefault
+// evita que el navegador abra su propia ayuda. El listener se registra una sola vez: la navegación SPA no recarga
+// este archivo, y el botón se busca en cada pulsación porque la barra se vuelve a pintar al navegar.
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'F1' || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+    }
+
+    const help = document.getElementById('guide-help');
+
+    if (! help) {
+        return;
+    }
+
+    event.preventDefault();
+    help.click();
+});
+
 // ========================================
 // Livewire
 // ========================================
@@ -495,6 +514,45 @@ Alpine.data('permissionMatrix', ({ modules = {}, actions = [] } = {}) => {
     };
 });
 
+// Gráficos de las pantallas de indicadores (menú Home, componente x-indicators.chart). Recibe las opciones de
+// App\Support\Indicators\ChartOptions; aquí se agregan los colores del tema, la cuadrícula y la escala en enteros.
+// El contenedor lleva un wire:key con la huella de los datos: cada cambio crea un gráfico nuevo y el anterior se
+// destruye al salir del DOM. money = valores en pesos ($ 1.234.567).
+Alpine.data('kpiChart', (options = {}) => ({
+    chart: null,
+    init() {
+        const css = getComputedStyle(document.documentElement);
+        const color = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+        const { money = false, chart = {}, themeColors = [], ...rest } = options;
+        const donut = chart.type === 'donut';
+        const horizontal = rest.plotOptions?.bar?.horizontal === true;
+        const format = (value) => money
+            ? '$ ' + Math.round(value).toLocaleString('es-CO')
+            : Math.round(value).toLocaleString('es-CO');
+        // Escala en enteros: con cifras pequeñas, una marca por unidad (evita 0, 1, 1, 2, 2).
+        const max = Math.max(1, ...(rest.series ?? []).flatMap((serie) => serie?.data ?? []));
+        const scale = { min: 0, max: !money && max <= 4 ? max : undefined, tickAmount: money ? 4 : Math.min(4, max), labels: { formatter: format } };
+        const palette = [color('--bs-primary', '#3a57e8'), color('--bs-success', '#1aa053'), color('--bs-warning', '#f16a1b'),
+            color('--bs-danger', '#c03221'), color('--bs-info', '#08b1ba'), color('--bs-secondary', '#8a92a6'), color('--bs-dark', '#212529')];
+
+        this.chart = new window.ApexCharts(this.$el, {
+            chart: { type: 'bar', height: donut ? 280 : 260, toolbar: { show: false }, fontFamily: 'inherit', animations: { enabled: false }, ...chart },
+            colors: themeColors.length ? themeColors.map((name) => color(`--bs-${name}`, '#8a92a6')) : palette,
+            dataLabels: { enabled: false },
+            grid: { borderColor: color('--bs-border-color', '#e9ecef'), strokeDashArray: 3 },
+            legend: { position: 'top', horizontalAlign: 'right' },
+            tooltip: { y: { formatter: format } },
+            ...(donut ? {} : horizontal ? { xaxis: { labels: { formatter: format } } } : { yaxis: scale }),
+            ...rest,
+            ...(horizontal && rest.xaxis ? { xaxis: { ...rest.xaxis, labels: { formatter: format } } } : {}),
+        });
+        this.chart.render();
+    },
+    destroy() {
+        this.chart?.destroy();
+    },
+}));
+
 // Buscador de menús de la barra superior (navbar). Recibe las pantallas de App\Support\MenuCatalog
 // ya filtradas por permiso en el servidor y filtra en memoria, sin peticiones mientras se escribe.
 // F2 o Ctrl+K lo abren; ↑/↓ mueven la selección y Enter abre la pantalla con navegación SPA.
@@ -541,6 +599,12 @@ Alpine.data('menuSearch', (items = []) => {
         },
 
         show() {
+            // El buscador vive en la barra superior: si el usuario bajó en la página (ej. al final de la guía),
+            // se sube al inicio para que quede a la vista (2026-12-11).
+            if (window.scrollY > 0) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+
             this.open = true;
             this.active = 0;
             this.$nextTick(() => this.$refs.input.select());

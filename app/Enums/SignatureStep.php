@@ -10,12 +10,15 @@ use App\Enums\Concerns\HasLabelOptions;
  * Paso de un documento que se firma electrónicamente (con reautenticación por contraseña): FO-300-01 y orden de compra.
  *
  * Se guarda en electronic_signatures.step (RecordElectronicSignature). Al devolver el documento a
- * Borrador o corregir un rechazo, las firmas de todos los pasos se anulan (voidAll).
+ * Borrador o corregir un rechazo, las firmas de los pasos internos se anulan (voidAll); la del proveedor se conserva.
  */
 enum SignatureStep: string
 {
     use HasLabelOptions;
 
+    // FO-300-01: el proveedor firma desde el enlace de actualización (sin usuario, con código por correo; 2026-12-11).
+    // Firmante: representante legal (jurídica) o la persona (natural).
+    case ProviderSignature = 'provider';
     // FO-300-01: quien diligencia envía a verificación.
     case Submit = 'submit';
     // FO-300-01: el verificador confirma la información.
@@ -35,6 +38,7 @@ enum SignatureStep: string
     public function label(): string
     {
         return match ($this) {
+            self::ProviderSignature => 'Firma del proveedor',
             self::Submit => 'Envío a verificación',
             self::Verify => 'Verificación de la información',
             self::Compliance => 'Revisión del oficial de cumplimiento',

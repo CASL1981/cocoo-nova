@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Enums\ProviderScope;
+use App\Models\ProviderLinkage;
 use App\Models\User;
 use App\Observers\UserObserver;
 use App\Support\PasswordPolicy;
@@ -11,6 +13,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -34,6 +37,19 @@ class AppServiceProvider extends ServiceProvider
         User::observe(UserObserver::class);
 
         $this->configureDefaults();
+
+        // Perfil "Proveedores" de Mi cuenta → Notificaciones (MailAudience::ProviderManager): editar proveedores de algún proceso.
+        Gate::define('manage-providers', fn (User $user): bool => collect(ProviderScope::cases())
+            ->contains(fn (ProviderScope $scope): bool => $user->can($scope->module().'-update')));
+
+        // Reporte de terceros PEP (2026-12-14): habilidad sin modelo para el menú, el buscador F2 y la guía.
+        Gate::define('view-provider-pep-report', fn (User $user): bool => $user->can('viewPepReport', ProviderLinkage::class));
+
+        // Pantallas de indicadores por proceso (menú Home, 2026-12-14): se abren con cualquier permiso de lectura del
+        // proceso; dentro, cada bloque se muestra solo con su propio permiso.
+        Gate::define('view-administrative-indicators', fn (User $user): bool => $user->canAny(['administrative-providers-read', 'supply-periods-read', 'purchase-orders-read', 'kardex-read']));
+        Gate::define('view-purchasing-indicators', fn (User $user): bool => $user->can('commercial-providers-read'));
+        Gate::define('view-pharmacy-indicators', fn (User $user): bool => $user->canAny(['pendings-read', 'inventory-balances-read', 'new-products-read', 'stock-outs-read']));
 
         // 191 caracteres: con utf8mb4 (4 bytes por carácter) 191 × 4 = 764 bytes, bajo el límite
         // de 767 bytes de índice de MySQL antiguos; evita errores en columnas string con unique().

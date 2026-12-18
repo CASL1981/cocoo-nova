@@ -86,7 +86,7 @@ it('no cambia el código ni el padre de una ubicación en uso, pero sí su nombr
     Livewire::actingAs(actingAsAdmin())
         ->test(GeographicLocationFormModal::class)
         ->call('openEdit', $city->id)
-        ->assertSet('form.lockReason', 'ya está en uso en proveedores')
+        ->assertSet('form.lockReason', 'ya está en uso en proveedores o empleados')
         ->set('form.parent_id', (string) $sucre->id)
         ->set('form.code', '70001')
         ->call('save')

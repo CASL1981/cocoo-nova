@@ -6,6 +6,7 @@
 @use('App\Actions\Providers\ProviderFormInvitations')
 @use('App\Enums\PersonType')
 @use('App\Enums\ProviderInvitationStatus')
+@use('App\Enums\ProviderRequestType')
 
 @php
     $invitation = $this->invitation;
@@ -47,7 +48,8 @@
         {{-- Confirmación de identidad con el código enviado al correo del enlace. --}}
         <div class="card portal-card portal-code-card" id="portal-code">
             <div class="card-body p-4">
-                <h4 class="mb-1"><i class="bi bi-shield-lock" aria-hidden="true"></i> Actualización del FO-300-01</h4>
+                <h4 class="mb-1"><i class="bi bi-shield-lock" aria-hidden="true"></i>
+                    {{ $invitation->version->request_type === ProviderRequestType::Linkage ? 'Vinculación como proveedor · FO-300-01' : 'Actualización del FO-300-01' }}</h4>
                 <p class="text-body-secondary">{{ $invitation->version->name }}</p>
                 <p>
                     Para proteger la información del proveedor te enviaremos un código de verificación de 6 dígitos al correo
@@ -90,7 +92,11 @@
                     <span class="badge bg-info-subtle text-info-emphasis">El enlace vence el {{ $invitation->expires_at->format('d/m/Y') }}</span>
                 </div>
                 <ol class="portal-steps mt-3 mb-0">
-                    <li>Revisa los datos que trae el formulario del año anterior y actualiza lo que cambió.</li>
+                    @if ($version->request_type === ProviderRequestType::Linkage)
+                        <li>Diligencia todos los datos del formulario: es tu primer FO-300-01 con nosotros.</li>
+                    @else
+                        <li>Revisa los datos que trae el formulario del año anterior y actualiza lo que cambió.</li>
+                    @endif
                     <li>Diligencia la <strong>información financiera</strong> del año y acepta las declaraciones obligatorias.</li>
                     <li>Revisa accionistas, familiares PEP y carga los anexos (cámara de comercio y RUT en PDF, con su fecha).</li>
                     <li>Pulsa <strong>Firmar y enviar</strong>: te llegará un código para firmar

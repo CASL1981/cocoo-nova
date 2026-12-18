@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\HumanResources\App\Actions\EmployeeUserAccount;
+use Modules\HumanResources\App\Models\Employee;
 
 /**
  * Crea o actualiza un usuario.
@@ -31,8 +33,10 @@ final class SaveUser
      * @param  array<string, mixed>  $data  Datos ya validados del formulario (sin contraseña).
      * @param  User|null  $user  null = crear; un usuario existente = editar.
      * @param  UploadedFile|null  $photo  Foto nueva; null conserva la actual.
+     * @param  Employee|null  $employee  Empleado del usuario (todo usuario es un empleado, 2026-12-16): al crear queda
+     *                                   enlazado a él; sus datos ya vienen en $data (SyncEmployeeUser::valuesFor()).
      */
-    public function execute(array $data, ?User $user = null, ?UploadedFile $photo = null): User
+    public function execute(array $data, ?User $user = null, ?UploadedFile $photo = null, ?Employee $employee = null): User
     {
         $isCreating = $user === null;
         $user ??= new User;
@@ -59,6 +63,10 @@ final class SaveUser
         }
 
         $user->save();
+
+        if ($employee !== null && $employee->user_id === null) {
+            (new EmployeeUserAccount)->link($employee, $user);
+        }
 
         if ($isCreating) {
             $user->notify(new TemporaryPasswordAssigned($temporaryPassword));

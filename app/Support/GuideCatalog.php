@@ -221,6 +221,34 @@ final class GuideCatalog
             'abilities' => ['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'],
             'routes' => ['indicators.administrative', 'indicators.purchasing', 'indicators.pharmacy'],
         ],
+        'hr-employees' => [
+            'section' => 'hr',
+            'title' => 'Empleados',
+            'summary' => 'Registrar empleados con su cargo y sede, importarlos desde Excel e inactivarlos.',
+            'abilities' => ['employees-read'],
+            'routes' => ['employees.index'],
+        ],
+        'hr-employee-resume' => [
+            'section' => 'hr',
+            'title' => 'Hoja de vida del empleado',
+            'summary' => 'Grupo familiar, experiencia laboral, información académica y datos demográficos de cada empleado.',
+            'abilities' => ['employees-read'],
+            'routes' => ['employees.show'],
+        ],
+        'hr-contracts' => [
+            'section' => 'hr',
+            'title' => 'Contratos de trabajo',
+            'summary' => 'Crear el contrato de un empleado, descargar su PDF, registrar su seguridad social y novedades, la novedad de ingreso, y terminarlo o reabrirlo.',
+            'abilities' => ['employee-contracts-read'],
+            'routes' => ['employee-contracts.index', 'employee-contracts.show'],
+        ],
+        'hr-evaluation-levels' => [
+            'section' => 'hr',
+            'title' => 'Niveles de evaluación',
+            'summary' => 'Definir cómo se interpreta el resultado de las evaluaciones de desempeño: nombre, rango y color de cada nivel.',
+            'abilities' => ['evaluation-levels-read'],
+            'routes' => ['evaluation-levels.index'],
+        ],
         'hr-characteristics' => [
             'section' => 'hr',
             'title' => 'Características y cargos',
@@ -283,6 +311,13 @@ final class GuideCatalog
             'summary' => 'Datos para formatos y PDF, SMMLV por año, tope del FO-300-01 y oficial de cumplimiento.',
             'abilities' => ['company-settings-read'],
             'routes' => ['company-settings.index'],
+        ],
+        'admin-business-rules' => [
+            'section' => 'admin',
+            'title' => 'Reglas de negocio',
+            'summary' => 'Resumen de quién registra, verifica y aprueba el FO-300-01, requisiciones, órdenes de compra, días hábiles, accesos y alertas de configuración.',
+            'abilities' => ['view-business-rules'],
+            'routes' => ['business-rules.index'],
         ],
     ];
 

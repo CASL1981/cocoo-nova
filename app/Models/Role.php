@@ -18,6 +18,9 @@ class Role extends SpatieRole
     /** @use HasFactory<RoleFactory> */
     use HasFactory;
 
+    /** Rol con todos los permisos; es el único que abre Reglas de negocio (Gate view-business-rules). */
+    public const ADMINISTRATOR = 'Administrador';
+
     protected $fillable = ['name', 'guard_name'];
 
     /**

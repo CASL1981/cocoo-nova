@@ -419,7 +419,7 @@
                                         </ul>
                                     </li>
                                 @endif
-                                @can('hr-characteristics-read')
+                                @canany(['hr-characteristics-read', 'employees-read', 'employee-contracts-read', 'evaluation-levels-read'])
                                     <li class="nav-item">
                                         <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#humanResourcesModule"
                                             role="button" aria-expanded="false" aria-controls="humanResourcesModule">
@@ -435,14 +435,37 @@
                                         </a>
                                         <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
                                             id="humanResourcesModule">
-                                            <li class="nav-item">
-                                                <a class="nav-link" href="{{ route('hr-characteristics.index') }}" wire:navigate>
-                                                    <span class="item-name">Características</span>
-                                                </a>
-                                            </li>
+                                            @can('employees-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('employees.index') }}" wire:navigate>
+                                                        <span class="item-name">Empleados</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('employee-contracts-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('employee-contracts.index') }}" wire:navigate>
+                                                        <span class="item-name">Contratos</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('evaluation-levels-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('evaluation-levels.index') }}" wire:navigate>
+                                                        <span class="item-name">Niveles de evaluación</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('hr-characteristics-read')
+                                                <li class="nav-item">
+                                                    <a class="nav-link" href="{{ route('hr-characteristics.index') }}" wire:navigate>
+                                                        <span class="item-name">Características</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
                                         </ul>
                                     </li>
-                                @endcan
+                                @endcanany
                             </ul>
                         </li>
                         {{-- Reportes y consultas personalizadas por módulo (reemplazó el menú de demostración "Elements" de

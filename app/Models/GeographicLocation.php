@@ -48,10 +48,13 @@ final class GeographicLocation extends Model implements HasToggleableStatus
     /** Código ISO alfa-2 de Colombia: país por defecto del FO-300-01 (colombiaId()). */
     public const COLOMBIA_CODE = 'CO';
 
-    /** Columnas de proveedores que apuntan a esta tabla, por tabla (las revisa isInUse()). */
+    /** Columnas de proveedores y empleados que apuntan a esta tabla, por tabla (las revisa isInUse()). */
     private const REFERENCES = [
         'providers' => ['municipality_id'],
         'provider_versions' => ['country_id', 'department_id', 'municipality_id', 'nationality_country_id', 'birth_department_id', 'birth_municipality_id'],
+        'hr_employees' => ['expedition_municipality_id', 'residence_municipality_id', 'birth_municipality_id'],
+        'hr_work_experiences' => ['municipality_id'],
+        'hr_contracts' => ['work_municipality_id'],
     ];
 
     protected $fillable = ['level', 'parent_id', 'code', 'name', 'population', 'status'];
@@ -212,7 +215,7 @@ final class GeographicLocation extends Model implements HasToggleableStatus
     public function structureLockReason(): ?string
     {
         return match (true) {
-            $this->isInUse() => 'ya está en uso en proveedores',
+            $this->isInUse() => 'ya está en uso en proveedores o empleados',
             $this->hasChildren() => 'tiene ubicaciones que le pertenecen',
             default => null,
         };

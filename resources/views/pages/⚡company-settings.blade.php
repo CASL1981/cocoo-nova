@@ -241,6 +241,13 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             <x-document.field label="Sitio web" :value="$this->settings->website" />
         </x-document.section>
 
+        <x-document.section title="Representante legal" icon="bi-person-badge">
+            <x-document.field label="Nombre" :value="$this->settings->legal_representative_name" />
+            <x-document.field label="Cédula" :value="$this->settings->legal_representative_identification" />
+            <x-document.field label="Expedida en" :value="$this->settings->legal_representative_expedition_place" />
+            <x-document.field label="Cargo" :value="$this->settings->legal_representative_title" />
+        </x-document.section>
+
         <x-document.section title="Cumplimiento" icon="bi-shield-check">
             <x-document.field label="Oficial de cumplimiento" :value="$this->complianceOfficer?->fullName()" />
             <x-document.field label="Suplente" :value="$this->alternateComplianceOfficer?->fullName()" />
@@ -250,6 +257,8 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             <x-document.field label="Aprobación de Gerencia (PEP)" :value="$this->settings->managementApprovalMode()->label()" />
             <x-document.field label="Verifican proveedores administrativos" :value="$this->verifierNames(ProviderScope::Administrative)" />
             <x-document.field label="Verifican proveedores comerciales" :value="$this->verifierNames(ProviderScope::Commercial)" />
+            <x-document.field label="Enlace del proveedor" id="company-invitation-mode"
+                              :value="$this->settings->provider_invitation_without_approved_form ? 'También a proveedores sin FO-300-01 aprobado' : 'Solo para actualizar un FO-300-01 aprobado'" />
         </x-document.section>
 
         @php
@@ -334,6 +343,14 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
                 </div>
             </x-forms.section>
 
+            <x-forms.section title="Representante legal" icon="bi-person-badge"
+                             description="Firma como empleador los contratos de trabajo de Talento Humano.">
+                <div class="col-md-6"><x-forms.input name="form.legal_representative_name" id="company-representative-name" label="Nombre" maxlength="150" /></div>
+                <div class="col-md-6"><x-forms.input name="form.legal_representative_title" id="company-representative-title" label="Cargo" maxlength="100" hint="Ej. Gerente" /></div>
+                <div class="col-md-6"><x-forms.input name="form.legal_representative_identification" id="company-representative-identification" label="Cédula" maxlength="30" hint="Como se imprime, ej. 52.007.844" /></div>
+                <div class="col-md-6"><x-forms.input name="form.legal_representative_expedition_place" id="company-representative-expedition" label="Expedida en" maxlength="100" /></div>
+            </x-forms.section>
+
             <x-forms.section title="Cumplimiento" icon="bi-shield-check"
                              description="Verifican a los proveedores PEP y pueden dejar observaciones a los demás. El suplente tiene las mismas facultades del principal.">
                 <div class="col-md-10">
@@ -379,6 +396,11 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
                         @error("form.{$key}_verifier_positions.*")<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
                 @endforeach
+                <div class="col-12">
+                    <x-forms.checkbox name="form.provider_invitation_without_approved_form" id="company-invitation-without-form"
+                                      label="Enviar el enlace del FO-300-01 también a proveedores sin un formato aprobado"
+                                      hint="Encendido, el proveedor diligencia y firma su primer formato (vinculación) desde el enlace. Apagado, el enlace solo sirve para actualizar un formato ya aprobado." />
+                </div>
             </x-forms.section>
         </div>
         <x-slot:footer>

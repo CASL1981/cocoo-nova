@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Enums\ProviderRequestType;
 use App\Models\ProviderFormInvitation;
 use App\Settings\CompanySettings;
 use Illuminate\Mail\Mailable;
@@ -11,7 +12,8 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * Correo con el enlace para que el proveedor actualice y firme el FO-300-01 sin usuario (2026-12-11). Lo envía
+ * Correo con el enlace para que el proveedor actualice (o diligencie por primera vez, 2026-12-18) y firme el FO-300-01
+ * sin usuario (2026-12-11). Lo envía
  * ProviderFormInvitations::invite() de inmediato. El token viaja solo en este correo: en la base queda su huella.
  */
 final class ProviderFormInvitationMail extends Mailable
@@ -28,10 +30,21 @@ final class ProviderFormInvitationMail extends Mailable
         return route('provider-portal.show', ['token' => $this->token]);
     }
 
-    /** Asunto: "Actualización del FO-300-01 · {razón social de la empresa}". */
+    /**
+     * Asunto: "Actualización del FO-300-01 · {razón social}" o, si es el primer formato del proveedor (solicitud de
+     * Vinculación, 2026-12-18), "Vinculación como proveedor · FO-300-01 · {razón social}".
+     */
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Actualización del FO-300-01 · '.app(CompanySettings::class)->legal_name);
+        $subject = $this->isLinkage() ? 'Vinculación como proveedor · FO-300-01 · ' : 'Actualización del FO-300-01 · ';
+
+        return new Envelope(subject: $subject.app(CompanySettings::class)->legal_name);
+    }
+
+    /** La versión es el primer FO-300-01 del proveedor (Vinculación), no una actualización. */
+    public function isLinkage(): bool
+    {
+        return $this->invitation->version->request_type === ProviderRequestType::Linkage;
     }
 
     /** Cuerpo (vista mail.provider-form-invitation) con la URL del enlace, su vencimiento y los Datos de la empresa. */
@@ -42,6 +55,7 @@ final class ProviderFormInvitationMail extends Mailable
             'providerName' => $this->invitation->version->name,
             'expiresAt' => $this->invitation->expires_at,
             'company' => app(CompanySettings::class),
+            'isLinkage' => $this->isLinkage(),
         ]);
     }
 }

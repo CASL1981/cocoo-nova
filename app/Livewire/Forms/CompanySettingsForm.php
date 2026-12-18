@@ -37,6 +37,15 @@ final class CompanySettingsForm extends Form
 
     public ?string $website = null;
 
+    // Representante legal: firma como empleador los contratos de trabajo.
+    public ?string $legal_representative_name = null;
+
+    public ?string $legal_representative_identification = null;
+
+    public ?string $legal_representative_expedition_place = null;
+
+    public ?string $legal_representative_title = null;
+
     // Oficial de cumplimiento (revisa a los proveedores PEP).
     public ?int $compliance_officer_id = null;
 
@@ -57,6 +66,9 @@ final class CompanySettingsForm extends Form
     // Cómo aprueba la Gerencia a los proveedores PEP (ManagementApprovalMode).
     // Por defecto 'physical': se registra la firma física, informativa y sin bloquear.
     public string $provider_pep_management_approval = 'physical';
+
+    // Enlace del FO-300-01 también para proveedores sin formato aprobado (su primer formato). Defecto: true.
+    public bool $provider_invitation_without_approved_form = true;
 
     // Sitio y tiempo de entrega por defecto de las órdenes de compra.
     public ?string $purchase_delivery_place = null;
@@ -85,10 +97,15 @@ final class CompanySettingsForm extends Form
             'phone' => $settings->phone,
             'email' => $settings->email,
             'website' => $settings->website,
+            'legal_representative_name' => $settings->legal_representative_name,
+            'legal_representative_identification' => $settings->legal_representative_identification,
+            'legal_representative_expedition_place' => $settings->legal_representative_expedition_place,
+            'legal_representative_title' => $settings->legal_representative_title,
             'compliance_officer_id' => $settings->compliance_officer_id,
             'compliance_alternate_officer_id' => $settings->compliance_alternate_officer_id,
             'provider_form_wage_multiplier' => $settings->provider_form_wage_multiplier,
             'provider_pep_management_approval' => $settings->managementApprovalMode()->value,
+            'provider_invitation_without_approved_form' => $settings->provider_invitation_without_approved_form,
             'purchase_delivery_place' => $settings->purchase_delivery_place,
             'purchase_delivery_time' => $settings->purchase_delivery_time,
             'administrative_verifier_positions' => array_map('strval', $settings->verifierPositions(ProviderScope::Administrative)),
@@ -141,6 +158,10 @@ final class CompanySettingsForm extends Form
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email:rfc', 'max:255'],
             'website' => ['nullable', 'url', 'max:255'],
+            'legal_representative_name' => ['nullable', 'string', 'max:150'],
+            'legal_representative_identification' => ['nullable', 'string', 'max:30'],
+            'legal_representative_expedition_place' => ['nullable', 'string', 'max:100'],
+            'legal_representative_title' => ['nullable', 'string', 'max:100'],
             'compliance_officer_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')->whereNull('deleted_at')],
             'compliance_alternate_officer_id' => ['nullable', 'integer', 'different:compliance_officer_id',
                 Rule::exists(User::class, 'id')->whereNull('deleted_at')],
@@ -149,6 +170,7 @@ final class CompanySettingsForm extends Form
             'minimum_wages.*.amount' => ['required', 'integer', 'min:1', 'max:999999999'],
             'provider_form_wage_multiplier' => ['required', 'integer', 'min:1', 'max:100'],
             'provider_pep_management_approval' => ['required', Rule::enum(ManagementApprovalMode::class)],
+            'provider_invitation_without_approved_form' => ['boolean'],
             'purchase_delivery_place' => ['nullable', 'string', 'max:255'],
             'purchase_delivery_time' => ['nullable', 'string', 'max:100'],
             'administrative_verifier_positions' => ['array'],
@@ -174,9 +196,12 @@ final class CompanySettingsForm extends Form
     {
         return [
             'minimum_wages.*.year' => 'año', 'minimum_wages.*.amount' => 'SMMLV',
+            'legal_representative_name' => 'nombre del representante legal', 'legal_representative_identification' => 'cédula del representante legal',
+            'legal_representative_expedition_place' => 'lugar de expedición', 'legal_representative_title' => 'cargo del representante legal',
             'compliance_officer_id' => 'oficial de cumplimiento', 'compliance_alternate_officer_id' => 'oficial de cumplimiento suplente',
             'provider_form_wage_multiplier' => 'múltiplo del SMMLV',
             'provider_pep_management_approval' => 'aprobación de Gerencia',
+            'provider_invitation_without_approved_form' => 'enlace sin FO-300-01 aprobado',
             'purchase_delivery_place' => 'sitio de entrega', 'purchase_delivery_time' => 'tiempo de entrega',
             'administrative_verifier_positions.*' => 'cargo verificador', 'commercial_verifier_positions.*' => 'cargo verificador',
         ];
@@ -202,6 +227,7 @@ final class CompanySettingsForm extends Form
 
         $data['minimum_wages'] = $wages;
         $data['provider_form_wage_multiplier'] = (int) $data['provider_form_wage_multiplier'];
+        $data['provider_invitation_without_approved_form'] = (bool) $data['provider_invitation_without_approved_form'];
         $data['provider_verifier_positions'] = [
             ProviderScope::Administrative->value => array_values(array_unique(array_map('intval', $this->administrative_verifier_positions))),
             ProviderScope::Commercial->value => array_values(array_unique(array_map('intval', $this->commercial_verifier_positions))),

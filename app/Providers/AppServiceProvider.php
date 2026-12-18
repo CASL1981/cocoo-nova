@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\ProviderScope;
 use App\Models\ProviderLinkage;
+use App\Models\Role;
 use App\Models\User;
 use App\Observers\UserObserver;
 use App\Support\PasswordPolicy;
@@ -49,6 +50,9 @@ class AppServiceProvider extends ServiceProvider
         // proceso; dentro, cada bloque se muestra solo con su propio permiso.
         Gate::define('view-administrative-indicators', fn (User $user): bool => $user->canAny(['administrative-providers-read', 'supply-periods-read', 'purchase-orders-read', 'kardex-read']));
         Gate::define('view-purchasing-indicators', fn (User $user): bool => $user->can('commercial-providers-read'));
+        // Reglas de negocio (2026-12-16): solo el rol Administrador, por rol y no por permiso, para que no se delegue
+        // desde la matriz de Roles.
+        Gate::define('view-business-rules', fn (User $user): bool => $user->hasRole(Role::ADMINISTRATOR));
         Gate::define('view-pharmacy-indicators', fn (User $user): bool => $user->canAny(['pendings-read', 'inventory-balances-read', 'new-products-read', 'stock-outs-read']));
 
         // 191 caracteres: con utf8mb4 (4 bytes por carácter) 191 × 4 = 764 bytes, bajo el límite

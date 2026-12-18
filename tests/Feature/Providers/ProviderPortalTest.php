@@ -17,6 +17,7 @@ use App\Models\ProviderVersion;
 use App\Models\ProviderVersionDocument;
 use App\Models\User;
 use App\Notifications\SystemNotice;
+use App\Settings\CompanySettings;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Illuminate\Http\UploadedFile;
@@ -139,14 +140,33 @@ it('envía el enlace a un proveedor básico cuyo último FO-300-01 es histórico
     expect($actor->can('inviteProvider', $linkage->fresh()))->toBeFalse();
 });
 
-it('no envía el enlace a un proveedor sin formato vigente ni con el segmento comercial vacío', function (): void {
+it('envía el enlace del primer FO-300-01 a un proveedor sin formato aprobado solo si Datos de la empresa lo permite', function (): void {
     $actor = userWith(['commercial-providers-create', 'commercial-providers-update']);
     $basic = ProviderLinkage::factory()->scope(ProviderScope::Commercial)->active()->create();
+    $settings = app(CompanySettings::class);
+
+    // Apagado: el enlace solo sirve para actualizar un formato aprobado.
+    $settings->fill(['provider_invitation_without_approved_form' => false])->save();
 
     expect($actor->can('inviteProvider', $basic))->toBeFalse()
         ->and(fn () => app(ProviderFormInvitations::class)->invite($basic, 'a@b.com', $actor))
         ->toThrow(ValidationException::class);
 
+    // Encendido (defecto): abre su primer formato (Vinculación) con los datos básicos y le envía el enlace.
+    $settings->fill(['provider_invitation_without_approved_form' => true])->save();
+
+    expect($actor->can('inviteProvider', $basic->fresh()))->toBeTrue();
+    app(ProviderFormInvitations::class)->invite($basic->fresh(), 'nuevo@proveedor-ficticio.com', $actor);
+
+    $draft = $basic->provider->openVersion()->first();
+    expect($draft->request_type)->toBe(ProviderRequestType::Linkage)
+        ->and($draft->status)->toBe(ProviderVersionStatus::Draft);
+    Mail::assertSent(ProviderFormInvitationMail::class, fn (ProviderFormInvitationMail $mail): bool => $mail->isLinkage()
+        && str_starts_with($mail->envelope()->subject ?? '', 'Vinculación como proveedor'));
+});
+
+it('no envía el enlace con el segmento comercial vacío', function (): void {
+    $actor = userWith(['commercial-providers-create', 'commercial-providers-update']);
     $linkage = portalProvider();
     $linkage->update(['commercial_segment' => null]);
 

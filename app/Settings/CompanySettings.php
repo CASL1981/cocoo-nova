@@ -41,6 +41,17 @@ final class CompanySettings extends Settings
     // Ruta del logo en el disco public; null si no se ha cargado (defecto). Se embebe en los PDF.
     public ?string $logo_path;
 
+    // Representante legal (2026-12-18): firma como EMPLEADOR los contratos de trabajo (Talento Humano). Nombre, cédula
+    // (texto, como se imprime: ej. 52.007.844), lugar de expedición y cargo con que firma. Defecto: null, y el cargo
+    // 'Gerente'. Sin nombre, el contrato sale con la línea en blanco y Reglas de negocio lo avisa.
+    public ?string $legal_representative_name;
+
+    public ?string $legal_representative_identification;
+
+    public ?string $legal_representative_expedition_place;
+
+    public ?string $legal_representative_title;
+
     // Usuario oficial de cumplimiento: da el visto bueno a los proveedores PEP y puede dejar observación a los
     // demás. Defecto: null (sin oficial; CompanySettingsSeeder lo fija por identificación).
     public ?int $compliance_officer_id;
@@ -74,6 +85,11 @@ final class CompanySettings extends Settings
      * @phpstan-var array<string, list<int>>
      */
     public array $provider_verifier_positions;
+
+    // El enlace del proveedor (diligenciar y firmar el FO-300-01 sin usuario) también se envía a proveedores sin un
+    // formato aprobado: su primer FO-300-01 (vinculación). Defecto: true (2026-12-18). Con false, el enlace solo
+    // sirve para actualizar un formato aprobado (vigente, vencido o histórico). Lo usa Provider::canReceiveFormLink().
+    public bool $provider_invitation_without_approved_form;
 
     // Sitio de entrega por defecto de las órdenes de compra; null (defecto) = dirección y ciudad de la empresa.
     public ?string $purchase_delivery_place;

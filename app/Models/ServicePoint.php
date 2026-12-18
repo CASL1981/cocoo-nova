@@ -103,6 +103,9 @@ class ServicePoint extends Model implements Duplicable
     private const USAGES = [
         ['users', 'service_point_id', 'id', 'tiene usuarios asignados'],
         ['users', 'pending_service_point_id', 'id', 'es la sede preferida de pendientes de algún usuario'],
+        ['hr_employees', 'service_point_id', 'id', 'tiene empleados asignados'],
+        ['hr_contracts', 'service_point_id', 'id', 'tiene contratos de trabajo'],
+        ['hr_contract_novelties', 'service_point_id', 'id', 'tiene novedades de contratos de trabajo'],
         ['pharmacy_pendings', 'destination_id', 'id', 'tiene pendientes de farmacia'],
         ['pharmacy_pending_items', 'destination_code', 'code', 'tiene ítems de pendientes de farmacia'],
         ['pharmacy_new_products', 'destination_code', 'code', 'tiene solicitudes de productos nuevos'],

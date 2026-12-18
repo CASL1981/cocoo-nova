@@ -122,6 +122,40 @@ final class HrCharacteristicOption extends Model implements Duplicable, HasToggl
     }
 
     /**
+     * Nombre de un cargo de Talento Humano → Cargos que esté activo, o el ya guardado ($keepId) aunque ahora esté
+     * inactivo; null si no es un cargo elegible. Lo usan contratos y novedades al copiar el nombre del cargo.
+     */
+    public static function activePositionName(int $positionId, mixed $keepId = null): ?string
+    {
+        $name = self::query()
+            ->whereHas('characteristic', fn (Builder $query) => $query->where('code', HrCharacteristic::POSITIONS_CODE))
+            ->whereKey($positionId)
+            ->where(fn (Builder $query) => $query->where('status', Status::Active)->when($keepId !== null, fn (Builder $inner) => $inner->orWhere('id', $keepId)))
+            ->value('name');
+
+        return $name === null ? null : (string) $name;
+    }
+
+    /**
+     * Opciones activas [nombre => nombre] de la característica con ese código, para campos que guardan el texto de la
+     * opción (ej. tipo de vivienda del empleado). $keep conserva el texto ya guardado aunque la opción se haya
+     * inactivado o renombrado. Ej.: namesFor('hr_housing_type', 'Propia') = ['Arrendada' => 'Arrendada', ...].
+     *
+     * @return array<string, string>
+     */
+    public static function namesFor(string $code, ?string $keep = null): array
+    {
+        $names = array_values(self::optionsFor($code));
+        $options = array_combine($names, $names);
+
+        if ($keep !== null && $keep !== '' && ! isset($options[$keep])) {
+            $options[$keep] = $keep;
+        }
+
+        return $options;
+    }
+
+    /**
      * $candidateId es esta misma opción o uno de sus subordinados (directos o indirectos):
      * asignarlo como jefe inmediato crearía un ciclo.
      */

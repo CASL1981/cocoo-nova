@@ -2117,3 +2117,61 @@ button.provider-year:hover {
     padding: .75rem max(1rem, calc((100vw - 1140px) / 2 + .75rem));
     background: var(--bs-card-bg, var(--bs-body-bg)); border-top: 1px solid var(--bs-border-color); box-shadow: var(--bs-box-shadow-sm);
 }
+/* ==========================================================================
+   REGLAS DE NEGOCIO (pages::business-rules, solo consulta)
+   ========================================================================== */
+.business-rules-alerts {
+    border-left: 4px solid var(--bs-warning);
+}
+
+.business-rules-item {
+    display: grid;
+    grid-template-columns: minmax(10rem, 40%) 1fr;
+    gap: 0.25rem 1rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.business-rules-item:last-child {
+    border-bottom: 0;
+}
+
+.business-rules-item dt {
+    font-weight: 500;
+    color: var(--bs-body-color);
+}
+
+.business-rules-item dd {
+    margin: 0;
+}
+
+@media (max-width: 575.98px) {
+    .business-rules-item {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Ícono de Bootstrap Icons en un enlace de primer nivel del sidebar (ej. Reglas de negocio). */
+.sidebar-bi-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+/* ==========================================================================
+   HOJA DE VIDA DEL EMPLEADO (humanresources::pages.employee-show)
+   ========================================================================== */
+.employee-resume-tabs .nav-link {
+    color: var(--bs-secondary-color);
+}
+
+.employee-resume-tabs .nav-link.active {
+    color: var(--bs-primary);
+    font-weight: 500;
+}
+
+/* Interpretación calculada de la evaluación: misma altura que los campos vecinos. */
+.evaluation-interpretation {
+    display: flex;
+    align-items: center;
+    min-height: calc(1.5em + 0.75rem + 2px);
+}

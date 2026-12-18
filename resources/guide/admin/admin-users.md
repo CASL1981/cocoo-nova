@@ -1,4 +1,4 @@
-Los usuarios son las personas que ingresan a Cocoo Nova. Cada uno tiene un **rol**, que define lo que puede hacer, una **sede** y, opcionalmente, un **proceso**. Entra por **Usuarios → Listado** en el menú lateral.
+Los usuarios son las personas que ingresan a Cocoo Nova. **Todo usuario es un empleado:** sus datos personales, su cargo, su proceso y su sede vienen de [Empleados](guide:hr-employees). En Usuarios solo administras el acceso: el **rol**, que define lo que puede hacer, el estado y la solicitud de suministros. Entra por **Usuarios → Listado** en el menú lateral.
 
 El listado funciona como todos los demás. Si aún no lo conoces, lee [Cómo usar los listados](guide:standard-lists).
 
@@ -17,19 +17,24 @@ El listado funciona como todos los demás. Si aún no lo conoces, lee [Cómo usa
 
 ## Crear un usuario
 
+Antes de crear el usuario, la persona debe estar registrada como empleado activo en [Empleados](guide:hr-employees).
+
 1. Pulsa **Agregar**.
 2. Diligencia el formulario **Agregar usuario**:
 
 ![Formulario Agregar usuario](images/admin-users/02-create.png)
 
-1. **Identificación:** número de documento, solo dígitos (de 7 a 12). No se puede repetir.
-2. **Correo:** el correo de trabajo de la persona. Será su usuario de ingreso y no se puede repetir. Completa también **Nombre** y **Apellido** (mínimo 3 letras cada uno).
-3. **Sede/Servicio:** la sede o centro de costos donde trabaja. En Farmacia define qué pendientes puede gestionar. Oficina Principal abarca todas las sedes.
-4. **Rol:** obligatorio. Define las pantallas y acciones que verá (ver [Roles y permisos](guide:admin-roles)).
-5. **Proceso:** el área a la que pertenece. Su director aprueba las requisiciones de la persona (ver [Procesos y reemplazos de director](guide:admin-processes)).
-6. **Cargo:** el cargo del organigrama (ver [Características y cargos](guide:hr-characteristics)). Aparece junto a su nombre en las firmas del FO-300-01 y define si puede verificar proveedores (ver [Datos de la empresa](guide:admin-company-settings)).
-7. **Estado:** **Activo**, **Pendiente** o **Inactivo**. Solo los usuarios activos pueden ingresar.
-8. **Solicita suministros:** **Sí** habilita las requisiciones de aseo, papelería y cafetería. Si eliges Sí, el proceso y la sede son obligatorios.
+1. **Identificación:** digita la cédula del empleado. Al terminar de escribirla, el sistema busca al empleado y carga sus datos.
+2. **Datos del empleado:** nombres, apellidos, **correo de ingreso**, cargo, proceso y sede. Son de solo lectura:
+   - El **correo** del empleado será el usuario de ingreso.
+   - El **proceso** es el del cargo. Su director aprueba las requisiciones de la persona (ver [Procesos y reemplazos de director](guide:admin-processes)).
+   - La **sede** es el centro de costos donde trabaja. En Farmacia define qué pendientes puede gestionar; Oficina Principal abarca todas las sedes.
+   - El **cargo** aparece junto a su nombre en las firmas del FO-300-01 y define si puede verificar proveedores (ver [Datos de la empresa](guide:admin-company-settings)).
+3. **Rol:** obligatorio. Define las pantallas y acciones que verá (ver [Roles y permisos](guide:admin-roles)).
+4. **Estado:** **Activo**, **Pendiente** o **Inactivo**. Solo los usuarios activos pueden ingresar.
+5. **Solicita suministros:** **Sí** habilita las requisiciones de aseo, papelería y cafetería.
+
+> **Regla:** si la cédula no es de un empleado, si el empleado está inactivo (retirado) o si ya tiene usuario, el formulario te lo indica y no deja guardar. Tampoco deja crear un usuario con un correo de ingreso que ya es de otro usuario: si era el correo institucional de un empleado retirado, traspásalo desde el empleado (ver [Reemplazar a un empleado con correo institucional](guide:hr-employees)).
 
 3. Pulsa **Guardar**.
 
@@ -47,13 +52,15 @@ No escribes ninguna contraseña: el sistema la genera al guardar.
 
 1. Marca la casilla del usuario en el listado.
 2. Pulsa **Editar seleccionado**.
-3. Cambia los datos necesarios. Para bloquear o permitir el ingreso, cambia el **Estado** (1):
+3. Cambia el rol, la solicitud de suministros o el estado. Para bloquear o permitir el ingreso, cambia el **Estado** (1):
    - **Inactivo:** la persona no puede iniciar sesión. Si está conectada, el sistema la saca al abrir otra pantalla.
    - **Pendiente:** cuenta creada que aún no debe usarse. Tampoco permite ingresar.
    - **Activo:** vuelve a permitir el ingreso.
 4. Pulsa **Guardar**.
 
 ![Edición de un usuario inactivo: campo Estado](images/admin-users/03-edit-status.png)
+
+> **Importante:** los nombres, el correo, el cargo, el proceso y la sede no se editan aquí. Cámbialos en el empleado y el usuario se actualiza solo. Cuando Talento Humano inactiva a un empleado que se retira, su usuario queda inactivo; un usuario no se puede activar mientras su empleado esté inactivo. Si el usuario pasó de una persona a otra por un correo institucional, el formulario muestra sus **titulares anteriores** con las fechas.
 
 > **Consejo:** cuando alguien se retira de la empresa, inactívalo en lugar de eliminarlo. Así se conserva el historial de lo que hizo y puedes reactivarlo si regresa.
 

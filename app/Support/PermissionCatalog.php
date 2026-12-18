@@ -81,6 +81,12 @@ final class PermissionCatalog
         'commercial-providers' => 'Proveedores comerciales',
         // Talento Humano: listas propias del área (ej. Cargos con proceso y jefe inmediato).
         'hr-characteristics' => 'Características de talento humano',
+        // Empleados (independientes de los usuarios): process = ver datos sensibles (PEP, población especial; luego
+        // salario y salud). No se eliminan: se inactivan.
+        'employees' => 'Empleados',
+        'employee-evaluations' => 'Evaluaciones de empleados',
+        'evaluation-levels' => 'Niveles de evaluación',
+        'employee-contracts' => 'Contratos de empleados',
     ];
 
     // Íconos de Bootstrap Icons por acción (encabezados de la matriz de permisos de Roles).
@@ -121,6 +127,10 @@ final class PermissionCatalog
         'purchase-orders' => 'bi-receipt',
         'commercial-providers' => 'bi-truck',
         'hr-characteristics' => 'bi-person-badge',
+        'employees' => 'bi-people',
+        'employee-evaluations' => 'bi-clipboard-check',
+        'evaluation-levels' => 'bi-sliders',
+        'employee-contracts' => 'bi-file-earmark-text',
     ];
 
     // Traduce el último segmento del nombre de ruta a una acción del catálogo (middleware module.permission).
@@ -152,7 +162,7 @@ final class PermissionCatalog
         'Compras' => ['products', 'commercial-providers'],
         'Farmacia' => ['stock-outs', 'pendings', 'inventory-balances', 'new-products'],
         'Administrativo' => ['administrative-providers', 'provider-evaluation-criteria', 'provider-reevaluations', 'supply-articles', 'kardex', 'price-lists', 'supply-periods', 'purchase-orders'],
-        'Talento Humano' => ['hr-characteristics'],
+        'Talento Humano' => ['employees', 'employee-contracts', 'employee-evaluations', 'evaluation-levels', 'hr-characteristics'],
     ];
 
     /**

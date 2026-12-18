@@ -131,7 +131,11 @@ final class HrCharacteristicOptionFormModal extends Component
         }
 
         $this->dispatch('hr-characteristic-option-saved');
-        $this->toastSuccess($option ? 'Opción actualizada' : 'Opción creada exitosamente');
+        // Un solo aviso: si el cargo cambió de proceso, también dice cuántos usuarios del sistema se actualizaron.
+        $synced = $saveOption->syncedUsers();
+        $this->toastSuccess(($option ? 'Opción actualizada' : 'Opción creada exitosamente')
+            .($synced > 0 ? ". Se actualizó el proceso de {$synced} usuario(s) del sistema con este cargo." : ''));
+
         $this->closeModal();
     }
 

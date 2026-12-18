@@ -488,6 +488,17 @@
                         @endcan
                     </ul>
                 </li>
+                {{-- Reglas de negocio (solo rol Administrador): resumen de solo consulta de la configuración. --}}
+                @can('view-business-rules')
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('business-rules.*') ? 'active' : '' }}" href="{{ route('business-rules.index') }}" wire:navigate>
+                        <i class="icon" data-bs-toggle="tooltip" title="Reglas de negocio" data-bs-placement="right">
+                            <i class="bi bi-sliders sidebar-bi-icon" aria-hidden="true"></i>
+                        </i>
+                        <span class="item-name">Reglas de negocio</span>
+                    </a>
+                </li>
+                @endcan
                 <li>
                     <hr class="hr-horizontal" />
                 </li>

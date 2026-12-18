@@ -47,12 +47,13 @@ final class ProviderFormInvitations
      * Envía (o reenvía) el enlace al correo indicado.
      *
      * Sin versión en trámite abre la actualización (ProviderWorkflow::startUpdate: copia la vigente, o el último formato
-     * si está vencido o es histórico, sin cifras financieras ni firmas). Con versión en trámite exige que esté en Borrador. Anula los enlaces
+     * si está vencido o es histórico, sin cifras financieras ni firmas; sin ningún formato, el primero desde los datos
+     * básicos, si Provider::canReceiveFormLink lo permite). Con versión en trámite exige que esté en Borrador. Anula los enlaces
      * anteriores de la versión que no se firmaron. El correo se envía dentro de la transacción: si falla, no queda
      * ni el enlace ni la actualización abierta.
      *
-     * @throws ValidationException (clave "email" o "version") si el correo no es válido, el proveedor nunca tuvo un
-     *                             formato aprobado, la versión en trámite no está en Borrador o el envío falla
+     * @throws ValidationException (clave "email" o "version") si el correo no es válido, el proveedor no puede recibir
+     *                             el enlace (canReceiveFormLink), la versión en trámite no está en Borrador o el envío falla
      */
     public function invite(ProviderLinkage $linkage, ?string $email, User $actor): ProviderFormInvitation
     {
@@ -65,7 +66,8 @@ final class ProviderFormInvitations
         return DB::transaction(function () use ($linkage, $email, $actor): ProviderFormInvitation {
             $provider = $linkage->provider;
 
-            if (! $provider->hasApprovedForm()) {
+            // Sin formato aprobado solo si Datos de la empresa lo permite (2026-12-18).
+            if (! $provider->canReceiveFormLink()) {
                 throw ValidationException::withMessages(['version' => 'El enlace es solo para actualizar un FO-300-01 ya aprobado: el primer formato de un proveedor nuevo o básico lo diligencia el usuario interno.']);
             }
 

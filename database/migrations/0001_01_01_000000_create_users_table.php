@@ -34,7 +34,6 @@ return new class extends Migration
             $table->string('name')->comment('Nombres del usuario.');
             $table->string('lastname')->comment('Apellidos del usuario.');
             $table->unsignedBigInteger('process_id')->nullable()->comment('Proceso (área) al que pertenece el usuario.');
-            $table->unsignedBigInteger('position_id')->nullable()->comment('Cargo del usuario: opción de la característica Cargos de Talento Humano.');
             $table->boolean('can_request_supplies')->default(false)
                 ->comment('Habilita al usuario para hacer requisiciones de aseo, papelería y cafetería; lo administra el Administrador.');
             $table->string('email')->unique()->comment('Correo electrónico con el que ingresa.');

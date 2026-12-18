@@ -7,6 +7,7 @@ use Spatie\LaravelSettings\Migrations\SettingsMigration;
  *
  * Crea el grupo "administrative" de spatie/laravel-settings (AdministrativeSettings, registrado en
  * config/settings.php). Después se editan en Administrativo → Períodos → Parámetros del proceso.
+ * Etapa de desarrollo: toda clave nueva del grupo se agrega aquí, no en migraciones add_* (decisión del 2026-12-18).
  */
 return new class extends SettingsMigration
 {
@@ -31,6 +32,10 @@ return new class extends SettingsMigration
         // Cargos (ids de Talento Humano → Cargos) que reciben los avisos de Administrativa; vacío = todos los
         // usuarios con supply-periods-process. Valores iniciales en RequisitionManagerSeeder.
         $this->migrator->add('administrative.manager_positions', []);
+        // Días hábiles desde la entrega a partir de los cuales el reporte "Entregas de requisiciones por período"
+        // resalta una entrega sin recibido confirmado (≥; 2026-11-23: las sedes lejanas tardan más). Solo resalta:
+        // no cambia el bloqueo de nuevas requisiciones por recibido pendiente.
+        $this->migrator->add('administrative.receipt_alert_business_days', 5);
         // Órdenes de compra (decisiones del 2026-11-20): solo el número, prefijo configurable (hoy vacío), el
         // consecutivo continúa el del sistema anterior (3283 = siguiente número de ese sistema) y no se reinicia
         // cada año; se asigna al crear ('create') o al aprobar ('approve').

@@ -7,20 +7,19 @@ use App\Notifications\Users\TemporaryPasswordAssigned;
 use App\Notifications\Users\UserCreatedConfirmation;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
+use Modules\HumanResources\App\Models\Employee;
 
 it('asigna clave temporal y notifica al crear un usuario', function () {
     Notification::fake();
 
     $admin = actingAsAdmin();
     $role = Role::factory()->create();
+    Employee::factory()->create(['identification' => '1020304050', 'email' => 'ana@example.com']);
 
     Livewire::actingAs($admin)
         ->test(UserFormModal::class)
         ->call('openCreate')
         ->set('form.identification', '1020304050')
-        ->set('form.name', 'Ana')
-        ->set('form.lastname', 'Ruiz')
-        ->set('form.email', 'ana@example.com')
         ->set('form.role_id', (string) $role->id)
         ->call('save')
         ->assertHasNoErrors();

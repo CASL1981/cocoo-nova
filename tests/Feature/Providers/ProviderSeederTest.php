@@ -26,7 +26,8 @@ beforeEach(function (): void {
 it('carga todos los proveedores de la hoja, con COODESCOR y los básicos del sistema anterior', function (): void {
     $this->seed(ProviderSeeder::class);
 
-    $identifications = array_map(fn (array $row) => (string) $row['identificacion'], DatabaseWorkbook::rows('providers'));
+    // Un proveedor de ambos procesos va en dos filas (una por tipo_proveedor).
+    $identifications = array_values(array_unique(array_map(fn (array $row) => (string) $row['identificacion'], DatabaseWorkbook::rows('providers'))));
 
     expect(Provider::query()->whereIn('identification', $identifications)->count())->toBe(count($identifications))
         ->and(Provider::where('identification', '812001561')->exists())->toBeTrue()
@@ -78,7 +79,11 @@ it('no repite la carga al ejecutarse de nuevo', function (): void {
 
     expect(ProviderVersion::count())->toBe($versions)
         ->and(Provider::count())->toBe($providers)
-        ->and(ProviderVersion::whereYear('created_at', 2026)->count())->toBe(39);
+        // Una versión 2026 por proveedor con fecha de actualización 2026 (39 administrativos más los comerciales).
+        ->and(ProviderVersion::whereYear('created_at', 2026)->count())->toBe(count(array_unique(array_map(
+            fn (array $row) => (string) $row['identificacion'],
+            array_filter(DatabaseWorkbook::rows('providers'), fn (array $row) => DatabaseWorkbook::date($row['actualizacion_2026'] ?? null) !== null),
+        ))));
 });
 
 it('valida los accionistas con las reglas del formato y los reemplaza al volver a cargar', function (): void {
@@ -114,4 +119,25 @@ it('carga el cargo de cada contacto y deja la última fila cuando el rol se repi
         ->and($sgs['billing']->job_title)->toBe('SUPERVISOR DE OPERACIONES')
         // Sin cargo en el archivo: texto por defecto.
         ->and($contacts('900808189')['sales_representative']->job_title)->toBe(ProviderVersionContact::DEFAULT_JOB_TITLE);
+});
+
+it('crea la vinculación comercial de las filas con tipo de proveedor Comercial', function (): void {
+    $rows = array_filter(DatabaseWorkbook::rows('providers'), fn (array $row) => mb_strtolower(trim((string) $row['tipo_proveedor'])) === 'comercial');
+
+    if ($rows === []) {
+        $this->markTestSkipped('DB.xlsx aún no trae proveedores comerciales.');
+    }
+
+    $this->seed(ProviderSeeder::class);
+
+    foreach ($rows as $line => $row) {
+        $linkage = ProviderLinkage::query()->where('scope', ProviderScope::Commercial)
+            ->whereHas('provider', fn ($query) => $query->where('identification', (string) $row['identificacion']))->first();
+        $expected = mb_strtolower(trim((string) $row['estado_proveedor'])) === 'inactivo' ? ProviderLinkageStatus::Inactive : ProviderLinkageStatus::Active;
+
+        expect($linkage)->not->toBeNull("Fila {$line} sin vinculación comercial")
+            ->and($linkage->status)->toBe($expected)
+            ->and($linkage->commercial_segment)->toBe(trim((string) $row['segmento_comercial']) ?: null)
+            ->and($linkage->evaluation_criterion_id)->toBeNull();
+    }
 });

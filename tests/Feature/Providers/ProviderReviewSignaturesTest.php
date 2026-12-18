@@ -35,7 +35,7 @@ function reviewProvider(ProviderVersionStatus $status, bool $pep = false): Provi
 function reviewDirector(string $processName, ?HrCharacteristicOption $position = null): User
 {
     $user = userWith('commercial-providers-read');
-    $user->update(['position_id' => $position?->id]);
+    assignPosition($user, $position?->id);
     Process::where('name', $processName)->update(['director_id' => $user->id]);
 
     return $user->refresh();
@@ -50,7 +50,7 @@ function reviewSettings(array $values): void
 it('guarda el cargo de quien verifica y de quien aprueba', function (): void {
     $linkage = reviewProvider(ProviderVersionStatus::Verification);
     $verifier = userWith(['commercial-providers-read', 'commercial-providers-process']);
-    $verifier->update(['position_id' => $this->buyer->id]);
+    assignPosition($verifier, $this->buyer->id);
 
     Livewire::actingAs($verifier)
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
@@ -69,7 +69,7 @@ it('guarda el cargo de quien verifica y de quien aprueba', function (): void {
         ->and($version->approvals->first()->user_position)->toBe('Director Comercial y de Mercadeo');
 
     // El cargo queda en la firma aunque la persona cambie de cargo después.
-    $verifier->update(['position_id' => null]);
+    assignPosition($verifier, null);
     expect($version->fresh()->verified_position)->toBe('Coordinador de Compras');
 });
 
@@ -84,7 +84,7 @@ it('solo verifican los cargos configurados para el tipo de proveedor', function 
         ->set('restrictiveListsCheckedOn', now()->toDateString())->sign('verify')
         ->assertForbidden();
 
-    $withoutPosition->update(['position_id' => $this->buyer->id]);
+    assignPosition($withoutPosition, $this->buyer->id);
 
     Livewire::actingAs($withoutPosition->refresh())
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])
@@ -134,7 +134,7 @@ it('registra la firma física de Gerencia de un PEP sin bloquear la aprobación 
         ->assertForbidden();
 
     $clerk = userWith(['commercial-providers-read', 'commercial-providers-process']);
-    $clerk->update(['position_id' => $this->buyer->id]);
+    assignPosition($clerk, $this->buyer->id);
 
     Livewire::actingAs($clerk->refresh())
         ->test('shopping::pages.commercial-provider-show', ['linkage' => $linkage])

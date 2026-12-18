@@ -12,6 +12,7 @@ use App\Enums\ProviderLinkageStatus;
 use App\Enums\ProviderScope;
 use App\Enums\ProviderVersionStatus;
 use App\Enums\RiskLevel;
+use App\Settings\CompanySettings;
 use Carbon\CarbonImmutable;
 use Database\Factories\ProviderFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -186,12 +187,23 @@ final class Provider extends Model
     /**
      * Tiene algún FO-300-01 aprobado: el vigente, uno vencido o uno de años anteriores cargado del sistema
      * anterior (versión histórica). Una nueva solicitud de este proveedor es "Actualización de datos", no
-     * "Vinculación", y se le puede enviar el enlace para que la diligencie (2026-12-14).
+     * "Vinculación" (2026-12-14).
      */
     public function hasApprovedForm(): bool
     {
         return $this->current_version_id !== null
             || $this->versions()->where('status', ProviderVersionStatus::Approved)->exists();
+    }
+
+    /**
+     * Se le puede enviar el enlace para diligenciar y firmar el FO-300-01 sin usuario: si tiene un formato aprobado
+     * (actualización) o, con CompanySettings::provider_invitation_without_approved_form encendido (defecto,
+     * 2026-12-18), también sin él (su primer formato: vinculación). Las demás condiciones (permisos, regla anual,
+     * Borrador) las revisa ProviderLinkagePolicy::inviteProvider.
+     */
+    public function canReceiveFormLink(): bool
+    {
+        return app(CompanySettings::class)->provider_invitation_without_approved_form || $this->hasApprovedForm();
     }
 
     /**

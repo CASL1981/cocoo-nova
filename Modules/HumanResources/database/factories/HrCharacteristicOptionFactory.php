@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\HumanResources\Database\Factories;
 
+use App\Models\Process;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\HumanResources\App\Models\HrCharacteristic;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
@@ -33,5 +34,19 @@ final class HrCharacteristicOptionFactory extends Factory
             'parent_id' => null,
             'status' => 'active',
         ];
+    }
+
+    /**
+     * Cargo del organigrama: opción de la característica positions (se reutiliza si ya existe, porque su código es
+     * fijo) con un proceso nuevo.
+     */
+    public function position(): self
+    {
+        return $this->state(fn (): array => [
+            'hr_characteristic_id' => HrCharacteristic::query()->where('code', HrCharacteristic::POSITIONS_CODE)->value('id')
+                ?? HrCharacteristic::factory()->positions()->create()->id,
+            'name' => 'Cargo '.fake()->unique()->numerify('######'),
+            'process_id' => Process::factory(),
+        ]);
     }
 }

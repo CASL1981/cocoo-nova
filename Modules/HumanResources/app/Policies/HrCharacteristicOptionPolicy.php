@@ -7,6 +7,9 @@ namespace Modules\HumanResources\App\Policies;
 use App\Models\User;
 use App\Policies\Concerns\HasStandardModuleAbilities;
 use Illuminate\Database\Eloquent\Model;
+use Modules\HumanResources\App\Models\Contract;
+use Modules\HumanResources\App\Models\ContractNovelty;
+use Modules\HumanResources\App\Models\Employee;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 
 /**
@@ -39,10 +42,18 @@ final class HrCharacteristicOptionPolicy
         return $this->updatePermission($actor, $model) && $this->parentIsActive($model);
     }
 
-    /** @param HrCharacteristicOption $model */
+    /**
+     * Eliminar: con permiso, característica activa, sin cargos subordinados y sin empleados ni contratos con ese cargo
+     * (incluidos eliminados: el cargo se muestra en su hoja de vida y en el contrato); un cargo en uso solo se inactiva.
+     *
+     * @param  HrCharacteristicOption  $model
+     */
     public function delete(User $actor, Model $model): bool
     {
-        return $this->deletePermission($actor, $model) && $this->parentIsActive($model) && $model->children()->doesntExist();
+        return $this->deletePermission($actor, $model) && $this->parentIsActive($model) && $model->children()->doesntExist()
+            && ! Employee::withTrashed()->where('position_id', $model->id)->exists()
+            && ! Contract::withTrashed()->where('position_id', $model->id)->exists()
+            && ! ContractNovelty::withTrashed()->where('position_id', $model->id)->exists();
     }
 
     /** @param HrCharacteristicOption $model */

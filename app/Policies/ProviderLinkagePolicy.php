@@ -127,14 +127,15 @@ final class ProviderLinkagePolicy
     /**
      * Enviar, reenviar o anular el enlace del proveedor para la actualización anual (2026-12-11): permisos create y
      * update del scope (abrir la actualización y editar su Borrador), vinculación no eliminada y algún FO-300-01
-     * aprobado: vigente, vencido o histórico del sistema anterior (Provider::hasApprovedForm, ampliado el 2026-12-14).
+     * aprobado: vigente, vencido o histórico del sistema anterior (ampliado el 2026-12-14), o cualquier proveedor
+     * si Datos de la empresa lo permite (Provider::canReceiveFormLink, 2026-12-18).
      * Sin versión en trámite aplica la regla anual de startUpdate; con versión en trámite, debe estar en Borrador
      * (el enlace se puede reenviar mientras el usuario interno no la envíe a verificación).
      */
     public function inviteProvider(User $actor, ProviderLinkage $linkage): bool
     {
         if (! $this->allows($actor, $linkage->scope, 'create') || ! $this->allows($actor, $linkage->scope, 'update')
-            || $linkage->trashed() || ! $linkage->provider->hasApprovedForm()) {
+            || $linkage->trashed() || ! $linkage->provider->canReceiveFormLink()) {
             return false;
         }
 

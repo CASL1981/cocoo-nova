@@ -14,9 +14,22 @@ use Modules\HumanResources\App\Models\HrCharacteristicOption;
  * Proceso y jefe inmediato solo aplican a Cargos (en otras características se guardan vacíos).
  * El jefe inmediato es otro cargo de la misma característica y no puede ser el propio cargo
  * ni uno de sus subordinados.
+ *
+ * El proceso del cargo es el proceso de sus empleados y de sus usuarios (2026-12-16): si cambia, se sincronizan los
+ * usuarios de esos empleados y syncedUsers() dice cuántos cambiaron, para avisarlo en pantalla.
  */
 final class SaveHrCharacteristicOption
 {
+    private int $syncedUsers = 0;
+
+    public function __construct(private readonly SyncEmployeeUser $sync = new SyncEmployeeUser) {}
+
+    /** Usuarios del sistema actualizados por el último guardado (cambio de proceso del cargo). */
+    public function syncedUsers(): int
+    {
+        return $this->syncedUsers;
+    }
+
     /** @param array<string, mixed> $data */
     public function execute(array $data, ?HrCharacteristicOption $option = null): HrCharacteristicOption
     {
@@ -40,7 +53,11 @@ final class SaveHrCharacteristicOption
             }
         }
 
-        $option->fill($data)->save();
+        $option->fill($data);
+        $processChanged = $option->exists && $option->isDirty('process_id');
+        $option->save();
+
+        $this->syncedUsers = $processChanged ? $this->sync->forPosition($option->id) : 0;
 
         return $option;
     }

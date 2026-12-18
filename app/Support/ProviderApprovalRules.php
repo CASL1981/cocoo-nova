@@ -126,13 +126,14 @@ final class ProviderApprovalRules
      * El usuario puede verificar proveedores de ese tipo según su cargo (el permiso se revisa aparte).
      * Sin cargos configurados para el tipo no hay restricción por cargo.
      *
-     * Un usuario sin cargo (position_id null → 0) no pasa si hay cargos configurados.
+     * El cargo es el del empleado enlazado al usuario; un usuario sin empleado (sin cargo) no pasa si hay cargos
+     * configurados.
      */
     public function canVerifyByPosition(User $user, ProviderScope $scope): bool
     {
         $positions = $this->settings->verifierPositions($scope);
 
-        return $positions === [] || in_array((int) $user->position_id, $positions, true);
+        return $positions === [] || in_array((int) $user->positionId(), $positions, true);
     }
 
     /** La versión necesita la aprobación de Gerencia en el sistema (PEP con el modo "en el sistema"). */

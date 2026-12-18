@@ -102,6 +102,10 @@ final class MenuCatalog
             'label' => 'Reemplazo de director', 'path' => ['Configuración', 'Datos generales'], 'route' => 'process-substitutions.index',
             'icon' => 'bi-arrow-left-right', 'can' => ['viewAny', ProcessSubstitution::class], 'keywords' => ['vacaciones', 'encargo'],
         ],
+        'business-rules' => [
+            'label' => 'Reglas de negocio', 'path' => ['Configuración'], 'route' => 'business-rules.index',
+            'icon' => 'bi-sliders', 'can' => 'view-business-rules', 'keywords' => ['parámetros', 'aprobadores', 'verificadores', 'fo-300-01', 'permisos', 'configuración'],
+        ],
         'company-settings' => [
             'label' => 'Datos de la empresa', 'path' => ['Configuración', 'Datos generales'], 'route' => 'company-settings.index',
             'icon' => 'bi-building-gear', 'can' => 'company-settings-read', 'keywords' => ['configuración', 'smmlv', 'cumplimiento'],
@@ -236,6 +240,18 @@ final class MenuCatalog
             'label' => 'Terceros PEP', 'path' => ['Reportes', 'Cumplimiento'], 'route' => 'provider-reports.pep',
             'icon' => 'bi-shield-exclamation', 'can' => 'view-provider-pep-report',
             'keywords' => ['pep', 'personas expuestas', 'políticamente', 'cumplimiento', 'sagrilaft', 'reporte'],
+        ],
+        'employees' => [
+            'label' => 'Empleados', 'path' => ['Talento Humano'], 'route' => 'employees.index', 'icon' => 'bi-people',
+            'can' => 'employees-read', 'keywords' => ['empleado', 'trabajador', 'colaborador', 'personal', 'hoja de vida', 'talento humano'],
+        ],
+        'employee-contracts' => [
+            'label' => 'Contratos', 'path' => ['Talento Humano'], 'route' => 'employee-contracts.index', 'icon' => 'bi-file-earmark-text',
+            'can' => 'employee-contracts-read', 'keywords' => ['contrato', 'contratación', 'término fijo', 'indefinido', 'obra o labor', 'retiro'],
+        ],
+        'evaluation-levels' => [
+            'label' => 'Niveles de evaluación', 'path' => ['Talento Humano'], 'route' => 'evaluation-levels.index', 'icon' => 'bi-sliders',
+            'can' => 'evaluation-levels-read', 'keywords' => ['evaluación', 'desempeño', 'interpretación', 'calificación', 'rangos'],
         ],
         'hr-characteristics' => [
             'label' => 'Características', 'path' => ['Talento Humano'], 'route' => 'hr-characteristics.index', 'icon' => 'bi-person-vcard',

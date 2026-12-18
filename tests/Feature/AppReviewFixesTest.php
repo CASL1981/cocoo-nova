@@ -22,11 +22,11 @@ it('editar un usuario desde Usuarios conserva su foto de perfil', function (): v
     Livewire::actingAs(actingAsAdmin())
         ->test(UserFormModal::class)
         ->call('openEdit', $user->id)
-        ->set('form.name', 'Ana María')
+        ->set('form.can_request_supplies', '1')
         ->call('save')
         ->assertHasNoErrors();
 
-    expect($user->fresh())->name->toBe('Ana María')->profile_photo_path->toBe('profile-photos/ana.jpg');
+    expect($user->fresh())->can_request_supplies->toBeTrue()->profile_photo_path->toBe('profile-photos/ana.jpg');
 });
 
 it('un director inactivo no aprueba ni se muestra como aprobador', function (): void {

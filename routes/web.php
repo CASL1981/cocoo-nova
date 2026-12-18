@@ -79,6 +79,10 @@ Route::middleware(['auth', 'ensure.active'])->group(function () {
             Route::livewire('/', 'pages::holiday-index')->name('index');
         });
 
+        // Resumen de reglas de negocio (solo consulta): sin module.permission, la página autoriza con el Gate
+        // view-business-rules (solo rol Administrador).
+        Route::livewire('/business-rules', 'pages::business-rules')->name('business-rules.index');
+
         Route::middleware('module.permission')->prefix('company-settings')->name('company-settings.')->group(function () {
             Route::livewire('/', 'pages::company-settings')->name('index');
         });

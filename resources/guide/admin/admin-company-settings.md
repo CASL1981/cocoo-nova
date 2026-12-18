@@ -1,4 +1,4 @@
-**Datos de la empresa** guarda la información general que el sistema usa en formatos, PDF y correos, por ejemplo el FO-300-01 o la orden de compra. También guarda los valores que controlan cuándo se exige el FO-300-01, quiénes son los oficiales de cumplimiento (principal y suplente), quién verifica a los proveedores y cómo aprueba la Gerencia a los proveedores PEP. Entra por **Configuración → Datos Generales → Datos de la empresa** en el menú lateral.
+**Datos de la empresa** guarda la información general que el sistema usa en formatos, PDF y correos, por ejemplo el FO-300-01, la orden de compra o los contratos de trabajo. También guarda los valores que controlan cuándo se exige el FO-300-01, quiénes son los oficiales de cumplimiento (principal y suplente), quién verifica a los proveedores y cómo aprueba la Gerencia a los proveedores PEP. Entra por **Configuración → Datos Generales → Datos de la empresa** en el menú lateral.
 
 ## Consultar los datos
 
@@ -8,10 +8,11 @@ La ficha muestra estas secciones:
 
 - **Identificación:** razón social, NIT y logo.
 - **Contacto:** dirección, ciudad, teléfono, correo y sitio web.
+- **Representante legal** (4): nombre, cédula, lugar de expedición y cargo de quien firma los [contratos de trabajo](guide:hr-contracts) como empleador.
 - **Cumplimiento** (2): el oficial de cumplimiento principal y su suplente.
 - **Órdenes de compra:** el sitio y el tiempo de entrega que traen por defecto las órdenes de compra (se pueden cambiar en cada orden). Si el sitio está vacío, se usa la dirección y ciudad de la empresa.
 - **Proveedores (FO-300-01)** (3): el SMMLV del año en curso y el tope calculado.
-- **Revisión del FO-300-01:** cómo aprueba la Gerencia a los PEP y qué cargos verifican cada tipo de proveedor.
+- **Revisión del FO-300-01:** cómo aprueba la Gerencia a los PEP, qué cargos verifican cada tipo de proveedor y a quién se le puede enviar el enlace del proveedor.
 
 El botón **Editar** (1) solo aparece si tu rol tiene el permiso **Editar** en Datos de la empresa.
 
@@ -31,7 +32,11 @@ El botón **Editar** (1) solo aparece si tu rol tiene el permiso **Editar** en D
 
 Debajo, en la misma sección, está el **Oficial de cumplimiento suplente**: se elige igual y debe ser una persona distinta del principal.
 
-La sección **Contacto** (dirección, ciudad, teléfono, correo y sitio web) es opcional.
+La sección **Contacto** (dirección, ciudad, teléfono, correo y sitio web) es opcional. La **ciudad** es también la ciudad donde se firman los contratos de trabajo.
+
+La sección **Representante legal** guarda el nombre, la cédula, el lugar de expedición y el cargo (por defecto «Gerente») que salen en los contratos de trabajo. Si cambia el representante legal, actualízalo aquí: los PDF que se descarguen desde ese momento salen con la persona nueva. Si falta, los contratos dejan esos datos en blanco y [Reglas de negocio](guide:admin-business-rules) lo avisa.
+
+> **Consejo:** el contrato de trabajo imprime el NIT con su dígito de verificación; si lo guardaste sin él, el sistema lo calcula.
 
 Al final del formulario está la sección **Revisión del FO-300-01**:
 
@@ -40,8 +45,9 @@ Al final del formulario está la sección **Revisión del FO-300-01**:
 1. **Aprobación de Gerencia (PEP):** **En físico** (por defecto) o **En el sistema**. En físico, quien procesa proveedores registra la fecha en que la Gerencia firmó el formato impreso, y ese registro no bloquea la aprobación del director. En el sistema, el director de Gerencia debe pulsar **Aprobar como Gerencia** para que el PEP quede aprobado.
 2. **Cargos que verifican proveedores administrativos:** marca los cargos que pueden pulsar **Verificar**. Además del cargo, la persona necesita el permiso de procesar proveedores administrativos.
 3. **Cargos que verifican proveedores comerciales:** lo mismo para los proveedores comerciales.
+4. **Enviar el enlace del FO-300-01 también a proveedores sin un formato aprobado:** encendido (por defecto), puedes enviarle el [enlace del proveedor](guide:providers-portal) a un proveedor que nunca ha tenido un FO-300-01 aprobado, para que diligencie y firme él mismo su primer formato. Apagado, el enlace solo sirve para actualizar un formato ya aprobado y el primer formato lo diligencia el usuario interno.
 
-> **Importante:** si no marcas ningún cargo para un tipo de proveedor, verifica cualquiera con el permiso de procesar. El cargo de cada persona se asigna en [Usuarios](guide:admin-users) y los cargos se mantienen en [Características y cargos](guide:hr-characteristics).
+> **Importante:** si no marcas ningún cargo para un tipo de proveedor, verifica cualquiera con el permiso de procesar. El cargo de cada persona se asigna en [Empleados](guide:hr-employees) y los cargos se mantienen en [Características y cargos](guide:hr-characteristics).
 
 ## El tope del FO-300-01
 

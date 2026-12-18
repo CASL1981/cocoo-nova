@@ -501,8 +501,8 @@ it('genera las capturas de la verificación y aprobación', function (): void {
     $admin = providersGuideAdmin();
     $other = User::factory()->create(['name' => 'SANDRA MILENA', 'lastname' => 'RÍOS CANO']);
     test()->seed(PositionSeeder::class);
-    $other->update(['position_id' => HrCharacteristicOption::where('name', 'Auxiliar Administrativo')->value('id')]);
-    $admin->update(['position_id' => HrCharacteristicOption::where('name', 'Director Administrativo')->value('id')]);
+    assignPosition($other, (int) HrCharacteristicOption::where('name', 'Auxiliar Administrativo')->value('id'));
+    assignPosition($admin, (int) HrCharacteristicOption::where('name', 'Director Administrativo')->value('id'));
     $signed = ['submitted_position' => 'Auxiliar Administrativo', 'verified_position' => 'Auxiliar Administrativo'];
 
     $inVerification = providersGuideWithForm($catalogs, ['identification' => '900222333', 'name' => 'PAPELERÍA Y TINTAS DEL CARIBE S.A.S.'],

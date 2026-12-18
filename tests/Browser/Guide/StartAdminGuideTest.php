@@ -28,6 +28,9 @@ use App\Settings\CompanySettings;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Database\Seeders\ProcessSeeder;
 use Database\Seeders\ProviderVerifierSeeder;
+use Modules\HumanResources\App\Models\Employee;
+use Modules\HumanResources\App\Models\HrCharacteristicOption;
+use Modules\HumanResources\Database\Seeders\EvaluationLevelSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 use Modules\Pharmacy\App\Models\StockOut;
 
@@ -408,18 +411,23 @@ it('genera las capturas de usuarios', function (): void {
         ['#data-table-page tbody tr.table-warning td:nth-child(2)', '6'],
     ], '#page_layout .card');
 
+    // Todo usuario es un empleado: la empleada ficticia existe antes de crear su usuario.
+    $position = HrCharacteristicOption::factory()->position()->create([
+        'name' => 'Auxiliar Servicio Farmacéutico', 'process_id' => Process::named('Administrativo')?->id,
+    ]);
+    Employee::factory()->create([
+        'identification' => '1067554433', 'first_name' => 'VALENTINA', 'last_name' => 'MEJÍA CASTRO',
+        'email' => 'valentina.mejia@empresa.test', 'position_id' => $position->id, 'service_point_id' => $centro,
+    ]);
+    Employee::factory()->forUser(User::where('email', 'andres.perez@empresa.test')->firstOrFail())
+        ->create(['position_id' => $position->id, 'service_point_id' => $centro]);
+
     startGuideClick($page, '[aria-label="Agregar"]');
-    $page->type('#form-identification', '1067554433')
-        ->type('#form-email', 'valentina.mejia@empresa.test')
-        ->type('#form-name', 'Valentina')
-        ->type('#form-lastname', 'Mejía Castro')
-        ->select('#form-service_point_id', (string) $centro)
-        ->select('#role_id', (string) $pharmacist->id)
-        ->wait(0.8);
+    $page->type('#form-identification', '1067554433')->wait(1.5);
+    $page->select('#role_id', (string) $pharmacist->id)->wait(0.8);
 
     guideShot($page, 'admin-users/02-create', [
-        ['#form-identification', '1'], ['#form-email', '2'], ['#form-service_point_id', '3'], ['#role_id', '4'],
-        ['#process_id', '5'], ['#position_id', '6'], ['#status', '7'], ['#can_request_supplies', '8'],
+        ['#form-identification', '1'], ['#user-employee-data', '2'], ['#role_id', '3'], ['#status', '4'], ['#can_request_supplies', '5'],
     ], '.app-modal.show .modal-content');
 
     $page->script("document.querySelector('.app-modal.show .btn-close').click()");
@@ -582,6 +590,8 @@ it('genera las capturas de los datos de la empresa', function (): void {
         'email' => 'contacto@empresa.test', 'website' => 'https://www.empresa.test',
         'compliance_officer_id' => $officer->id, 'compliance_alternate_officer_id' => $alternate->id, 'minimum_wages' => ['2025' => 1423500, '2026' => 1750905],
         'provider_form_wage_multiplier' => 2,
+        'legal_representative_name' => 'LAURA PATRICIA NIETO RÍOS', 'legal_representative_identification' => '30.111.222',
+        'legal_representative_expedition_place' => 'Montería', 'legal_representative_title' => 'Gerente',
     ])->save();
 
     $this->seed([PositionSeeder::class, ProviderVerifierSeeder::class]);
@@ -592,6 +602,7 @@ it('genera las capturas de los datos de la empresa', function (): void {
         ['.document-header-actions .btn', '1'],
         ['.document-section:has(.bi-shield-check)', '2'],
         ['.document-section:has(.bi-cash-coin)', '3'],
+        ['.document-section:has(.bi-person-badge)', '4'],
     ], '.document-header');
 
     startGuideClick($page, '.document-header-actions .btn');
@@ -608,7 +619,30 @@ it('genera las capturas de los datos de la empresa', function (): void {
     $page->wait(0.8);
     guideShot($page, 'admin-company-settings/03-review', [
         ['#company-management-approval', '1'], ['#company-verifiers-administrative', '2'], ['#company-verifiers-commercial', '3'],
+        ['.app-modal.show .form-check:has(#company-invitation-without-form)', '4'],
     ], '.app-modal.show .form-section:has(#company-management-approval)');
+});
+
+it('genera las capturas de las reglas de negocio', function (): void {
+    $this->actingAs(startGuideAdmin());
+    $this->seed([PositionSeeder::class, ProviderVerifierSeeder::class, EvaluationLevelSeeder::class]);
+
+    $director = startGuideUser(['name' => 'Carlos', 'lastname' => 'Ruiz Doria', 'email' => 'carlos.ruiz@empresa.test', 'identification' => '78123456']);
+    Process::named('Administrativo')?->update(['director_id' => $director->id]);
+    $officer = startGuideUser(['name' => 'Diana', 'lastname' => 'Rojas Arango', 'email' => 'diana.rojas@empresa.test', 'identification' => '1064321987']);
+    app(CompanySettings::class)->fill(['compliance_officer_id' => $officer->id, 'minimum_wages' => [(string) now()->year => 1750905]])->save();
+
+    $verifierPosition = HrCharacteristicOption::where('name', 'Analista de Contratación')->value('id');
+    $verifier = startGuideUser(['name' => 'Laura', 'lastname' => 'Gómez Pérez', 'email' => 'laura.gomez@empresa.test', 'identification' => '1064777888'])
+        ->givePermissionTo('administrative-providers-process');
+    assignPosition($verifier, $verifierPosition ? (int) $verifierPosition : null);
+
+    $page = visit('/business-rules')->resize(1600, 1200);
+    $page->wait(1.5);
+
+    guideShot($page, 'admin-business-rules/01-overview', [
+        ['#business-rules-alerts', '1'], ['#business-rules-providers', '2'], ['#business-rules-providers .card-header .btn', '3'],
+    ], '#page_layout');
 });
 
 it('genera las capturas de la ubicación geográfica', function (): void {

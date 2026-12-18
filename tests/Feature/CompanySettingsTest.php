@@ -111,6 +111,25 @@ it('guarda el oficial de cumplimiento suplente, distinto del principal', functio
     expect(app(CompanySettings::class)->refresh()->complianceOfficerIds())->toBe([$principal->id, $alternate->id]);
 });
 
+it('apaga y enciende el enlace del FO-300-01 para proveedores sin formato aprobado', function (): void {
+    expect(app(CompanySettings::class)->provider_invitation_without_approved_form)->toBeTrue();
+
+    $page = Livewire::actingAs(userWith(['company-settings-read', 'company-settings-update']))
+        ->test('pages::company-settings')
+        ->assertSee('También a proveedores sin FO-300-01 aprobado')
+        ->call('openEdit')
+        ->set('form.provider_invitation_without_approved_form', false)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSee('Solo para actualizar un FO-300-01 aprobado');
+
+    expect(app(CompanySettings::class)->refresh()->provider_invitation_without_approved_form)->toBeFalse();
+
+    $page->call('openEdit')->set('form.provider_invitation_without_approved_form', true)->call('save')->assertHasNoErrors();
+
+    expect(app(CompanySettings::class)->refresh()->provider_invitation_without_approved_form)->toBeTrue();
+});
+
 it('siembra el contacto de la empresa y el oficial de cumplimiento principal', function (): void {
     $officer = User::factory()->create(['identification' => '1000000004']);
 

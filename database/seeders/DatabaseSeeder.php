@@ -6,6 +6,7 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\Administrative\Database\Seeders\AdministrativeDatabaseSeeder;
 use Modules\Administrative\Database\Seeders\EvaluationCriterionSeeder;
+use Modules\HumanResources\Database\Seeders\EmployeeSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
 
@@ -47,6 +48,9 @@ class DatabaseSeeder extends Seeder
         // Datos reales desde database/DB.xlsx (una hoja por tabla). Aquí la hoja users; productos,
         // proveedores y artículos se cargan más abajo con sus propios seeders.
         $this->call(UserSeeder::class);
+
+        // Empleados (hoja hr_employees, si existe) y el cargo de cada usuario: el cargo vive en el empleado enlazado.
+        $this->call(EmployeeSeeder::class);
 
         // Directores de cada proceso y reemplazos (hojas processes y process_substitutions): revisan requisiciones.
         $this->call(ProcessDirectorSeeder::class);

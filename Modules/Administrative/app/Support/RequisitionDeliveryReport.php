@@ -50,7 +50,7 @@ final class RequisitionDeliveryReport
     {
         $requisitions = Requisition::query()->where('period_id', $period->id)
             ->with([
-                'user:id,name,lastname,identification,position_id', 'user.position:id,name',
+                'user:id,name,lastname,identification', 'user.employee:id,user_id,position_id', 'user.employee.position:id,name',
                 'process:id,name', 'servicePoint:id,code,name',
                 'items:id,requisition_id,requested_quantity,approved_quantity,delivered_quantity,not_delivered_quantity',
                 'deliveries:id,requisition_id,delivered_on,received_at,received_by,received_on_behalf,receipt_issue',
@@ -141,7 +141,7 @@ final class RequisitionDeliveryReport
             'user_id' => (int) $user?->id,
             'employee' => $user?->fullName() ?? 'Usuario eliminado',
             'identification' => (string) $user?->identification,
-            'position' => (string) $user?->position?->name,
+            'position' => (string) $user?->employee?->position?->name,
             'process' => (string) $process,
             'service_point' => $servicePoint === null ? '' : trim($servicePoint->code.' · '.$servicePoint->name),
         ];

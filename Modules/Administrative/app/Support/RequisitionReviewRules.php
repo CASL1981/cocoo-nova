@@ -120,7 +120,8 @@ final class RequisitionReviewRules
         return User::query()
             ->permission(PermissionCatalog::permissionName('supply-periods', 'process'))
             ->where('status', UserStatus::Active)
-            ->when($positions !== [], fn ($query) => $query->whereIn('position_id', $positions))
+            // El cargo es el del empleado enlazado (hr_employees.user_id): un usuario sin empleado no tiene cargo.
+            ->when($positions !== [], fn ($query) => $query->whereHas('employee', fn ($employee) => $employee->whereIn('position_id', $positions)))
             ->get();
     }
 
@@ -131,7 +132,7 @@ final class RequisitionReviewRules
 
         return $user->status === UserStatus::Active
             && $user->can(PermissionCatalog::permissionName('supply-periods', 'process'))
-            && ($positions === [] || in_array($user->position_id, $positions, true));
+            && ($positions === [] || in_array($user->positionId(), $positions, true));
     }
 
     /**

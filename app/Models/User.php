@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -19,7 +20,7 @@ use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Mattiverse\Userstamps\Traits\Userstamps;
-use Modules\HumanResources\App\Models\HrCharacteristicOption;
+use Modules\HumanResources\App\Models\Employee;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -29,8 +30,8 @@ use Spatie\Permission\Traits\HasRoles;
  * - Rol: users.role_id es el rol primario que muestra la interfaz; UserObserver lo sincroniza con
  *   model_has_roles de Spatie, que es lo que deciden los permisos.
  * - Sede (service_point_id): limita lo que ve y hace en Farmacia, salvo Oficina Principal (worksAtHeadquarters()).
- * - Proceso (process_id) y cargo (position_id): definen quién revisa sus requisiciones y el cargo que se
- *   copia en las firmas electrónicas.
+ * - Proceso (process_id): define quién revisa sus requisiciones. El cargo NO está en el usuario: es el de su
+ *   empleado de Talento Humano (employee(), positionName()) y se copia en las firmas electrónicas.
  * - can_request_supplies: puede hacer requisiciones (no es permiso de rol).
  * - dashboard_shortcuts: claves de MenuCatalog elegidas en Mi cuenta → Accesos directos; null = las por
  *   defecto (DashboardShortcuts::DEFAULT_KEYS).
@@ -45,7 +46,6 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int|null $role_id
  * @property int|null $service_point_id
  * @property int|null $process_id
- * @property int|null $position_id
  * @property bool $can_request_supplies
  * @property list<string>|null $dashboard_shortcuts
  * @property list<string>|null $mail_opt_outs
@@ -58,7 +58,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['identification', 'name', 'lastname', 'process_id', 'position_id', 'can_request_supplies', 'email', 'status', 'role_id', 'service_point_id', 'pending_service_point_id', 'dashboard_shortcuts', 'password', 'profile_photo_path'])]
+#[Fillable(['identification', 'name', 'lastname', 'process_id', 'can_request_supplies', 'email', 'status', 'role_id', 'service_point_id', 'pending_service_point_id', 'dashboard_shortcuts', 'password', 'profile_photo_path'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements PasskeyUser
 {
@@ -155,22 +155,32 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * Cargo del usuario (Talento Humano → Cargos). Incluye cargos eliminados para mostrarlos.
+     * Empleado de Talento Humano enlazado al usuario (opcional). De él sale el cargo del usuario (decisión del
+     * 2026-12-15: solo el cargo pasó al empleado; proceso y sede siguen en el usuario).
      *
-     * @return BelongsTo<HrCharacteristicOption, $this>
+     * @return HasOne<Employee, $this>
      */
-    public function position(): BelongsTo
+    public function employee(): HasOne
     {
-        return $this->belongsTo(HrCharacteristicOption::class, 'position_id')->withTrashed();
+        return $this->hasOne(Employee::class);
     }
 
     /**
-     * Nombre del cargo para las firmas (consulta el cargo si no está cargado); null si no tiene cargo.
+     * Id del cargo del usuario (el de su empleado); null sin empleado. Lo usan las reglas por cargo (verificadores
+     * del FO-300-01, gestores de requisiciones).
+     */
+    public function positionId(): ?int
+    {
+        return $this->loadMissing('employee')->employee?->position_id;
+    }
+
+    /**
+     * Nombre del cargo para las firmas (el del empleado enlazado); null si no tiene empleado.
      * Incluye cargos eliminados: una firma conserva el cargo que el usuario tenía.
      */
     public function positionName(): ?string
     {
-        return $this->position_id === null ? null : $this->loadMissing('position')->position?->name;
+        return $this->loadMissing('employee.position')->employee?->position?->name;
     }
 
     /**

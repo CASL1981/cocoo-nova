@@ -8,6 +8,7 @@ use Database\Seeders\AllModulePermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Livewire\Features\SupportTesting\Testable;
+use Modules\HumanResources\App\Models\Employee;
 use Tests\TestCase;
 
 /*
@@ -166,4 +167,23 @@ function guideShot(object $page, string $image, array $marks = [], ?string $elem
 function userWith(string|array $permissions = []): User
 {
     return User::factory()->create()->givePermissionTo($permissions);
+}
+
+/**
+ * Da (o quita, con null) un cargo al usuario. El cargo vive en su empleado de Talento Humano (decisión del
+ * 2026-12-15): crea el empleado enlazado si no existe. Devuelve el usuario sin relaciones en caché.
+ */
+function assignPosition(User $user, ?int $positionId): User
+{
+    $employee = Employee::withTrashed()->where('user_id', $user->id)->first();
+
+    if ($positionId === null) {
+        $employee?->forceDelete();
+    } elseif ($employee !== null) {
+        $employee->update(['position_id' => $positionId]);
+    } else {
+        Employee::factory()->forUser($user)->create(['position_id' => $positionId]);
+    }
+
+    return $user->refresh()->unsetRelation('employee');
 }

@@ -253,9 +253,9 @@ it('avisa al director al enviar, al empleado al revisar y una sola vez el plazo 
 it('sin director, avisa a los gestores configurados por cargo', function (): void {
     Notification::fake();
     $this->process->update(['director_id' => null]);
-    $position = HrCharacteristicOption::factory()->create();
+    $position = HrCharacteristicOption::factory()->position()->create();
     $secretary = userWith(['supply-periods-process']);
-    $secretary->update(['position_id' => $position->id]);
+    assignPosition($secretary, $position->id);
     $other = userWith(['supply-periods-process']);
     app(AdministrativeSettings::class)->fill(['manager_positions' => [$position->id]])->save();
 

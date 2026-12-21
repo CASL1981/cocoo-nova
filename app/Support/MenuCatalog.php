@@ -54,6 +54,10 @@ final class MenuCatalog
             'label' => 'Indicadores Farmacia', 'path' => ['Home', 'Indicadores'], 'route' => 'indicators.pharmacy', 'icon' => 'bi-capsule',
             'can' => 'view-pharmacy-indicators', 'keywords' => ['kpi', 'tablero', 'pendientes', 'envíos', 'agotados', 'productos nuevos'],
         ],
+        'indicators-human-resources' => [
+            'label' => 'Indicadores Talento Humano', 'path' => ['Home', 'Indicadores'], 'route' => 'indicators.human-resources', 'icon' => 'bi-people',
+            'can' => 'view-hr-indicators', 'keywords' => ['kpi', 'tablero', 'empleados', 'rotación', 'contratos', 'evaluaciones', 'cumpleaños', 'planta'],
+        ],
         'profile' => [
             'label' => 'Perfil', 'path' => ['Mi cuenta'], 'route' => 'profile.edit', 'icon' => 'bi-person-circle',
             'can' => null, 'keywords' => ['foto', 'nombre', 'sede preferida'],

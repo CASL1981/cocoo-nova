@@ -2,7 +2,11 @@ Este tema explica cómo entrar a Cocoo Nova, cambiar la clave temporal, moverte 
 
 ## Iniciar sesión
 
-1. Abre la dirección de Cocoo Nova en tu navegador.
+Al abrir la dirección de Cocoo Nova en tu navegador aparece la página de bienvenida, con los procesos del sistema y los datos de contacto de la empresa. Pulsa **Ingresar** (1). Si ya tienes la sesión abierta, el botón dice **Ir al inicio**.
+
+![Página de bienvenida con el botón Ingresar (1)](images/getting-started/00-welcome.png)
+
+1. En la pantalla de ingreso, revisa que estás en la dirección de Cocoo Nova.
 2. Escribe en **Correo electrónico** el correo con el que te registró el administrador.
 3. Escribe tu **Contraseña**.
 4. Pulsa **Iniciar Sesión**.

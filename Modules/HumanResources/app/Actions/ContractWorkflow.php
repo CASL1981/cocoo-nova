@@ -23,6 +23,8 @@ use Modules\HumanResources\App\Models\HrCharacteristicOption;
  *   se firmó aunque el empleado o el cargo cambien después.
  * - Término fijo: fecha de terminación obligatoria, posterior al ingreso y antes de cumplir un año (la plantilla es
  *   "a término fijo inferior a un año"), y período de prueba obligatorio. Los demás tipos no guardan terminación.
+ * - Término fijo: las labores para las que se contrata (funciones del cargo, editables) salen en su PDF; los demás
+ *   tipos no las guardan.
  * - Obra o labor: labor contratada obligatoria (sale en el PDF); los demás tipos no la guardan.
  * - Solo se edita un contrato activo; terminar pide fecha (≥ ingreso) y motivo; reabrir exige el empleado activo sin
  *   otro contrato activo.
@@ -163,6 +165,7 @@ final class ContractWorkflow
             }
         } else {
             $contract->end_date = null;
+            $contract->functions = null;
         }
 
         if ($contract->contract_type === ContractType::WorkLabor) {

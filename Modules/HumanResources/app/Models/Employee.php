@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 use Mattiverse\Userstamps\Traits\Userstamps;
 use Modules\HumanResources\App\Actions\SyncEmployeeUser;
 use Modules\HumanResources\App\Enums\BloodType;
@@ -46,6 +47,7 @@ use Modules\HumanResources\Database\Factories\EmployeeFactory;
  * @property string|null $housing_type Texto de la opción de hr_housing_type.
  * @property string|null $address
  * @property string|null $neighborhood
+ * @property string|null $photo_path Foto en el disco privado; solo la asigna SaveEmployeePhoto.
  * @property int|null $stratum
  * @property string|null $mobile_phone
  * @property string|null $emergency_phone
@@ -78,6 +80,21 @@ final class Employee extends Model implements HasToggleableStatus
 
     /** Grupos de población especial de los datos demográficos (dato sensible, population_groups). */
     public const POPULATION_GROUP_CODE = 'hr_population_group';
+
+    /** Carpeta de las fotos en el disco privado (local): no tienen URL pública (decisión del 2026-12-21). */
+    public const PHOTO_DIRECTORY = 'human-resources/employees';
+
+    /** Foto como data URI para el formulario y el PDF (sin URL pública), o null si no tiene o el archivo falta. */
+    public function photoDataUri(): ?string
+    {
+        $disk = Storage::disk('local');
+
+        if ($this->photo_path === null || ! $disk->exists($this->photo_path)) {
+            return null;
+        }
+
+        return 'data:'.$disk->mimeType($this->photo_path).';base64,'.base64_encode((string) $disk->get($this->photo_path));
+    }
 
     protected $table = 'hr_employees';
 

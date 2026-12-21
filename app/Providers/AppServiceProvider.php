@@ -54,6 +54,8 @@ class AppServiceProvider extends ServiceProvider
         // desde la matriz de Roles.
         Gate::define('view-business-rules', fn (User $user): bool => $user->hasRole(Role::ADMINISTRATOR));
         Gate::define('view-pharmacy-indicators', fn (User $user): bool => $user->canAny(['pendings-read', 'inventory-balances-read', 'new-products-read', 'stock-outs-read']));
+        // Talento Humano (2026-12-21): lectura de empleados, contratos o evaluaciones; dentro, cada bloque con su permiso.
+        Gate::define('view-hr-indicators', fn (User $user): bool => $user->canAny(['employees-read', 'employee-contracts-read', 'employee-evaluations-read']));
 
         // 191 caracteres: con utf8mb4 (4 bytes por carácter) 191 × 4 = 764 bytes, bajo el límite
         // de 767 bytes de índice de MySQL antiguos; evita errores en columnas string con unique().

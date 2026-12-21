@@ -22,6 +22,7 @@ Los botones de editar, duplicar, eliminar, activar o inactivar, restaurar, audit
 1. **Nombre** del cargo, único dentro de Cargos.
 2. **Proceso (dirección)** al que pertenece. Es obligatorio en los cargos.
 3. **Jefe inmediato:** opcional. Solo lista los cargos activos.
+4. **Funciones del cargo:** opcional. Escribe una función por línea, por ejemplo «1. Generar órdenes de compra». Se proponen como «Labores para las cuales ha sido contratado» en los [contratos a término fijo](guide:hr-contracts).
 
 > **Regla:** un cargo no puede reportarse a sí mismo ni a uno de sus subordinados. Un cargo con cargos que le reportan no se puede eliminar: primero cambia su jefe inmediato en esos cargos.
 

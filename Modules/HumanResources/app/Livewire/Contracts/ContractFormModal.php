@@ -112,6 +112,19 @@ final class ContractFormModal extends Component
         }
     }
 
+    /**
+     * Al cambiar el cargo se proponen sus funciones si las labores siguen vacías o iguales a las del cargo anterior
+     * (no se pisa lo que el usuario ya ajustó).
+     */
+    public function updatingFormPositionId(mixed $value): void
+    {
+        $previous = ContractForm::positionFunctions($this->form->position_id === '' ? null : (int) $this->form->position_id);
+
+        if (trim($this->form->functions) === '' || trim($this->form->functions) === trim($previous)) {
+            $this->form->functions = ContractForm::positionFunctions(is_numeric($value) ? (int) $value : null);
+        }
+    }
+
     /** Al cambiar el departamento se limpia la ciudad (el select dependiente se recrea solo). */
     public function updatedFormDepartmentId(): void
     {

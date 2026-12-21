@@ -43,7 +43,14 @@ trait HasColumnFilters
     /** Botón "Limpiar": devuelve todos los filtros declarados en columns() a su valor inicial. */
     public function resetFilters(): void
     {
-        $this->reset(array_values(array_filter(array_column($this->columns(), 'filter'))));
+        $filters = array_values(array_filter(array_column($this->columns(), 'filter')));
+
+        // reset([]) de Livewire reinicia TODAS las propiedades (también ids #[Locked] como el contrato de las
+        // novedades): un listado sin filtros solo vuelve a la primera página.
+        if ($filters !== []) {
+            $this->reset($filters);
+        }
+
         $this->resetPage();
         $this->clearSelectionIfSelectable();
     }

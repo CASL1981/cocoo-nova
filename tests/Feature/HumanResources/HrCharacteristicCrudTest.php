@@ -71,12 +71,14 @@ it('crea un cargo con proceso y jefe inmediato en la característica Cargos', fu
         ->assertHasErrors(['form.process_id'])
         ->set('form.process_id', (string) $commercial->id)
         ->set('form.parent_id', (string) $manager->id)
+        ->set('form.functions', "1. Generar órdenes de compra.\n2. Hacer seguimiento a proveedores.")
         ->call('save')
         ->assertHasNoErrors();
 
     $option = HrCharacteristicOption::where('name', 'Coordinador de Compras')->firstOrFail();
 
-    expect($option->process_id)->toBe($commercial->id)->and($option->parent_id)->toBe($manager->id);
+    expect($option->process_id)->toBe($commercial->id)->and($option->parent_id)->toBe($manager->id)
+        ->and($option->functions)->toBe("1. Generar órdenes de compra.\n2. Hacer seguimiento a proveedores.");
 });
 
 it('no permite que un cargo reporte a sí mismo ni a un subordinado', function (): void {

@@ -124,9 +124,33 @@
                                                :options="$this->servicePointOptions" placeholder="Seleccione" hint="Centro de operación donde trabaja." />
                 </div>
             </x-forms.section>
+
+            <x-forms.section title="Foto" icon="bi-camera" description="Opcional. Sale en la novedad de ingreso.">
+                <div class="col-md-8">
+                    <x-forms.field id="employee-photo" name="photo" label="Foto del empleado" hint="PNG, JPG o WEBP, máximo 2 MB. Preferiblemente tipo documento (vertical).">
+                        <input id="employee-photo" type="file" wire:model="photo" accept="image/png,image/jpeg,image/webp"
+                               @class(['form-control', 'is-invalid' => $errors->has('photo')])>
+                    </x-forms.field>
+                    @if ($this->currentPhoto && ! $photo)
+                        <div class="form-check mt-2">
+                            <input id="employee-remove-photo" type="checkbox" wire:model="removePhoto" class="form-check-input">
+                            <label for="employee-remove-photo" class="form-check-label">Quitar la foto actual</label>
+                        </div>
+                    @endif
+                </div>
+                <div class="col-md-4 text-center">
+                    @if ($photo && $photo->isPreviewable())
+                        <img src="{{ $photo->temporaryUrl() }}" alt="Vista previa de la foto" class="employee-photo">
+                    @elseif ($this->currentPhoto)
+                        <img src="{{ $this->currentPhoto }}" alt="Foto del empleado" class="employee-photo">
+                    @else
+                        <div class="employee-photo employee-photo-empty"><i class="bi bi-person-bounding-box" aria-hidden="true"></i></div>
+                    @endif
+                </div>
+            </x-forms.section>
         </div>
         <x-slot:footer>
-            <x-forms.modal-actions target="save" />
+            <x-forms.modal-actions target="save,photo" />
         </x-slot:footer>
     </x-modal>
 </div>

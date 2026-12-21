@@ -6,6 +6,7 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\Administrative\Database\Seeders\AdministrativeDatabaseSeeder;
 use Modules\Administrative\Database\Seeders\EvaluationCriterionSeeder;
+use Modules\HumanResources\Database\Seeders\ContractDemoSeeder;
 use Modules\HumanResources\Database\Seeders\EmployeeSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
@@ -80,5 +81,8 @@ class DatabaseSeeder extends Seeder
         // Cargos que verifican cada tipo de proveedor (Datos de la empresa → Revisión del FO-300-01).
         // Solo requiere los cargos; va al final porque no lo necesita ningún otro seeder.
         $this->call(ProviderVerifierSeeder::class);
+
+        // Contratos de ejemplo de Talento Humano (uno por plantilla), solo fuera de producción.
+        $this->call(ContractDemoSeeder::class);
     }
 }

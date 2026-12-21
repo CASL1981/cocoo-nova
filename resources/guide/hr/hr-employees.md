@@ -25,6 +25,9 @@ Los botones de editar, activar o inactivar, auditoría, importar y exportar func
 3. **Datos personales:** sexo, fecha de nacimiento (al menos 14 años), lugar de nacimiento, grupo sanguíneo, estado civil y número de hijos.
 4. **Servicio militar:** opcional. Si escribes el número de la libreta, indica también su clase.
 5. **Datos laborales:** el **Cargo** y la **Sede** donde trabaja.
+6. **Foto:** opcional, en PNG, JPG o WEBP de máximo 2 MB, preferiblemente tipo documento. Sale en el recuadro de la foto de la [novedad de ingreso](guide:hr-contracts). Para cambiarla, elige otra; para quitarla, marca **Quitar la foto actual**.
+
+> **Regla:** la foto es un dato personal: se guarda en un espacio privado del servidor y solo se muestra dentro de la aplicación y en el PDF.
 
 > **Importante:** el cargo del empleado es el que aparece en las firmas del usuario enlazado y el que define si puede verificar proveedores o recibir los avisos de requisiciones. Por eso el cargo ya no se edita en [Usuarios](guide:admin-users).
 

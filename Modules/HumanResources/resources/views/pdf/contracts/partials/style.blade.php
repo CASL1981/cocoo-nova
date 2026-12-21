@@ -1,109 +1,147 @@
-{{-- Estilos de los contratos de trabajo (copia de contract.css del sistema anterior, en línea porque DomPDF no descarga hojas por URL). --}}
+{{-- Estilos de los contratos de trabajo. Replican los contratos reales hechos en Word (doc/Contracts, 2026-12-21): carta,
+     márgenes de 25 mm a los lados, cuerpo en 8 pt con interlineado de 11,2 pt, bloque de datos en 9 pt, encabezado con
+     logo, razón social y título sobre una línea roja, y otra línea roja al pie. Toma lo útil de contract.css del sistema
+     anterior. La letra es DejaVu Sans (libre y del mismo diseño que la Verdana de los originales; decisión del
+     2026-12-21: Verdana no se puede redistribuir en el servidor). En línea porque DomPDF no descarga hojas por URL. --}}
 <style>
-@page {
-    margin: 30mm 25mm 15mm 25mm;        
-}
+    /* DomPDF multiplica el line-height por ~1,28 con DejaVu Sans (medido el 2026-12-21: 8,75 pt pedidos = 11,2 pt reales,
+       el interlineado de Word). Por eso los valores de abajo son el interlineado deseado ÷ 1,28. */
+    @page {
+        margin: 100pt 71pt 64pt 71pt;
+    }
 
-body {
-    font-family: "DejaVu Sans", sans-serif;
-    font-size: 15px;
-    line-height: 1.4;
-    text-align: justify;
-    margin: 0;
-    padding: 0;
-}
+    body {
+        font-family: "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        line-height: 8.75pt;
+        color: #000;
+        margin: 0;
+        padding: 0;
+    }
 
-body > table:first-of-type {
-margin-top: 10px !important; /* controla el espacio real */
-}
+    table, p, div {
+        margin: 0;
+        padding: 0;
+    }
 
-/* HEADER */
-header {
-    position: fixed;
-    top: -70px;
-    left: 0px;
-    right: 0px;
-    height: 100px;
-}
+    table {
+        border-collapse: collapse;
+        width: 100%;
+    }
 
-p {
-    line-height: 1.5 !important;
-    font-size: 18px !important;
-}
+    /* Encabezado repetido en cada hoja: logo, razón social y título sobre la línea roja (sobresale de los márgenes como en Word). */
+    header {
+        position: fixed;
+        top: -62pt;
+        left: -30pt;
+        right: -24pt;
+        height: 52pt;
+        border-bottom: 2pt solid #FF0000;
+    }
 
-.header img {
-    display: block;
-    margin: 0;
-    padding: 0;
-}
+    header .logo-cell {
+        width: 86pt;
+        padding-left: 6pt;
+        vertical-align: top;
+    }
 
-/* FOOTER REAL corregido */
-footer {
-    position: fixed;
-    bottom: -10mm;     /* antes -60px o -180px → causaba el hueco */
-    left: 0;
-    right: 0;
-    height: 12mm;
-    text-align: right;
-    font-size: 11px;
-}
+    header .logo-cell img {
+        max-width: 78pt;
+        max-height: 30pt;
+    }
 
-/* Elimina espacios inesperados en el contenido */
-table, p, div {
-    margin: 0;
-    padding: 0;
-}
+    header .title-cell {
+        vertical-align: top;
+        font-weight: bold;
+    }
 
-table {
-    border-collapse: collapse;
-    width: 100%;
-}
+    /* Razón social (puede ocupar dos líneas, como en Word) y título debajo, alineados a la izquierda. */
+    header .employer {
+        font-size: 10.5pt;
+        line-height: 9.9pt;
+    }
 
-/* Firma y bloques */
-.firma-section {
-    margin-top: 20px; /* antes 60px → causaba hueco enorme */
-}
+    header .contract-title {
+        font-size: 9.5pt;
+        line-height: 9.4pt;
+        margin-top: 1pt;
+    }
 
-.block {
-    margin-bottom: 35px; /* antes 80px */
-}
+    /* Línea roja del pie; el "Página X de Y" lo escribe ContractPdf::render() debajo de ella. */
+    footer {
+        position: fixed;
+        bottom: -12pt;
+        left: -30pt;
+        right: -24pt;
+        height: 1pt;
+        border-top: 2pt solid #FF0000;
+    }
 
-.title-firma {
-    margin-bottom: 25px; /* antes 60px */
-}
+    /* Bloque de datos del contrato: rótulo en negrita a la izquierda y valor a la derecha, en 9 pt y bien espaciado. */
+    .contract-data {
+        font-size: 9pt;
+        line-height: 8.5pt;
+        margin-top: 8pt;
+    }
 
-.bordesuperior {
-    border-top: 0.1px solid black;
-}
+    .contract-data td {
+        padding: 13pt 0;
+        line-height: 8.5pt;
+        vertical-align: middle;
+        text-align: left;
+    }
 
-.bordeinferior {
-    border-bottom: 0.1px solid black;
-}
+    .contract-data .label {
+        width: 240pt;
+        font-weight: bold;
+        padding-right: 6pt;
+    }
 
-.content {
-    margin-top: 120px;
-}
+    /* Labores del término fijo: título en negrita y funciones en un párrafo justificado. */
+    .functions-title {
+        font-weight: bold;
+        margin-top: 10pt;
+        margin-bottom: 10pt;
+    }
 
-.footer {
-    position: fixed;
-    bottom: 25px;
-    left: 0;
-    right: 0;
-    text-align: center;
-    font-size: 11px;
-    color: #333;
-}
+    .justify {
+        text-align: justify;
+        line-height: 8.75pt;
+    }
 
-.page-number:before {
-    content: counter(page);
-}
+    .clauses {
+        text-align: justify;
+        line-height: 8.75pt;
+        margin-top: 18pt;
+    }
 
-.total-pages:before {
-    content: counter(pages);
-}
+    .clauses strong {
+        line-height: 8.75pt;
+    }
 
-body {
-    /* IMPORTANTE — evita romper el cálculo del total */
-    overflow: visible !important;
-    position: static !important;
-}</style>
+    /* Firmas más compactas que en Word para que los testigos no queden solos en otra hoja. */
+    .signatures {
+        font-size: 9pt;
+        line-height: 8.5pt;
+        margin-top: 18pt;
+    }
+
+    .signatures .block {
+        margin-bottom: 16pt;
+        page-break-inside: avoid;
+    }
+
+    .signatures .caption {
+        font-weight: bold;
+        margin-bottom: 36pt;
+    }
+
+    .signatures .name {
+        font-weight: bold;
+    }
+
+    .signatures .witnesses td {
+        width: 50%;
+        padding-top: 36pt;
+    }
+</style>

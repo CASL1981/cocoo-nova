@@ -196,14 +196,15 @@ it('genera el PDF de cada tipo con los datos de la empresa y del representante l
         ->toContain('900.123.456-'.ContractPdf::verificationDigit('900123456'))
         ->toContain('REPRESENTANTE DE PRUEBA')
         ->toContain('SINCELEJO')
-        ->toContain('$ 3.000.000 M/CTE')
+        ->toContain('$ 3.000.000')
+        ->toContain('01 de FEBRERO de 2026')
         ->toContain(e($contract->full_name))
         ->not->toContain('COODESCOR')
         ->not->toContain('REPRESENTANTE FICTICIO')
         ->not->toContain('[');
 
     if ($type === ContractType::FixedTerm) {
-        expect($html)->toContain('6 mes(es)')->toContain('31/07/2026');
+        expect($html)->toContain('6 mes(es)')->toContain('31 de JULIO de 2026');
     }
 
     expect(ContractPdf::render($contract))->toStartWith('%PDF');
@@ -246,10 +247,10 @@ it('llena en el PDF dirección, teléfono, nacimiento y expedición aunque el em
     $partial = Contract::query()->with('employee:id,status')->findOrFail($contract->id);
     $worker = ContractPdf::data($partial)['worker'];
 
-    expect($worker['address'])->toContain('Calle 10 # 5-20')
+    expect($worker['address'])->toContain('CALLE 10 # 5-20')
         ->and($worker['phone'])->toBe('3001234567')
-        ->and($worker['birth_place'])->toBe('Cereté')
-        ->and($worker['birth_date'])->toBe('15-04-1990')
+        ->and($worker['birth_place'])->toBe('CERETÉ')
+        ->and($worker['birth_date'])->toBe('15 de ABRIL de 1990')
         ->and($worker['expedition_place'])->toBe('Lorica');
 });
 
@@ -269,4 +270,36 @@ it('no reactiva un empleado cuyo correo institucional ya es de otro empleado act
     $returning->update(['institutional_email' => null]);
 
     expect($user->can('toggle', $returning->fresh()))->toBeTrue();
+});
+
+it('propone en el término fijo las funciones del cargo, las deja ajustar y las imprime en el PDF', function (): void {
+    $employee = Employee::factory()->create();
+    $employee->position->update(['functions' => "1. Hacer seguimiento a pedidos.\n2. Generar órdenes de compra."]);
+
+    $component = fillContract(Livewire::actingAs(contractUser())->test(ContractFormModal::class)->call('openCreate', $employee->id), $employee)
+        ->assertSet('form.functions', "1. Hacer seguimiento a pedidos.\n2. Generar órdenes de compra.")
+        ->set('form.contract_type', ContractType::FixedTerm->value)
+        ->set('form.end_date', '2026-08-31')->set('form.probation_days', '30')
+        ->set('form.functions', "1. Hacer seguimiento a pedidos.\n2. Atender proveedores.")
+        ->call('save')->assertHasNoErrors();
+
+    $contract = Contract::query()->sole();
+    $html = view($contract->contract_type->template(), ContractPdf::data($contract))->render();
+
+    expect($contract->functions)->toBe("1. Hacer seguimiento a pedidos.\n2. Atender proveedores.")
+        ->and($html)->toContain('LABORES PARA LAS CUALES HA SIDO')
+        ->toContain('1. Hacer seguimiento a pedidos. 2. Atender proveedores.')
+        ->toContain('FECHA DE TERMINACIÓN DE LABORES');
+
+    // Los demás tipos no guardan funciones.
+    $other = Contract::factory()->create(['contract_type' => ContractType::Indefinite, 'functions' => null]);
+    expect(view($other->contract_type->template(), ContractPdf::data($other))->render())->not->toContain('LABORES PARA LAS CUALES');
+});
+
+it('imprime la labor contratada como la escribe el usuario, con su verbo', function (): void {
+    $contract = Contract::factory()->create(['contract_type' => ContractType::WorkLabor, 'job' => 'duren las vacaciones del funcionario Pedro Prueba']);
+
+    expect(view($contract->contract_type->template(), ContractPdf::data($contract))->render())
+        ->toContain('DURANTE EL TIEMPO QUE DUREN LAS VACACIONES DEL FUNCIONARIO PEDRO PRUEBA')
+        ->toContain('por el término que duren las vacaciones del funcionario Pedro Prueba.');
 });

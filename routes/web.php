@@ -41,6 +41,7 @@ Route::middleware(['auth', 'ensure.active'])->group(function () {
             Route::livewire('/administrative', 'pages::indicators.administrative')->name('administrative');
             Route::livewire('/purchasing', 'pages::indicators.purchasing')->name('purchasing');
             Route::livewire('/pharmacy', 'pages::indicators.pharmacy')->name('pharmacy');
+            Route::livewire('/human-resources', 'pages::indicators.human-resources')->name('human-resources');
         });
 
         Route::middleware('module.permission')->prefix('users')->name('users.')->group(function () {

@@ -14,14 +14,17 @@ use App\Settings\CompanySettings;
 use App\Support\ProviderApprovalRules;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Modules\HumanResources\App\Actions\EmployeeUserAccount;
 use Modules\HumanResources\App\Actions\SaveHrCharacteristicOption;
 use Modules\HumanResources\App\Imports\EmployeeImporter;
 use Modules\HumanResources\App\Livewire\Employees\EmployeeFormModal;
+use Modules\HumanResources\App\Models\Contract;
 use Modules\HumanResources\App\Models\Employee;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 use Modules\HumanResources\App\Models\UserAssignment;
+use Modules\HumanResources\App\Support\NoveltyEntryPdf;
 use Modules\HumanResources\Database\Seeders\HrCatalogSeeder;
 
 beforeEach(function (): void {
@@ -355,4 +358,38 @@ it('el usuario muestra sus titulares anteriores', function (): void {
     $form = Livewire::actingAs(actingAsAdmin())->test(UserFormModal::class)->call('openEdit', $user->id)->instance()->form;
 
     expect($form->previousHolders())->toHaveCount(1)->and($form->previousHolders()[0]['name'])->toBe('ANA RUIZ');
+});
+
+it('guarda la foto del empleado en el disco privado, la cambia, la quita y la lleva a la novedad de ingreso', function (): void {
+    Storage::fake('local');
+
+    $component = fillEmployeeForm(Livewire::actingAs(actingAsAdmin())->test(EmployeeFormModal::class)->call('openCreate'), $this)
+        ->set('photo', UploadedFile::fake()->create('foto.pdf', 10, 'application/pdf'))
+        ->call('save')->assertHasErrors('photo');
+
+    $component->set('photo', UploadedFile::fake()->image('foto.jpg', 300, 400))->call('save')->assertHasNoErrors();
+
+    $employee = Employee::where('identification', '1067554433')->firstOrFail();
+    $first = $employee->photo_path;
+    Storage::disk('local')->assertExists($first);
+    expect($employee->photoDataUri())->toStartWith('data:image/');
+
+    // Cambiarla borra el archivo anterior; editar sin foto nueva la conserva.
+    Livewire::actingAs(actingAsAdmin())->test(EmployeeFormModal::class)->call('openEdit', $employee->id)
+        ->assertSet('photo', null)
+        ->set('photo', UploadedFile::fake()->image('otra.png', 300, 400))->call('save')->assertHasNoErrors();
+    Storage::disk('local')->assertMissing($first);
+    $second = $employee->fresh()->photo_path;
+
+    Livewire::actingAs(actingAsAdmin())->test(EmployeeFormModal::class)->call('openEdit', $employee->id)->call('save');
+    expect($employee->fresh()->photo_path)->toBe($second);
+
+    // La novedad de ingreso la incrusta.
+    $contract = Contract::factory()->create(['employee_id' => $employee->id]);
+    expect(NoveltyEntryPdf::data($contract)['photo'])->toStartWith('data:image/');
+
+    Livewire::actingAs(actingAsAdmin())->test(EmployeeFormModal::class)->call('openEdit', $employee->id)
+        ->set('removePhoto', true)->call('save')->assertHasNoErrors();
+    expect($employee->fresh()->photo_path)->toBeNull();
+    Storage::disk('local')->assertMissing($second);
 });

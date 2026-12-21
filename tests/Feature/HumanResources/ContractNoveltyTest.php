@@ -1,8 +1,10 @@
 <?php
 
 use App\Settings\CompanySettings;
+use Carbon\CarbonImmutable;
 use Livewire\Livewire;
 use Modules\HumanResources\App\Enums\ArlRiskLevel;
+use Modules\HumanResources\App\Enums\ContractType;
 use Modules\HumanResources\App\Livewire\Contracts\ContractNoveltyFormModal;
 use Modules\HumanResources\App\Livewire\Contracts\ContractNoveltyList;
 use Modules\HumanResources\App\Models\Contract;
@@ -149,12 +151,12 @@ it('genera la novedad de ingreso con el empleado, el contrato y la seguridad soc
 
     $html = view('humanresources::pdf.novelties.entry', NoveltyEntryPdf::data($contract))->render();
 
-    expect($html)->toContain('REPORTE DE NOVEDAD DE INGRESO DEL FUNCIONARIO')
+    expect($html)->toContain('Reporte de novedad de ingreso del funcionario')
         ->toContain(e($contract->employee->fullName()))
         ->toContain('EPS DEL INGRESO')->not->toContain('EPS POSTERIOR')
         ->toContain('Riesgo II - 1,044 %')
         ->toContain('Sin fondo de cesantías')
-        ->toContain('$ 2.800.000 M/CTE')
+        ->toContain('$ 2.800.000')
         ->toContain('01/02/2026')
         ->toContain('COORDINADOR DE TALENTO HUMANO')
         ->toContain('EMPRESA FICTICIA S.A.S.')
@@ -180,4 +182,27 @@ it('una novedad cuenta como uso del cargo', function (): void {
     $novelty->update(['position_id' => $position->id]);
 
     expect($admin->can('delete', $position))->toBeFalse();
+});
+
+it('limpia los filtros de las novedades sin perder el contrato (listado sin filtros)', function (): void {
+    $novelty = ContractNovelty::factory()->create(['eps' => 'EPS DE PRUEBA']);
+
+    Livewire::actingAs(noveltyUser())->test(ContractNoveltyList::class, ['contractId' => $novelty->contract_id])
+        ->call('resetFilters')
+        ->assertSet('contractId', $novelty->contract_id)
+        ->assertSee('EPS DE PRUEBA');
+});
+
+it('la novedad de ingreso cabe en una sola hoja y escribe el período de prueba y el tipo como el formato', function (): void {
+    $contract = Contract::factory()->create(['contract_type' => ContractType::FixedTerm, 'hiring_date' => '2026-02-01', 'end_date' => '2026-07-31', 'probation_days' => 60]);
+    ContractNovelty::factory()->create(['contract_id' => $contract->id, 'starts_on' => '2026-02-01']);
+
+    $pdf = NoveltyEntryPdf::render($contract);
+
+    expect(preg_match_all('/\/Type\s*\/Page[^s]/', $pdf))->toBe(1)
+        ->and(NoveltyEntryPdf::probationLabel(60))->toBe('2 meses')
+        ->and(NoveltyEntryPdf::probationLabel(30))->toBe('1 mes')
+        ->and(NoveltyEntryPdf::probationLabel(45))->toBe('45 días')
+        ->and(NoveltyEntryPdf::contractTitle(ContractType::Indefinite))->toBe('Contrato individual de trabajo a término indefinido')
+        ->and(NoveltyEntryPdf::generatedOn(CarbonImmutable::parse('2026-12-16')))->toBe('miércoles, 16 de diciembre de 2026');
 });

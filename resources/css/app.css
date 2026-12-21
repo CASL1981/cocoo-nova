@@ -1698,6 +1698,24 @@ button.provider-year:hover {
     color: var(--bs-secondary-color);
 }
 
+/* Foto del empleado (Talento Humano → Empleados): proporción de foto tipo documento. */
+.employee-photo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 7.5rem;
+    height: 9.5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    object-fit: cover;
+    font-size: 2rem;
+}
+
+.employee-photo-empty {
+    background: var(--bs-tertiary-bg);
+    color: var(--bs-secondary-color);
+}
+
 .article-photo {
     display: inline-flex;
     align-items: center;
@@ -2174,4 +2192,43 @@ button.provider-year:hover {
     display: flex;
     align-items: center;
     min-height: calc(1.5em + 0.75rem + 2px);
+}
+
+/* ==========================================================================
+   PÁGINA DE BIENVENIDA (welcome, pública, 2026-12-21)
+   Presentación del sistema con la empresa de Datos de la empresa. Solo variables del tema.
+   ========================================================================== */
+.welcome-body { background: var(--bs-body-bg); min-height: 100vh; display: flex; flex-direction: column; }
+.welcome-body main { flex: 1; }
+.welcome-header { position: sticky; top: 0; z-index: 1030; background: var(--bs-card-bg, var(--bs-body-bg)); border-bottom: 1px solid var(--bs-border-color); padding: .75rem 0; }
+.welcome-logo { width: auto; max-height: 44px; }
+.welcome-hero {
+    padding: 4.5rem 0 4rem;
+    background:
+        radial-gradient(circle at 85% 20%, rgba(var(--bs-primary-rgb), .14), transparent 45%),
+        radial-gradient(circle at 10% 90%, rgba(var(--bs-info-rgb), .10), transparent 40%);
+}
+.welcome-eyebrow { display: inline-block; font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--bs-primary); background: rgba(var(--bs-primary-rgb), .1); border-radius: 2rem; padding: .3rem .85rem; margin-bottom: 1rem; }
+.welcome-title { font-size: clamp(2.4rem, 5vw, 3.6rem); font-weight: 700; color: var(--bs-heading-color); margin-bottom: 1rem; }
+.welcome-lead { font-size: 1.125rem; color: var(--bs-secondary-color); max-width: 38rem; margin-bottom: 1.75rem; }
+.welcome-mosaic { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+.welcome-mosaic-tile {
+    display: flex; flex-direction: column; gap: .75rem;
+    background: var(--bs-card-bg, var(--bs-body-bg)); border: 1px solid var(--bs-border-color); border-radius: calc(var(--bs-border-radius) * 2);
+    padding: 1.25rem; box-shadow: 0 .5rem 1.25rem rgba(var(--bs-primary-rgb), .08);
+}
+.welcome-mosaic-tile:nth-child(2), .welcome-mosaic-tile:nth-child(4) { transform: translateY(1.25rem); }
+.welcome-mosaic-label { font-weight: 600; color: var(--bs-heading-color); }
+.welcome-mosaic-bar { height: .35rem; border-radius: 1rem; width: 60%; opacity: .75; }
+.welcome-icon { display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border-radius: var(--bs-border-radius-lg, .5rem); font-size: 1.4rem; }
+.welcome-section { padding: 4rem 0; }
+.welcome-section-alt { background: var(--bs-tertiary-bg); }
+.welcome-section-title { font-weight: 700; color: var(--bs-heading-color); }
+.welcome-card { transition: transform .15s ease, box-shadow .15s ease; }
+.welcome-card:hover { transform: translateY(-3px); box-shadow: 0 .5rem 1rem rgba(var(--bs-primary-rgb), .15); }
+.welcome-feature-icon { font-size: 1.6rem; color: var(--bs-primary); line-height: 1; }
+.welcome-footer { border-top: 1px solid var(--bs-border-color); padding: 2rem 0; background: var(--bs-card-bg, var(--bs-body-bg)); }
+@media (max-width: 991.98px) {
+    .welcome-hero { padding: 3rem 0; }
+    .welcome-mosaic-tile:nth-child(2), .welcome-mosaic-tile:nth-child(4) { transform: none; }
 }

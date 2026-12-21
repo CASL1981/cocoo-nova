@@ -28,6 +28,7 @@ use Modules\HumanResources\Database\Factories\HrCharacteristicOptionFactory;
  * @property string $name
  * @property int|null $process_id
  * @property int|null $parent_id
+ * @property string|null $functions Funciones del cargo (solo en Cargos).
  * @property Status $status
  * @property-read HrCharacteristic|null $characteristic
  * @property-read Process|null $process
@@ -40,7 +41,7 @@ final class HrCharacteristicOption extends Model implements Duplicable, HasToggl
 
     protected $table = 'hr_characteristic_options';
 
-    protected $fillable = ['hr_characteristic_id', 'name', 'process_id', 'parent_id', 'status'];
+    protected $fillable = ['hr_characteristic_id', 'name', 'process_id', 'parent_id', 'functions', 'status'];
 
     protected function casts(): array
     {

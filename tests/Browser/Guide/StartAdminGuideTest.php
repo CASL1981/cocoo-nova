@@ -103,6 +103,10 @@ it('genera las capturas del ingreso', function (): void {
         'status' => UserStatus::Inactive, 'role_id' => null,
     ]);
 
+    $page = visit('/')->resize(1440, 900);
+    $page->assertSee('Ingresar');
+    guideShot($page, 'getting-started/00-welcome', [['#welcome-login', '1']]);
+
     $page = visit('/login')->resize(1440, 900);
 
     guideShot($page, 'getting-started/01-login', [

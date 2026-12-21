@@ -217,9 +217,9 @@ final class GuideCatalog
         'start-indicators' => [
             'section' => 'start',
             'title' => 'Indicadores por proceso',
-            'summary' => 'Pantallas de indicadores de Administrativo, Compras y Farmacia: período, comparativo, gráficos y listas de acción.',
-            'abilities' => ['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'],
-            'routes' => ['indicators.administrative', 'indicators.purchasing', 'indicators.pharmacy'],
+            'summary' => 'Pantallas de indicadores de Administrativo, Compras, Farmacia y Talento Humano: período, comparativo, gráficos y listas de acción.',
+            'abilities' => ['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators', 'view-hr-indicators'],
+            'routes' => ['indicators.administrative', 'indicators.purchasing', 'indicators.pharmacy', 'indicators.human-resources'],
         ],
         'hr-employees' => [
             'section' => 'hr',

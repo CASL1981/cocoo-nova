@@ -51,6 +51,9 @@ final class ContractForm extends Form
 
     public string $job = '';
 
+    /** Labores para las que se contrata (término fijo): se proponen desde las funciones del cargo. */
+    public string $functions = '';
+
     public string $observations = '';
 
     /** Se pide el salario (quien ve datos sensibles); si no, el payload no lo incluye. */
@@ -62,6 +65,7 @@ final class ContractForm extends Form
         $this->employee_id = (string) $employee->id;
         $this->position_id = (string) $employee->position_id;
         $this->service_point_id = (string) $employee->service_point_id;
+        $this->functions = self::positionFunctions($employee->position_id);
 
         if ($employee->residence_municipality_id !== null) {
             $this->setMunicipality($employee->residence_municipality_id);
@@ -82,7 +86,14 @@ final class ContractForm extends Form
         $this->work_schedule = (string) $contract->work_schedule;
         $this->savedWorkSchedule = $contract->work_schedule;
         $this->job = (string) $contract->job;
+        $this->functions = (string) $contract->functions;
         $this->observations = (string) $contract->observations;
+    }
+
+    /** Funciones guardadas en el cargo (Talento Humano → Cargos), o vacío. */
+    public static function positionFunctions(?int $positionId): string
+    {
+        return $positionId === null ? '' : (string) HrCharacteristicOption::query()->whereKey($positionId)->value('functions');
     }
 
     private function setMunicipality(int $municipalityId): void
@@ -107,6 +118,7 @@ final class ContractForm extends Form
             'salary' => $this->withSalary ? ['required', 'numeric', 'min:1', 'max:999999999999'] : ['nullable'],
             'work_schedule' => ['nullable', Rule::in(array_keys(HrCharacteristicOption::namesFor(Contract::WORK_SCHEDULE_CODE, $this->savedWorkSchedule)))],
             'job' => [Rule::requiredIf($this->contract_type === ContractType::WorkLabor->value), 'nullable', 'string', 'max:200'],
+            'functions' => ['nullable', 'string', 'max:5000'],
             'observations' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -129,7 +141,7 @@ final class ContractForm extends Form
             'employee_id' => 'empleado', 'contract_type' => 'tipo de contrato', 'hiring_date' => 'fecha de ingreso',
             'end_date' => 'fecha de terminación', 'position_id' => 'cargo', 'service_point_id' => 'sede', 'department_id' => 'departamento',
             'work_municipality_id' => 'ciudad', 'probation_days' => 'período de prueba', 'salary' => 'salario', 'work_schedule' => 'jornada',
-            'job' => 'labor contratada', 'observations' => 'observaciones',
+            'job' => 'labor contratada', 'functions' => 'labores para las cuales ha sido contratado', 'observations' => 'observaciones',
         ];
     }
 

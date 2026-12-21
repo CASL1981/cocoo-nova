@@ -67,7 +67,7 @@
                 {{-- Indicadores por proceso (2026-12-14): reemplazan el enlace "Principal" de la plantilla.
                      Primer nivel "Indicadores" y un subnivel por proceso. No se marca "show" en el servidor:
                      resources/js/qompac/sidebar.js abre el submenú del enlace activo (marcarlo lo cerraba). --}}
-                @canany(['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'])
+                @canany(['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators', 'view-hr-indicators'])
                     <li class="nav-item">
                         <a class="nav-link" data-bs-toggle="collapse" href="#sidebar-indicators" role="button"
                             aria-expanded="false" aria-controls="sidebar-indicators" id="sidebar-indicators-toggle">
@@ -120,6 +120,19 @@
                                     </i>
                                     <i class="sidenav-mini-icon" data-bs-toggle="tooltip" title="Farmacia" data-bs-placement="right">F</i>
                                     <span class="item-name">Farmacia</span>
+                                </a>
+                            </li>
+                        @endcan
+                        @can('view-hr-indicators')
+                            <li class="nav-item">
+                                <a @class(['nav-link', 'active' => request()->routeIs('indicators.human-resources')]) href="{{ route('indicators.human-resources') }}" wire:navigate>
+                                    <i class="icon">
+                                        <svg class="icon-10" width="10" viewBox="0 0 24 24" fill="currentColor"
+                                            xmlns="http://www.w3.org/2000/svg"><g><circle cx="12" cy="12" r="8" fill="currentColor"></circle></g>
+                                        </svg>
+                                    </i>
+                                    <i class="sidenav-mini-icon" data-bs-toggle="tooltip" title="Talento Humano" data-bs-placement="right">T</i>
+                                    <span class="item-name">Talento Humano</span>
                                 </a>
                             </li>
                         @endcan

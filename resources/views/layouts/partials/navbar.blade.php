@@ -55,7 +55,7 @@
                                 <li class="nav-item"><a @class(['nav-link', 'active' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}" wire:navigate>Dashboard</a>
                                 </li>
                                 {{-- Indicadores por proceso: mismo subnivel que el menú lateral. --}}
-                                @canany(['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators'])
+                                @canany(['view-administrative-indicators', 'view-purchasing-indicators', 'view-pharmacy-indicators', 'view-hr-indicators'])
                                     <li class="nav-item">
                                         <a @class(['nav-link', 'menu-arrow', 'active' => request()->routeIs('indicators.*')]) data-bs-toggle="collapse" href="#navbar-indicators"
                                             role="button" aria-expanded="false" aria-controls="navbar-indicators" id="navbar-indicators-toggle">
@@ -89,6 +89,13 @@
                                                 <li class="nav-item">
                                                     <a @class(['nav-link', 'active' => request()->routeIs('indicators.pharmacy')]) href="{{ route('indicators.pharmacy') }}" wire:navigate>
                                                         <span class="item-name">Farmacia</span>
+                                                    </a>
+                                                </li>
+                                            @endcan
+                                            @can('view-hr-indicators')
+                                                <li class="nav-item">
+                                                    <a @class(['nav-link', 'active' => request()->routeIs('indicators.human-resources')]) href="{{ route('indicators.human-resources') }}" wire:navigate>
+                                                        <span class="item-name">Talento Humano</span>
                                                     </a>
                                                 </li>
                                             @endcan

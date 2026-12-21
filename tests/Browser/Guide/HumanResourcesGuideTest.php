@@ -10,6 +10,7 @@ use App\Models\ServicePoint;
 use App\Settings\CompanySettings;
 use Modules\HumanResources\App\Enums\ArlRiskLevel;
 use Modules\HumanResources\App\Enums\ContractType;
+use Modules\HumanResources\App\Models\AcademicRecord;
 use Modules\HumanResources\App\Models\Contract;
 use Modules\HumanResources\App\Models\ContractNovelty;
 use Modules\HumanResources\App\Models\Employee;
@@ -40,6 +41,9 @@ it('genera las capturas de características y cargos', function (): void {
     $admin->update(['name' => 'Laura', 'lastname' => 'Méndez Ríos', 'email' => 'laura.mendez@empresa.test']);
     $this->actingAs($admin);
     $this->seed(PositionSeeder::class);
+    HrCharacteristicOption::where('name', 'Coordinador de Compras')->update([
+        'functions' => "1. Generar órdenes de compra y enviarlas al proveedor.\n2. Hacer seguimiento a las órdenes hasta recibir los productos.\n3. Mantener actualizada la información de los proveedores.",
+    ]);
 
     $contracts = HrCharacteristic::factory()->create(['name' => 'Tipos de contrato', 'code' => 'contract_type']);
     foreach (['Término fijo', 'Término indefinido', 'Obra o labor', 'Aprendizaje'] as $name) {
@@ -63,6 +67,7 @@ it('genera las capturas de características y cargos', function (): void {
 
     guideShot($page, 'hr-characteristics/02-position-form', [
         ['.app-modal.show #hr-option-name', '1'], ['.app-modal.show #hr-option-process', '2'], ['.app-modal.show #hr-option-parent', '3'],
+        ['.app-modal.show #hr-option-functions', '4'],
     ], '.app-modal.show .modal-content');
 
     $page = visit('/human-resources/characteristics')->resize(1920, 1080);
@@ -108,14 +113,14 @@ it('genera las capturas de empleados', function (): void {
         ['thead tr:first-child th:nth-child(9)', '3'], ['thead tr:nth-child(2) th:nth-child(10)', '4'],
     ], '#page_layout');
 
-    $page = visit('/human-resources/employees')->resize(1920, 1700);
+    $page = visit('/human-resources/employees')->resize(1920, 2000);
     $page->wait(2);
     hrGuideDispatch($page, 'open-employee-edit', ['employeeId' => Employee::where('identification', '1067554433')->value('id')], 2);
 
     guideShot($page, 'hr-employees/02-form', [
         ['.app-modal.show #employee-identification', '1'], ['.app-modal.show #employee-email', '2'],
         ['.app-modal.show #employee-gender', '3'], ['.app-modal.show #employee-military-number', '4'],
-        ['.app-modal.show #employee-position', '5'],
+        ['.app-modal.show #employee-position', '5'], ['.app-modal.show #employee-photo', '6'],
     ], '.app-modal.show .modal-content');
 });
 
@@ -272,6 +277,7 @@ it('genera las capturas de los contratos de trabajo', function (): void {
     $page->type('#contract-end-date', '2027-05-31');
     $page->type('#contract-probation', '60');
     $page->type('#contract-salary', '1900000');
+    $page->type('#contract-functions', '1. Recibir y radicar la correspondencia. 2. Organizar el archivo de gestión. 3. Apoyar las requisiciones de papelería.');
     $page->select('#contract-schedule', 'Lunes a viernes');
     $page->wait(1);
 
@@ -322,4 +328,53 @@ it('genera las capturas de los contratos de trabajo', function (): void {
         ['.app-modal.show #novelty-starts-on', '1'], ['.app-modal.show #novelty-ends-on', '2'],
         ['.app-modal.show #novelty-salary', '3'], ['.app-modal.show #novelty-eps', '4'], ['.app-modal.show #novelty-risk', '5'],
     ], '.app-modal.show .modal-content');
+});
+
+it('genera la captura de los indicadores de talento humano', function (): void {
+    $this->travelTo('2026-06-15 09:00');
+    $this->seed([HrCatalogSeeder::class, PositionSeeder::class]);
+    $admin = actingAsAdmin();
+    $this->actingAs($admin);
+
+    $positions = HrCharacteristicOption::query()->whereHas('characteristic', fn ($query) => $query->where('code', HrCharacteristic::POSITIONS_CODE))
+        ->with('process')->orderBy('id')->take(6)->get();
+    $points = [
+        ServicePoint::factory()->create(['name' => 'OFICINA CENTRAL', 'abbreviation' => 'OFC']),
+        ServicePoint::factory()->create(['name' => 'FARMACIA CENTRO', 'abbreviation' => 'CEN']),
+        ServicePoint::factory()->create(['name' => 'FARMACIA NORTE', 'abbreviation' => 'NOR']),
+    ];
+    $names = [['VALENTINA', 'MEJÍA CASTRO', 'F'], ['ANDRÉS', 'PÉREZ GÓMEZ', 'M'], ['LAURA', 'RÍOS DÍAZ', 'F'], ['CARLOS', 'TORRES LUNA', 'M'],
+        ['MARÍA', 'SALAS VEGA', 'F'], ['JUAN', 'MORA RUIZ', 'M'], ['SOFÍA', 'LARA PINTO', 'F'], ['DIEGO', 'CRUZ SOTO', 'M'], ['ANA', 'GIL PRADO', 'F']];
+
+    foreach ($names as $i => [$first, $last, $gender]) {
+        $employee = Employee::factory()->create([
+            'first_name' => $first, 'last_name' => $last, 'gender' => $gender, 'birth_date' => (1970 + $i * 4).'-0'.($i % 3 === 0 ? 6 : 3).'-'.(10 + $i),
+            'position_id' => $positions[$i % 6]->id, 'service_point_id' => $points[$i % 3]->id,
+        ]);
+        $fixed = $i % 3 === 1;
+        $contract = Contract::factory()->create([
+            'employee_id' => $employee->id, 'position_id' => $employee->position_id, 'service_point_id' => $employee->service_point_id,
+            'contract_type' => $fixed ? ContractType::FixedTerm : ContractType::Indefinite, 'hiring_date' => (2014 + $i).'-02-01',
+            'end_date' => $fixed ? '2026-0'.(7 + ($i % 2)).'-15' : null, 'probation_days' => 60,
+        ]);
+        ContractNovelty::factory()->create(['contract_id' => $contract->id, 'starts_on' => $contract->hiring_date->format('Y-m-d'), 'arl_risk_level' => $i % 4 === 0 ? ArlRiskLevel::II : ArlRiskLevel::I]);
+        Evaluation::factory()->create(['employee_id' => $employee->id, 'evaluated_on' => '2026-0'.(5 + $i % 2).'-0'.(1 + $i % 8), 'result' => 3.2 + ($i % 5) * 0.4,
+            'interpretation' => $i % 5 > 1 ? 'Satisfactorio' : 'Aceptable', 'interpretation_color' => $i % 5 > 1 ? 'success' : 'warning']);
+    }
+    $retired = Employee::factory()->inactive()->create(['first_name' => 'PEDRO', 'last_name' => 'RUIZ ARIAS', 'service_point_id' => $points[0]->id]);
+    Contract::factory()->terminated()->create(['employee_id' => $retired->id, 'service_point_id' => $points[0]->id, 'hiring_date' => '2023-03-01', 'retired_on' => '2026-05-20', 'retirement_reason' => 'Renuncia voluntaria']);
+    foreach (Employee::query()->where('status', 'active')->orderBy('id')->get() as $i => $employee) {
+        AcademicRecord::factory()->create(['employee_id' => $employee->id, 'education_level' => ['Profesional', 'Técnico', 'Tecnólogo', 'Especialización'][$i % 4]]);
+    }
+
+    $page = visit('/indicators/human-resources')->resize(1600, 2600);
+    $page->assertSee('Indicadores · Talento Humano');
+    $page->wait(2);
+    guideShot($page, 'start-indicators/04-human-resources', [
+        ['#kpi-hr-turnover', '1'],
+        ['#kpi-hr-expiring', '2'],
+        ['#chart-hr-processes', '3'],
+        ['#list-hr-birthdays', '4'],
+        ['#chart-hr-evaluation-levels', '5'],
+    ]);
 });

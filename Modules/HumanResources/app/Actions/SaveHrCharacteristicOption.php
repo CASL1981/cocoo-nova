@@ -40,6 +40,7 @@ final class SaveHrCharacteristicOption
         if (! $characteristic->isPositions()) {
             $data['process_id'] = null;
             $data['parent_id'] = null;
+            $data['functions'] = null;
         }
 
         $parentId = isset($data['parent_id']) ? (int) $data['parent_id'] : null;

@@ -33,7 +33,8 @@ return new class extends Migration
             $table->unsignedSmallInteger('probation_days')->nullable()->comment('Período de prueba en días: obligatorio en término fijo.');
             $table->unsignedBigInteger('salary')->comment('Salario mensual en pesos enteros (dato sensible).');
             $table->string('work_schedule', 100)->nullable()->comment('Jornada: texto de la característica hr_work_schedule.');
-            $table->string('job', 200)->nullable()->comment('Labor contratada: obligatoria en obra o labor.');
+            $table->string('job', 200)->nullable()->comment('Labor contratada con su verbo (ej. "duren las vacaciones del funcionario X"): obligatoria en obra o labor; el PDF imprime "durante el tiempo que {labor}".');
+            $table->text('functions')->nullable()->comment('Labores para las cuales ha sido contratado (funciones del cargo, editables): solo en término fijo.');
             $table->string('observations', 500)->nullable()->comment('Observaciones del contrato.');
             $table->string('status', 20)->default('active')->index()->comment('Estado: active o terminated.');
             $table->date('retired_on')->nullable()->comment('Fecha de retiro (al terminar; igual o posterior al ingreso).');

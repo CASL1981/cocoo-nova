@@ -41,7 +41,8 @@ use Modules\HumanResources\Database\Factories\ContractFactory;
  * @property int|null $probation_days
  * @property int $salary
  * @property string|null $work_schedule Texto de la opción de hr_work_schedule.
- * @property string|null $job
+ * @property string|null $job Labor contratada con su verbo ("duren las vacaciones del funcionario X").
+ * @property string|null $functions Labores para las que se contrata (término fijo; propuestas desde el cargo).
  * @property string|null $observations
  * @property ContractStatus $status
  * @property CarbonImmutable|null $retired_on
@@ -59,7 +60,7 @@ final class Contract extends Model
 
     protected $fillable = [
         'employee_id', 'identification', 'full_name', 'contract_type', 'hiring_date', 'end_date', 'position_id', 'position_name',
-        'service_point_id', 'work_municipality_id', 'probation_days', 'salary', 'work_schedule', 'job', 'observations',
+        'service_point_id', 'work_municipality_id', 'probation_days', 'salary', 'work_schedule', 'job', 'functions', 'observations',
         'status', 'retired_on', 'retirement_reason',
     ];
 

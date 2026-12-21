@@ -35,7 +35,8 @@
                 </div>
                 @if ($form->contract_type === ContractType::WorkLabor->value)
                     <div class="col-12">
-                        <x-forms.input name="form.job" id="contract-job" label="Labor contratada" required maxlength="200" />
+                        <x-forms.input name="form.job" id="contract-job" label="Labor contratada" required maxlength="200"
+                                       hint="Con su verbo, como sigue a «durante el tiempo que…»: ej. duren las vacaciones del funcionario Juan Pérez." />
                     </div>
                 @endif
             </x-forms.section>
@@ -43,7 +44,7 @@
             <x-forms.section title="Cargo y lugar de trabajo" icon="bi-geo-alt">
                 <div class="col-md-6">
                     <x-forms.searchable-select name="form.position_id" id="contract-position" label="Cargo" required
-                                               :options="$this->positionOptions" placeholder="Seleccione" />
+                                               :options="$this->positionOptions" placeholder="Seleccione" model-modifier="live" />
                 </div>
                 <div class="col-md-6">
                     <x-forms.searchable-select name="form.service_point_id" id="contract-service-point" label="Sede" required
@@ -58,6 +59,15 @@
                                                :options="$this->cityOptions" placeholder="Seleccione" />
                 </div>
             </x-forms.section>
+
+            @if ($form->contract_type === ContractType::FixedTerm->value)
+                <x-forms.section title="Labores para las cuales ha sido contratado" icon="bi-list-check">
+                    <div class="col-12">
+                        <x-forms.textarea name="form.functions" id="contract-functions" label="Funciones" rows="5" maxlength="5000"
+                                          hint="Se proponen desde las funciones del cargo (Talento Humano → Cargos); ajústalas si este contrato es distinto." />
+                    </div>
+                </x-forms.section>
+            @endif
 
             <x-forms.section title="Condiciones" icon="bi-cash-coin">
                 @if ($form->withSalary)

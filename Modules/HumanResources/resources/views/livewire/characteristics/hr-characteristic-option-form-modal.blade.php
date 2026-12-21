@@ -14,6 +14,10 @@
                                         :options="$this->parents" placeholder="Sin jefe inmediato"
                                         hint="Cargo al que reporta según el organigrama." />
                     </div>
+                    <div class="col-12">
+                        <x-forms.textarea name="form.functions" id="hr-option-functions" label="Funciones del cargo" rows="5" maxlength="5000"
+                                          hint="Una por línea (ej. 1. Realizar seguimiento…). Se proponen en el contrato a término fijo, donde se pueden ajustar." />
+                    </div>
                 @endif
                 <div class="col-12">
                     <x-forms.select name="form.status" id="hr-option-status" label="Estado" required :options="\App\Enums\Status::options()" />

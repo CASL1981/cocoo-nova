@@ -35,6 +35,7 @@ return new class extends Migration
             $table->string('housing_type', 50)->nullable()->comment('Tipo de vivienda: texto de la opción de la característica hr_housing_type.');
             $table->string('address', 250)->nullable()->comment('Dirección de residencia.');
             $table->string('neighborhood', 100)->nullable()->comment('Barrio de residencia (lo pide la novedad de ingreso).');
+            $table->string('photo_path')->nullable()->comment('Ruta de la foto del empleado en el disco privado (local); sale en la novedad de ingreso.');
             $table->unsignedTinyInteger('stratum')->nullable()->comment('Estrato socioeconómico de la vivienda (1 a 6).');
             $table->string('mobile_phone', 20)->nullable()->comment('Teléfono celular del empleado.');
             $table->string('emergency_phone', 20)->nullable()->comment('Teléfono del contacto de emergencia.');

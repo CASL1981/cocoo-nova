@@ -17,7 +17,10 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use Modules\HumanResources\App\Actions\SaveEmployee;
+use Modules\HumanResources\App\Actions\SaveEmployeePhoto;
 use Modules\HumanResources\App\Actions\SyncEmployeeUser;
 use Modules\HumanResources\App\Exceptions\UserTransferRequired;
 use Modules\HumanResources\App\Livewire\Forms\EmployeeForm;
@@ -32,9 +35,14 @@ use Throwable;
  */
 final class EmployeeFormModal extends Component
 {
-    use ManagesModal, Notifies;
+    use ManagesModal, Notifies, WithFileUploads;
 
     public EmployeeForm $form;
+
+    // Foto nueva (temporal hasta guardar) y bandera para quitar la actual; editar sin tocarlas conserva la foto.
+    public ?TemporaryUploadedFile $photo = null;
+
+    public bool $removePhoto = false;
 
     /** Abre el modal vacío, con Colombia lista para elegir departamentos. Autoriza `employees-create`. */
     #[On('open-employee-create')]
@@ -59,6 +67,7 @@ final class EmployeeFormModal extends Component
     protected function resetModalState(): void
     {
         $this->form->reset();
+        $this->reset('photo', 'removePhoto');
         $this->resetErrorBag();
     }
 
@@ -143,15 +152,25 @@ final class EmployeeFormModal extends Component
         $this->save($action, confirmTransfer: true);
     }
 
+    /** Foto guardada del empleado en edición (incrustada: no tiene URL pública). */
+    #[Computed]
+    public function currentPhoto(): ?string
+    {
+        return $this->form->employee?->photoDataUri();
+    }
+
     public function save(SaveEmployee $action, bool $confirmTransfer = false): void
     {
         $employee = $this->form->employee;
         $employee ? Gate::authorize('update', $employee) : Gate::authorize('create', Employee::class);
 
         $data = $this->form->payload();
+        // Foto opcional: PNG, JPG o WEBP de máximo 2 MB; se valida antes de guardar el empleado.
+        $this->validate(['photo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048']], [], ['photo' => 'foto']);
 
         try {
-            $action->execute($data, $employee, $confirmTransfer);
+            $saved = $action->execute($data, $employee, $confirmTransfer);
+            app(SaveEmployeePhoto::class)->execute($saved, $this->photo, $this->removePhoto);
         } catch (UserTransferRequired $e) {
             // El correo institucional es el usuario de un retirado: se pregunta y, si se confirma, confirmTransfer().
             $this->dispatch('employee-transfer-confirm', message: (string) collect($e->errors())->flatten()->first());

@@ -46,6 +46,7 @@ return new class extends Migration
                 ->constrained('processes')->restrictOnDelete();
             $table->foreignId('parent_id')->nullable()->comment('Jefe inmediato: otra opción de la misma característica; solo en Cargos.')
                 ->constrained('hr_characteristic_options')->restrictOnDelete();
+            $table->text('functions')->nullable()->comment('Funciones del cargo (labores para las que se contrata); solo en Cargos. Se copian al contrato a término fijo.');
             $table->string('status', 20)->default('active')->comment('Estado: active o inactive.');
             $table->auditColumns();
 

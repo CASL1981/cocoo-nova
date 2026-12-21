@@ -12,7 +12,7 @@ use Livewire\Form;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 
 /**
- * Formulario de una opción de Talento Humano. Proceso y jefe inmediato solo se piden en Cargos.
+ * Formulario de una opción de Talento Humano. Proceso, jefe inmediato y funciones solo se piden en Cargos.
  */
 final class HrCharacteristicOptionForm extends Form
 {
@@ -32,6 +32,8 @@ final class HrCharacteristicOptionForm extends Form
 
     public ?string $parent_id = null;
 
+    public string $functions = '';
+
     public string $status = 'active';
 
     public function setOption(HrCharacteristicOption $option): void
@@ -41,6 +43,7 @@ final class HrCharacteristicOptionForm extends Form
         $this->name = $option->name;
         $this->process_id = $option->process_id === null ? null : (string) $option->process_id;
         $this->parent_id = $option->parent_id === null ? null : (string) $option->parent_id;
+        $this->functions = (string) $option->functions;
         $this->status = $option->status->value;
     }
 
@@ -61,6 +64,7 @@ final class HrCharacteristicOptionForm extends Form
             $rules['process_id'] = ['required', 'integer', Rule::exists(Process::class, 'id')->whereNull('deleted_at')];
             $rules['parent_id'] = ['nullable', 'integer', Rule::exists(HrCharacteristicOption::class, 'id')
                 ->where('hr_characteristic_id', $this->characteristicId)->whereNull('deleted_at')];
+            $rules['functions'] = ['nullable', 'string', 'max:5000'];
         }
 
         return $rules;
@@ -75,7 +79,7 @@ final class HrCharacteristicOptionForm extends Form
     /** @return array<string, string> */
     protected function validationAttributes(): array
     {
-        return ['name' => 'nombre', 'status' => 'estado', 'process_id' => 'proceso', 'parent_id' => 'jefe inmediato'];
+        return ['name' => 'nombre', 'status' => 'estado', 'process_id' => 'proceso', 'parent_id' => 'jefe inmediato', 'functions' => 'funciones del cargo'];
     }
 
     /** @return array<string, mixed> */

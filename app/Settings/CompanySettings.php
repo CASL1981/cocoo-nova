@@ -104,6 +104,17 @@ final class CompanySettings extends Settings
      */
     public array $customer_verifier_positions;
 
+    /**
+     * Cargos (ids de Talento Humano → Cargos) de los vendedores: solo los usuarios activos con esos cargos se eligen
+     * como vendedor de un cliente; vacío = cualquier usuario activo. Defecto: [] (CustomerSellerSeeder).
+     *
+     * @var list<int>
+     */
+    public array $customer_seller_positions;
+
+    // Enlace del cliente (2026-12-22): true (defecto) = también a clientes sin formato aprobado (primer formato).
+    public bool $customer_invitation_without_approved_form;
+
     // Sitio de entrega por defecto de las órdenes de compra; null (defecto) = dirección y ciudad de la empresa.
     public ?string $purchase_delivery_place;
 
@@ -183,6 +194,16 @@ final class CompanySettings extends Settings
     public function customerVerifierPositions(): array
     {
         return array_map('intval', $this->customer_verifier_positions);
+    }
+
+    /**
+     * Cargos de los vendedores de clientes; vacío = cualquier usuario activo.
+     *
+     * @return list<int>
+     */
+    public function customerSellerPositions(): array
+    {
+        return array_map('intval', $this->customer_seller_positions);
     }
 
     /** URL pública del logo (/storage/{ruta}, requiere storage:link), o null si no hay logo cargado. */

@@ -3,6 +3,7 @@
 use App\Enums\PersonType;
 use App\Enums\RiskLevel;
 use App\Models\GeographicLocation;
+use App\Models\User;
 use Livewire\Livewire;
 use Modules\Sales\App\Enums\CustomerContactRole;
 use Modules\Sales\App\Enums\CustomerLinkedBy;
@@ -40,6 +41,7 @@ function customerSheetRow(array $values = []): array
 }
 
 it('crea el formato 2026 aprobado y vigente con contactos, socios sin porcentaje y años anteriores', function (): void {
+    $seller = User::factory()->create(['name' => 'Vendedora María', 'lastname' => 'Ficticia Ríos']);
     $warnings = app(CustomerSeeder::class)->load([2 => customerSheetRow()], [
         2 => ['identificacion_cliente' => '900111222', 'tipo_documento' => 'CC', 'identificacion' => '55667788', 'nombre' => 'Socio Uno', 'porcentaje' => null],
         3 => ['identificacion_cliente' => '900111222', 'tipo_documento' => 'NIT', 'identificacion' => '800999888', 'nombre' => 'Inversiones Ficticias', 'porcentaje' => null],
@@ -52,6 +54,7 @@ it('crea el formato 2026 aprobado y vigente con contactos, socios sin porcentaje
         ->and($customer->status)->toBe(CustomerStatus::Active)
         ->and($customer->linked_by)->toBe(CustomerLinkedBy::Seller)
         ->and($customer->linker_name)->toBe('Vendedora Ficticia')
+        ->and($customer->seller_id)->toBe($seller->id)
         ->and($customer->email)->toBe('gerencia@ips.test')
         ->and($customer->municipality_id)->toBe($this->city->id)
         ->and($customer->price_list)->toBeNull()
@@ -106,8 +109,8 @@ it('sin fecha 2026 deja el cliente sin formato digital, con su historial; los in
         ->and($associate->risk_level)->toBe(RiskLevel::High)
         ->and($associate->currentVersion->is_pep)->toBeTrue()
         ->and(Customer::count())->toBe(3)
-        ->and($warnings)->toHaveCount(2)
-        ->and(implode(' ', $warnings))->toContain('fila 5')->toContain('Socios de 900111222 no cargados');
+        ->and($warnings)->toHaveCount(3)
+        ->and(implode(' ', $warnings))->toContain('fila 5')->toContain('Socios de 900111222 no cargados')->toContain('no coincide con un solo vendedor');
 
     // Un cliente de la carga inicial no se elimina (solo se inactiva) y su detalle muestra el historial.
     $user = userWith(['customers-read', 'customers-delete', 'customers-toggle']);
@@ -123,4 +126,15 @@ it('sin fecha 2026 deja el cliente sin formato digital, con su historial; los in
         ->set('filterForm', 'current')
         ->assertSee('ESE ASOCIADA')
         ->assertDontSee('PEDRO FICTICIO');
+});
+
+it('deja sin vendedor y avisa cuando el nombre no coincide con un solo vendedor activo', function (): void {
+    User::factory()->create(['name' => 'Vendedora', 'lastname' => 'Ficticia Uno']);
+    User::factory()->create(['name' => 'Vendedora', 'lastname' => 'Ficticia Dos']);
+
+    $warnings = app(CustomerSeeder::class)->load([2 => customerSheetRow(['actualizacion_2026' => null]), 3 => customerSheetRow(['identificacion' => '900111333', 'actualizacion_2026' => null])]);
+
+    expect(Customer::query()->whereNotNull('seller_id')->count())->toBe(0)
+        ->and(Customer::query()->where('linker_name', 'Vendedora Ficticia')->count())->toBe(2)
+        ->and(collect($warnings)->filter(fn (string $warning) => str_contains($warning, 'no coincide con un solo vendedor'))->count())->toBe(1);
 });

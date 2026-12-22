@@ -1,7 +1,8 @@
 {{--
-    Diseño de las páginas públicas para terceros (hoy el enlace del proveedor para actualizar el FO-300-01, 2026-12-11):
+    Diseño de las páginas públicas para terceros (enlace del proveedor, 2026-12-11, y del cliente, 2026-12-22):
     sin menú, barra superior ni datos de la aplicación; solo el nombre y el logo de la empresa (Datos de la empresa).
-    Carga los mismos estilos y scripts de la aplicación (formularios, modales, toasts y confirmaciones).
+    Carga los mismos estilos y scripts de la aplicación (formularios, modales, toasts y confirmaciones). Variables del
+    #[Layout]: $title y $subtitle (por defecto, los del proveedor).
 --}}
 @php $company = app(\App\Settings\CompanySettings::class); @endphp
 <!doctype html>
@@ -25,7 +26,7 @@
             <img src="{{ $company->logoUrl() ?? asset('images/logo.png') }}" alt="" class="portal-logo" height="40">
             <div>
                 <div class="portal-company">{{ $company->legal_name }}</div>
-                <div class="portal-subtitle">Vinculación y actualización de proveedores</div>
+                <div class="portal-subtitle">{{ $subtitle ?? 'Vinculación y actualización de proveedores' }}</div>
             </div>
         </div>
     </header>

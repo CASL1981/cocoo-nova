@@ -65,13 +65,13 @@ final class RecordElectronicSignature
     }
 
     /**
-     * Anula las firmas vigentes del documento (vuelve a Borrador o se corrige un rechazo). La firma del proveedor
-     * se conserva (2026-12-11): es su declaración sobre lo que diligenció; solo la reemplaza una nueva firma suya.
+     * Anula las firmas vigentes del documento (vuelve a Borrador o se corrige un rechazo). La firma del proveedor o del
+     * cliente se conserva (2026-12-11, 2026-12-22): es su declaración sobre lo que diligenció; solo la reemplaza una nueva firma suya.
      * Si después alguien cambia los datos, la consulta por código informa que el documento cambió.
      */
     public function voidAll(Model&Signable $document): void
     {
-        $document->signatures()->whereNull('voided_at')->where('step', '!=', SignatureStep::ProviderSignature)->update(['voided_at' => now()]);
+        $document->signatures()->whereNull('voided_at')->whereNotIn('step', SignatureStep::thirdParty())->update(['voided_at' => now()]);
     }
 
     /**

@@ -29,7 +29,9 @@ return new class extends Migration
             // Espacio reservado para uso exclusivo de la empresa (no lo diligencia el cliente).
             $table->boolean('is_associate')->default(false)->comment('Es asociado de la cooperativa: siempre PEP y lo aprueba el Consejo de Administración.');
             $table->string('linked_by', 20)->comment('Cliente vinculado por: company (la empresa) o seller (vendedor).');
-            $table->string('linker_name', 150)->nullable()->comment('Nombre de la persona que vincula (el vendedor o el funcionario).');
+            $table->string('linker_name', 150)->nullable()->comment('Nombre de la persona que vincula: copia del nombre del vendedor (seller_id) o el funcionario de la empresa; en la carga inicial, el nombre del sistema anterior.');
+            $table->foreignId('seller_id')->nullable()->comment('Usuario vendedor que vincula al cliente: recibe el aviso cuando el cliente firma por el enlace (sin vendedor, los administradores).')
+                ->constrained('users')->nullOnDelete();
             $table->string('price_list', 100)->nullable()->comment('Listado de precio: texto de la característica customer_price_list (vacío en los clientes de la carga inicial hasta diligenciarlo).');
             $table->string('channel', 20)->nullable()->comment('Canal: institutional o commercial (vacío en los clientes de la carga inicial hasta diligenciarlo).');
             $table->string('commercial_segment', 100)->nullable()->comment('Segmento comercial: texto de la característica customer_commercial_segment (servicio que presta el cliente).');
@@ -234,10 +236,33 @@ return new class extends Migration
             $table->timestamp('created_at')->nullable()->comment('Fecha de carga.');
             $table->timestamp('updated_at')->nullable()->comment('Fecha de la última modificación.');
         });
+
+        Schema::create('sales_customer_form_invitations', function (Blueprint $table): void {
+            $table->comment('Enlaces enviados al cliente para diligenciar y firmar su formato de vinculación (FO-300-14 / FO-300-36) sin usuario.');
+            $table->id()->comment('Identificador del enlace.');
+            $table->foreignId('customer_version_id')->comment('Versión en Borrador que diligencia el cliente.')
+                ->constrained('sales_customer_versions')->cascadeOnDelete();
+            $table->string('email', 255)->comment('Correo del cliente al que se envió el enlace y llegan los códigos.');
+            $table->char('token_hash', 64)->unique()->comment('Huella SHA-256 del token secreto del enlace (el token no se guarda).');
+            $table->timestamp('expires_at')->comment('Fecha y hora en que el enlace deja de funcionar.');
+            $table->foreignId('sent_by')->nullable()->comment('Usuario que envió el enlace (recibe el aviso al terminar).')
+                ->constrained('users')->nullOnDelete();
+            $table->string('code_hash', 255)->nullable()->comment('Hash del código de 6 dígitos vigente (null = sin código pendiente).');
+            $table->timestamp('code_expires_at')->nullable()->comment('Vencimiento del código vigente.');
+            $table->unsignedTinyInteger('code_attempts')->default(0)->comment('Intentos fallidos del código vigente.');
+            $table->timestamp('opened_at')->nullable()->comment('Primera vez que el cliente confirmó su identidad con el código.');
+            $table->timestamp('completed_at')->nullable()->comment('Fecha y hora en que el cliente firmó y envió el formato.');
+            $table->string('completed_ip', 45)->nullable()->comment('Dirección IP desde la que el cliente firmó.');
+            $table->string('completed_user_agent', 255)->nullable()->comment('Navegador desde el que el cliente firmó.');
+            $table->timestamp('revoked_at')->nullable()->comment('Fecha en que se anuló el enlace (anulado o reemplazado por un reenvío).');
+            $table->auditColumns();
+            $table->index(['customer_version_id', 'completed_at'], 'sales_customer_invitations_version_index');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('sales_customer_form_invitations');
         Schema::dropIfExists('sales_customer_documents');
         Schema::dropIfExists('sales_customer_pep_relatives');
         Schema::dropIfExists('sales_customer_shareholders');

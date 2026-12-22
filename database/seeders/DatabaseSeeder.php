@@ -10,6 +10,7 @@ use Modules\HumanResources\Database\Seeders\ContractDemoSeeder;
 use Modules\HumanResources\Database\Seeders\EmployeeSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
 use Modules\Sales\Database\Seeders\CustomerSeeder;
+use Modules\Sales\Database\Seeders\CustomerSellerSeeder;
 use Modules\Sales\Database\Seeders\CustomerVerifierSeeder;
 use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
 
@@ -84,6 +85,7 @@ class DatabaseSeeder extends Seeder
         // Solo requiere los cargos; va al final porque no lo necesita ningún otro seeder.
         $this->call(ProviderVerifierSeeder::class);
         $this->call(CustomerVerifierSeeder::class);
+        $this->call(CustomerSellerSeeder::class);
 
         // Clientes de Ventas (hojas sales_customers y sales_customer_shareholders; usa municipios y características).
         // Si DB.xlsx aún no tiene las hojas, se omite con un aviso.

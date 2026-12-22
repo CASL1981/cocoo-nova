@@ -79,6 +79,15 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             : HrCharacteristicOption::withTrashed()->whereKey($ids)->orderBy('name')->pluck('name')->join(', ');
     }
 
+    /** Cargos de los vendedores de clientes, o el texto de "sin restricción". */
+    public function customerSellerNames(): string
+    {
+        $ids = $this->settings->customerSellerPositions();
+
+        return $ids === [] ? 'Cualquier usuario activo'
+            : HrCharacteristicOption::withTrashed()->whereKey($ids)->orderBy('name')->pluck('name')->join(', ');
+    }
+
     /** Configuración vigente (se vuelve a leer tras guardar con unset($this->settings)). */
     #[Computed]
     public function settings(): CompanySettings
@@ -277,6 +286,9 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
         <x-document.section title="Revisión del formato de clientes" icon="bi-person-check" id="company-customer-section">
             <x-document.field label="Aprobación de Gerencia (PEP y asociados)" :value="$this->settings->customerManagementApprovalMode()->label()" />
             <x-document.field label="Verifican clientes" :value="$this->customerVerifierNames()" />
+            <x-document.field label="Vendedores (cargos)" :value="$this->customerSellerNames()" />
+            <x-document.field label="Enlace del cliente"
+                              :value="$this->settings->customer_invitation_without_approved_form ? 'También a clientes sin formato aprobado' : 'Solo para actualizar un formato aprobado'" />
         </x-document.section>
 
         <x-document.section title="Órdenes de compra" icon="bi-truck" id="company-purchase-section">
@@ -436,6 +448,25 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
                         @endforeach
                     </div>
                     @error('form.customer_verifier_positions.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6" wire:key="sellers-customer">
+                    <label class="form-label">Cargos de los vendedores</label>
+                    <div id="company-sellers-customer" class="border rounded p-2 overflow-auto" style="max-height: 14rem;">
+                        @foreach ($this->positions as $positionId => $positionName)
+                            <div class="form-check" wire:key="seller-customer-{{ $positionId }}">
+                                <input id="seller-customer-{{ $positionId }}" type="checkbox" class="form-check-input"
+                                       value="{{ $positionId }}" wire:model="form.customer_seller_positions">
+                                <label for="seller-customer-{{ $positionId }}" class="form-check-label">{{ $positionName }}</label>
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="form-text">Solo los usuarios activos con estos cargos aparecen como vendedor de un cliente. Sin cargos marcados, aparecen todos.</div>
+                    @error('form.customer_seller_positions.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-12">
+                    <x-forms.checkbox name="form.customer_invitation_without_approved_form" id="company-customer-invitation-without-form"
+                                      label="Enviar el enlace del formato también a clientes sin un formato aprobado"
+                                      hint="Encendido, el cliente diligencia y firma su primer formato desde el enlace (por ejemplo, los de la carga inicial sin formato digital). Apagado, el enlace solo sirve para actualizar un formato ya aprobado." />
                 </div>
             </x-forms.section>
         </div>

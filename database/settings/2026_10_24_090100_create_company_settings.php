@@ -63,6 +63,12 @@ return new class extends SettingsMigration
         // (valores iniciales en CustomerVerifierSeeder: Auxiliar y Coordinador de Compras).
         $this->migrator->add('company.customer_pep_management_approval', 'physical');
         $this->migrator->add('company.customer_verifier_positions', []);
+        // Cargos de los vendedores (2026-12-22): solo los usuarios activos con estos cargos se eligen como vendedor de un
+        // cliente; vacío = cualquier usuario activo (valores iniciales en CustomerSellerSeeder: Representante y Auxiliar de Ventas).
+        $this->migrator->add('company.customer_seller_positions', []);
+        // Enlace del cliente (fase 3, 2026-12-22): true = también se envía a clientes sin un formato aprobado (los de la
+        // carga inicial sin formato digital diligencian su primer formato); false = solo para la actualización anual.
+        $this->migrator->add('company.customer_invitation_without_approved_form', true);
 
         // Calendario laboral: el sábado no es hábil (App\Support\BusinessDays). Se cambia en Festivos.
         // Ej.: con false, 2 hábiles después del viernes 20/11/2026 = martes 24/11/2026; con true = lunes 23/11/2026.

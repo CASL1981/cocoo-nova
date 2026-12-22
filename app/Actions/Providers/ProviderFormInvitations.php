@@ -181,9 +181,13 @@ final class ProviderFormInvitations
      */
     public function sign(ProviderFormInvitation $invitation, string $code): void
     {
-        DB::transaction(function () use ($invitation, $code): void {
+        // El código se confirma fuera de la transacción: un código errado debe sumar el intento (dentro, el error
+        // desharía el conteo y permitiría intentos sin límite).
+        $this->verifyCode($invitation->refresh(), $code);
+
+        DB::transaction(function () use ($invitation): void {
             $invitation = ProviderFormInvitation::query()->with('version.provider')->lockForUpdate()->findOrFail($invitation->id);
-            $this->verifyCode($invitation, $code);
+            $this->ensureUsable($invitation);
 
             $version = $invitation->version;
             ProviderWorkflow::ensureProviderDataComplete($version);

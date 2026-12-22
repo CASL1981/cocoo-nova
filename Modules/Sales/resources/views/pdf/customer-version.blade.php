@@ -315,8 +315,10 @@
     <table class="f">
         <colgroup><col style="width: 20%"><col style="width: 50%"><col style="width: 30%"></colgroup>
         <tr><td colspan="3" class="bar">6. EN CONSTANCIA DE COMPRENSIÓN Y CONFORMIDAD CON TODO LO ANTERIOR, SE FIRMA:</td></tr>
-        <tr><td class="l">Firma</td><td class="sign"></td><td rowspan="2" class="c note">HUELLA<br>(Índice derecho)</td></tr>
-        <tr class="row-l"><td class="l">Fecha de diligenciamiento</td><td>{!! $dmy($version->submitted_at) !!}</td></tr>
+        {{-- Firma del cliente desde su enlace (fase 3): su sello y su fecha como fecha de diligenciamiento. --}}
+        @php $customerSignature = $version->signatureFor(\App\Enums\SignatureStep::CustomerSignature); @endphp
+        <tr><td class="l">Firma</td><td class="sign {{ $customerSignature ? 'sign-signed' : '' }}">@if ($customerSignature) @include('pdf.partials.signature-stamp', ['electronic' => $customerSignature]) @endif</td><td rowspan="2" class="c note">HUELLA<br>(Índice derecho)</td></tr>
+        <tr class="row-l"><td class="l">Fecha de diligenciamiento</td><td>{!! $dmy($customerSignature?->signed_at ?? $version->submitted_at) !!}</td></tr>
         <tr><td colspan="3" class="note">Nota: Si este formato es diligenciado de manera digital, la huella se reemplaza y valida con la carga de la firma digital.</td></tr>
         <tr><td colspan="3" class="lc">DOCUMENTOS ANEXOS</td></tr>
         @php
@@ -339,7 +341,7 @@
         <tr class="row-l">
             <td class="l">Cliente vinculado por:</td>
             <td colspan="2">{!! $box($customer->linked_by === CustomerLinkedBy::Company, 'Empresa') !!}{!! $box($customer->linked_by === CustomerLinkedBy::Seller, 'Vendedor') !!}</td>
-            <td class="l">Nombre de la persona que vincula:</td><td colspan="2">{{ $customer->linker_name }}</td>
+            <td class="l">Nombre de la persona que vincula:</td><td colspan="2">{{ $customer->linkerLabel() }}</td>
         </tr>
         <tr class="row-l">
             <td class="l">Listado de precio:</td><td>{{ $customer->price_list }}</td>

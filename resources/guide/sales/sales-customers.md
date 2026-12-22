@@ -16,7 +16,7 @@ Los **clientes** son las personas naturales y jurídicas a las que la empresa ve
 
 Los clientes de la base anterior se cargaron con sus datos básicos, el vendedor que los vinculó y su segmento (el servicio que prestan). Los que actualizaron sus datos en 2026 tienen ese formato **aprobado y vigente por un año**, con su representante legal, los contactos de pedidos y facturación y sus socios. Los demás quedan **sin formato digital**: su detalle muestra los años que actualizaron en el sistema anterior y se pondrán al día con la actualización de datos.
 
-> **Importante:** la base anterior no traía el listado de precio ni el canal, ni el porcentaje de los socios (aparece como *No informado*). Complétalos cuando el cliente actualice su formato.
+> **Importante:** la base anterior no traía el listado de precio ni el canal, ni el porcentaje de los socios (aparece como *No informado*). Complétalos cuando el cliente actualice su formato. El vendedor se asoció al usuario cuyo nombre coincide; si ningún usuario coincidía, el cliente conserva el nombre del vendedor pero queda sin usuario: elígelo con **Editar formato** para que le lleguen los avisos.
 
 ## Registrar un cliente
 
@@ -41,10 +41,22 @@ Al final del formulario está el **espacio reservado de la empresa**. Lo diligen
 ![Espacio reservado de la empresa](images/sales-customers/03-internal.png)
 
 1. Marca **Es asociado de la cooperativa** si aplica. Todo asociado se considera **PEP**: lo verifica el oficial de cumplimiento y lo aprueba el Consejo de Administración por acta.
-2. Indica si lo vinculó **la empresa** o un **vendedor**. Con vendedor, su nombre es obligatorio.
+2. Indica si lo vinculó **la empresa** (puedes escribir el funcionario que lo vincula) o un **vendedor**. Con vendedor, elige el **Vendedor**: es obligatorio y es quien recibe el aviso cuando el cliente firma por el enlace. La lista muestra solo los usuarios activos con un cargo de vendedor (los cargos se configuran en [Datos de la empresa](guide:admin-company-settings)).
 3. Elige el **listado de precio**, el **canal** (Institucional o Comercial) y el **segmento comercial**, y pulsa **Guardar**.
 
 > **Consejo:** los listados de precio y los segmentos comerciales se administran en **Utilidades → Características** (*Listado de precio de clientes* y *Segmento comercial de clientes*).
+
+## Corregir el espacio reservado
+
+El espacio reservado se guarda en el cliente, no en el formato firmado. Por eso se corrige en cualquier momento, aunque el formato esté en revisión o aprobado, sin repetir firmas.
+
+![Ventana Editar espacio reservado](images/sales-customers/07-internal-edit.png)
+
+1. En el detalle del cliente pulsa **Editar espacio reservado** (necesitas el permiso de editar clientes).
+2. Cambia lo necesario: asociado, vinculado por y vendedor, listado de precio, canal o segmento comercial.
+3. Pulsa **Guardar**. El cambio queda en la auditoría del cliente y el PDF muestra los valores actuales.
+
+> **Regla:** marcar o desmarcar **Es asociado** cambia el proceso: el asociado es PEP (riesgo alto) y lo aprueba el Consejo de Administración. Si el formato está **en revisión** (verificación, cumplimiento o aprobación) no se permite: devuélvelo primero a Borrador. Con un Borrador o un formato aprobado, el sistema recalcula el PEP y el riesgo del cliente al guardar. El cliente nunca ve ni cambia este espacio desde su enlace.
 
 ## Completar el formato en el detalle
 
@@ -62,6 +74,8 @@ Al guardar un cliente nuevo se abre su detalle. Ahí completas lo que no cabe en
 > **Importante:** la información financiera, las respuestas PEP y el grupo familiar PEP son datos sensibles: solo los ven quienes tienen el permiso de procesar clientes.
 
 ## Enviar el formato a verificación
+
+> **Consejo:** el cliente puede diligenciar y firmar el formato él mismo desde un enlace que le llega al correo; tú solo lo revisas, completas el espacio reservado y lo envías. Ver [Enlace para que el cliente diligencie y firme](guide:sales-customers-portal).
 
 Cuando el Borrador esté completo, pulsa **Enviar a verificación** en la sección *Verificación y aprobación* del detalle y firma con tu contraseña. Desde ese momento el formato no se edita.
 

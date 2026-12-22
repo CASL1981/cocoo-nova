@@ -17,7 +17,7 @@ final class CustomerVersionPdf
 {
     /** Relaciones que usa la vista sales::pdf.customer-version (de los firmantes solo id, nombre y apellido). */
     public const RELATIONS = [
-        'customer', 'contacts', 'shareholders', 'pepRelatives', 'documents', 'signatures',
+        'customer.seller:id,name,lastname', 'contacts', 'shareholders', 'pepRelatives', 'documents', 'signatures',
         'department', 'municipality', 'country', 'nationality', 'birthDepartment', 'birthMunicipality', 'foreignAccountCountry',
         'economicActivity', 'verifier:id,name,lastname', 'complianceOfficer:id,name,lastname', 'approverUser:id,name,lastname',
     ];

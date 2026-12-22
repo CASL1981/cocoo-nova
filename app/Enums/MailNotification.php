@@ -25,6 +25,7 @@ enum MailNotification: string
     case ProviderFormSigned = 'provider_form_signed';
     case CustomerFormPending = 'customer_form_pending';
     case CustomerFormResult = 'customer_form_result';
+    case CustomerFormSigned = 'customer_form_signed';
 
     /** Nombre corto del aviso en la pestaña Notificaciones. */
     public function label(): string
@@ -40,6 +41,7 @@ enum MailNotification: string
             self::ProviderFormSigned => 'FO-300-01 diligenciado por el proveedor',
             self::CustomerFormPending => 'Formato de cliente por revisar',
             self::CustomerFormResult => 'Resultado del formato de cliente que enviaste',
+            self::CustomerFormSigned => 'Formato diligenciado por el cliente',
         };
     }
 
@@ -57,6 +59,7 @@ enum MailNotification: string
             self::ProviderFormSigned => 'Te avisa cuando un proveedor al que le enviaste el enlace diligencia y firma la actualización del FO-300-01.',
             self::CustomerFormPending => 'Te avisa cuando un formato de cliente (FO-300-14 / FO-300-36) llega a la etapa que te corresponde: verificación, cumplimiento o aprobación.',
             self::CustomerFormResult => 'Te avisa cuando el formato de cliente que enviaste a verificación queda aprobado o rechazado.',
+            self::CustomerFormSigned => 'Te avisa cuando un cliente al que le enviaste el enlace diligencia y firma su formato de vinculación.',
         };
     }
 
@@ -71,7 +74,7 @@ enum MailNotification: string
             self::RequisitionExtraordinarySubmitted, self::RequisitionReviewExpired => MailAudience::RequisitionReviewer,
             self::RequisitionWithoutApprover, self::RequisitionReceiptIssue, self::RequisitionsReviewExpiredSummary => MailAudience::RequisitionManager,
             self::ProviderFormSigned => MailAudience::ProviderManager,
-            self::CustomerFormPending, self::CustomerFormResult => MailAudience::CustomerManager,
+            self::CustomerFormPending, self::CustomerFormResult, self::CustomerFormSigned => MailAudience::CustomerManager,
         };
     }
 

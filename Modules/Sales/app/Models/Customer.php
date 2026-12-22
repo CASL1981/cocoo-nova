@@ -8,8 +8,11 @@ use App\Contracts\HasToggleableStatus;
 use App\Enums\IdentityDocumentType;
 use App\Enums\PersonType;
 use App\Enums\RiskLevel;
+use App\Enums\UserStatus;
 use App\Models\CharacteristicOption;
 use App\Models\GeographicLocation;
+use App\Models\User;
+use App\Settings\CompanySettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -21,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Mattiverse\Userstamps\Traits\Userstamps;
 use Modules\Sales\App\Enums\CustomerChannel;
+use Modules\Sales\App\Enums\CustomerContactRole;
 use Modules\Sales\App\Enums\CustomerLinkedBy;
 use Modules\Sales\App\Enums\CustomerStatus;
 use Modules\Sales\App\Enums\CustomerVersionStatus;
@@ -48,6 +52,7 @@ use Modules\Sales\Database\Factories\CustomerFactory;
  * @property bool $is_associate Asociado de la cooperativa: siempre PEP; lo aprueba el Consejo de Administración.
  * @property CustomerLinkedBy $linked_by
  * @property string|null $linker_name
+ * @property int|null $seller_id Usuario vendedor (vinculado por vendedor).
  * @property string|null $price_list Texto de la característica customer_price_list (vacío en la carga inicial).
  * @property CustomerChannel|null $channel
  * @property string|null $commercial_segment Texto de la característica customer_commercial_segment.
@@ -89,7 +94,7 @@ final class Customer extends Model implements HasToggleableStatus
      *
      * @var list<string>
      */
-    public const INTERNAL_FIELDS = ['is_associate', 'linked_by', 'linker_name', 'price_list', 'channel', 'commercial_segment'];
+    public const INTERNAL_FIELDS = ['is_associate', 'linked_by', 'linker_name', 'seller_id', 'price_list', 'channel', 'commercial_segment'];
 
     protected $fillable = [
         'person_type', 'document_type', 'identification', 'name', 'email', 'phone', 'address', 'municipality_id',
@@ -171,6 +176,47 @@ final class Customer extends Model implements HasToggleableStatus
     }
 
     /**
+     * Puede recibir el enlace para diligenciar el formato (fase 3): con un formato aprobado (actualización anual) o, si
+     * Datos de la empresa lo permite (customer_invitation_without_approved_form, encendido por defecto), también sin
+     * él (primer formato; por ejemplo, los clientes de la carga inicial sin formato digital).
+     */
+    /**
+     * Motivo por el que el formato no se puede editar (null = hay un Borrador). Lo muestra el botón Editar del
+     * listado en lugar de un 403: solo se edita el formato en Borrador.
+     */
+    public function editBlockReason(): ?string
+    {
+        if ($this->trashed()) {
+            return 'El cliente está eliminado: restáuralo para editarlo.';
+        }
+
+        $open = $this->openVersion;
+
+        return match (true) {
+            $open?->isDraft() === true => null,
+            $open !== null => "El formato está en estado «{$open->status->label()}»: solo se edita en Borrador. Si hay que corregirlo, devuélvelo a Borrador desde el detalle.",
+            default => 'El cliente no tiene un formato en Borrador. Ábrelo desde el detalle (Actualización anual o Diligenciar formato).',
+        };
+    }
+
+    public function canReceiveFormLink(): bool
+    {
+        return $this->hasApprovedForm() || app(CompanySettings::class)->customer_invitation_without_approved_form;
+    }
+
+    /**
+     * Correo propuesto para el enlace: el de facturación electrónica de la versión de trabajo, o el del cliente.
+     */
+    public function preferredContactEmail(): ?string
+    {
+        $versionId = $this->openVersion()->value('id') ?? $this->current_version_id;
+        $billing = $versionId === null ? null : CustomerContact::query()->where('customer_version_id', $versionId)
+            ->where('role', CustomerContactRole::Billing)->whereNotNull('email')->value('email');
+
+        return $billing ?? $this->email;
+    }
+
+    /**
      * Años actualizados en el sistema anterior (carga inicial).
      *
      * @return HasMany<CustomerLegacyUpdate, $this>
@@ -178,6 +224,47 @@ final class Customer extends Model implements HasToggleableStatus
     public function legacyUpdates(): HasMany
     {
         return $this->hasMany(CustomerLegacyUpdate::class)->orderByDesc('year');
+    }
+
+    /**
+     * Vendedor que vincula al cliente (usuario de la aplicación). Recibe el aviso cuando el cliente firma por el enlace.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function seller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'seller_id');
+    }
+
+    /**
+     * Vendedores para el espacio reservado: usuarios activos cuyo empleado tiene un cargo de vendedor
+     * (CompanySettings::customerSellerPositions; sin cargos configurados, cualquier usuario activo), por nombre, más el
+     * ya guardado aunque haya cambiado de cargo o se haya inactivado.
+     *
+     * @return array<int, string> id => nombre completo
+     */
+    public static function sellerOptions(?int $keepId = null): array
+    {
+        return User::query()
+            ->where(function (Builder $query) use ($keepId): void {
+                $positions = app(CompanySettings::class)->customerSellerPositions();
+                $query->where('status', UserStatus::Active)
+                    ->when($positions !== [], fn (Builder $active) => $active->whereHas('employee', fn (Builder $employee) => $employee->whereIn('position_id', $positions)));
+
+                if ($keepId !== null) {
+                    $query->orWhere('id', $keepId);
+                }
+            })
+            ->orderBy('name')->orderBy('lastname')
+            ->get(['id', 'name', 'lastname'])
+            ->mapWithKeys(fn (User $user) => [$user->id => $user->fullName()])
+            ->all();
+    }
+
+    /** Nombre de quien vincula para pantallas y PDF: el vendedor elegido o el nombre guardado. */
+    public function linkerLabel(): ?string
+    {
+        return $this->seller?->fullName() ?? $this->linker_name;
     }
 
     /** @return BelongsTo<GeographicLocation, $this> */

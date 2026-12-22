@@ -46,6 +46,10 @@ final class CustomerForm extends Form
     // Cliente con un formato aprobado: identificación y tipo de persona no se editan.
     public bool $identityLocked = false;
 
+    // Se valida el espacio reservado de la empresa (false solo en la página del cliente). Lo fija payload() en la
+    // misma petición: no es una propiedad pública que el navegador pueda cambiar.
+    protected bool $withInternal = true;
+
     // Por defecto persona jurídica con NIT; al cambiar a natural el modal ajusta el documento.
     public string $person_type = 'legal';
 
@@ -185,6 +189,9 @@ final class CustomerForm extends Form
 
     public ?string $linker_name = null;
 
+    // Vendedor (usuario) cuando el cliente lo vincula un vendedor; su nombre se copia en linker_name.
+    public ?string $seller_id = null;
+
     public ?string $price_list = null;
 
     public ?string $channel = null;
@@ -223,6 +230,7 @@ final class CustomerForm extends Form
         $this->is_associate = $customer->is_associate;
         $this->linked_by = $customer->linked_by->value;
         $this->linker_name = $customer->linker_name;
+        $this->seller_id = $customer->seller_id === null ? null : (string) $customer->seller_id;
         $this->price_list = $customer->price_list;
         $this->channel = $customer->channel?->value;
         $this->commercial_segment = $customer->commercial_segment;
@@ -262,8 +270,8 @@ final class CustomerForm extends Form
         return in_array($this->document_type, [IdentityDocumentType::CivilRegistry->value, IdentityDocumentType::IdentityCard->value], true);
     }
 
-    /** El nombre de quien vincula es obligatorio cuando lo vincula un vendedor. */
-    public function requiresLinkerName(): bool
+    /** El vendedor (usuario) es obligatorio cuando lo vincula un vendedor. */
+    public function requiresSeller(): bool
     {
         return $this->linked_by === CustomerLinkedBy::Seller->value;
     }
@@ -367,12 +375,16 @@ final class CustomerForm extends Form
             'accepts_value_transfer' => ['boolean'],
             'accepts_credit_bureau' => ['boolean'],
 
-            'is_associate' => ['boolean'],
-            'linked_by' => ['required', Rule::enum(CustomerLinkedBy::class)],
-            'linker_name' => [$this->requiresLinkerName() ? 'required' : 'nullable', 'string', 'max:150'],
-            'price_list' => ['required', Rule::in(array_keys(Customer::priceListOptions($customer?->price_list)))],
-            'channel' => ['required', Rule::enum(CustomerChannel::class)],
-            'commercial_segment' => ['required', Rule::in(array_keys(Customer::segmentOptions($customer?->commercial_segment)))],
+            // El espacio reservado de la empresa no se valida en la página del cliente (no lo ve ni lo cambia).
+            ...($this->withInternal ? [
+                'is_associate' => ['boolean'],
+                'linked_by' => ['required', Rule::enum(CustomerLinkedBy::class)],
+                'linker_name' => ['nullable', 'string', 'max:150'],
+                'seller_id' => [$this->requiresSeller() ? 'required' : 'nullable', Rule::in(array_keys(Customer::sellerOptions($customer?->seller_id)))],
+                'price_list' => ['required', Rule::in(array_keys(Customer::priceListOptions($customer?->price_list)))],
+                'channel' => ['required', Rule::enum(CustomerChannel::class)],
+                'commercial_segment' => ['required', Rule::in(array_keys(Customer::segmentOptions($customer?->commercial_segment)))],
+            ] : []),
         ];
     }
 
@@ -412,21 +424,23 @@ final class CustomerForm extends Form
             'foreign_account_bank' => 'entidad financiera', 'foreign_account_type' => 'tipo de cuenta', 'public_office' => 'cargo público',
             'pep_starts_on' => 'inicio del cargo PEP', 'pep_ends_on' => 'fin del cargo PEP',
             'contacts.*.email' => 'correo del contacto', 'contacts.*.job_title' => 'cargo del contacto',
-            'orders_reception_schedule' => 'recepción de pedidos', 'linked_by' => 'vinculado por', 'linker_name' => 'nombre de quien vincula',
+            'orders_reception_schedule' => 'recepción de pedidos', 'linked_by' => 'vinculado por', 'linker_name' => 'nombre de quien vincula', 'seller_id' => 'vendedor',
             'price_list' => 'listado de precio', 'channel' => 'canal', 'commercial_segment' => 'segmento comercial',
         ];
     }
 
     /**
      * Datos validados y limpios separados en: campos de la versión, contactos y espacio reservado del cliente.
+     * $withInternal = false en la página del cliente: no valida el espacio reservado y lo devuelve vacío (no se toca).
      *
      * @return array{data: array<string, mixed>, contacts: array<string, array{name: ?string, job_title: ?string, phone: ?string, email: ?string}>, internal: array<string, mixed>}
      */
-    public function payload(): array
+    public function payload(bool $withInternal = true): array
     {
+        $this->withInternal = $withInternal;
         $validated = $this->sanitize($this->validate());
         $contacts = $validated['contacts'] ?? [];
-        $internal = array_intersect_key($validated, array_flip(Customer::INTERNAL_FIELDS));
+        $internal = $withInternal ? array_intersect_key($validated, array_flip(Customer::INTERNAL_FIELDS)) : [];
 
         return [
             'data' => array_intersect_key($validated, array_flip(CustomerVersion::FORM_FIELDS)),

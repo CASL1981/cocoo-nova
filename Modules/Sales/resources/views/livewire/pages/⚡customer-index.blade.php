@@ -20,6 +20,7 @@ use Livewire\Attributes\Session;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Modules\Sales\App\Actions\CustomerFormInvitations;
 use Modules\Sales\App\Enums\CustomerChannel;
 use Modules\Sales\App\Enums\CustomerStatus;
 use Modules\Sales\App\Models\Customer;
@@ -59,7 +60,7 @@ new #[Layout('layouts.app')] #[Title('Clientes')] class extends Component
 
     protected function baseQuery(): Builder
     {
-        return $this->applyColumnFilters(Customer::query()->withTrashed()->with('municipality:id,name')->withMax('legacyUpdates', 'year'));
+        return $this->applyColumnFilters(Customer::query()->withTrashed()->with(['municipality:id,name', 'seller:id,name,lastname'])->withMax('legacyUpdates', 'year'));
     }
 
     #[Computed]
@@ -80,6 +81,45 @@ new #[Layout('layouts.app')] #[Title('Clientes')] class extends Component
         }
 
         $this->redirectRoute('customers.show', ['customer' => $ids[0]], navigate: true);
+    }
+
+    /** Máximo de clientes por envío masivo: los correos salen en la misma petición (sin colas en el hosting). */
+    public const MAX_INVITATIONS = 50;
+
+    /** Clientes omitidos en el último envío masivo, con su motivo ("NOMBRE: motivo"). */
+    public array $invitationSkipped = [];
+
+    /**
+     * Envía el enlace del formato a los clientes marcados, cada uno a su correo propuesto (facturación o correo del
+     * cliente), con CustomerFormInvitations::inviteMany. Los que no se pueden se listan sobre la tabla.
+     */
+    public function sendInvitations(CustomerFormInvitations $invitations): void
+    {
+        Gate::authorize('inviteAny', Customer::class);
+        $ids = $this->selectedIds();
+
+        if ($ids === []) {
+            $this->toastError('Selecciona al menos un cliente.');
+
+            return;
+        }
+
+        if (count($ids) > self::MAX_INVITATIONS) {
+            $this->toastError('Envía el enlace a máximo '.self::MAX_INVITATIONS.' clientes a la vez.');
+
+            return;
+        }
+
+        $user = auth()->user();
+        abort_unless($user instanceof \App\Models\User, 403);
+        $result = $invitations->inviteMany($ids, $user);
+        $this->invitationSkipped = $result['skipped'];
+        $this->clearSelection();
+        unset($this->customers);
+
+        $result['sent'] > 0
+            ? $this->toastSuccess("Enlace enviado a {$result['sent']} cliente(s).".($result['skipped'] === [] ? '' : ' Algunos se omitieron: revisa el aviso.'))
+            : $this->toastError('No se envió ningún enlace: revisa el aviso.');
     }
 
     #[On('customer-saved')]
@@ -149,7 +189,7 @@ new #[Layout('layouts.app')] #[Title('Clientes')] class extends Component
 
         return [
             $row->person_type->label(), $row->document_type->value, $row->identification, $row->name, $row->email, $row->phone, $row->address,
-            $row->municipality?->name, $row->is_associate ? 'Sí' : 'No', $row->linked_by->label(), $row->linker_name, $row->price_list,
+            $row->municipality?->name, $row->is_associate ? 'Sí' : 'No', $row->linked_by->label(), $row->linkerLabel(), $row->price_list,
             $row->channel?->label(), $row->commercial_segment, $row->risk_level?->label(), $row->is_pep ? 'Sí' : 'No',
             $this->formLabel($row), $row->linked_on?->format('d/m/Y'),
             $row->trashed() ? 'Eliminado' : $row->status->label(),
@@ -190,6 +230,15 @@ new #[Layout('layouts.app')] #[Title('Clientes')] class extends Component
                     <x-table.actions module="customers" :model-class="Customer::class" :selected="$selected"
                                      :single-active="$this->singleActiveSelected()" :selected-count="$this->selectedCount()"
                                      create-event="open-customer-create" edit-event="open-customer-edit" edit-param="customerId">
+                        @can('inviteAny', Customer::class)
+                            <x-tooltip text="Enviar enlace del formato a los seleccionados (máximo {{ $this::MAX_INVITATIONS }})">
+                                <button type="button" id="customers-invite" class="btn btn-sm btn-outline-primary btn-table-icon" aria-label="Enviar enlace del formato"
+                                        @disabled(count($selected) === 0 && ! $selectAllMatching)
+                                        x-on:click="confirmAction({ title: 'Enviar enlace del formato', text: 'Cada cliente seleccionado recibirá en su correo (facturación electrónica o correo del cliente) el enlace para diligenciar y firmar su formato.' }).then(() => $wire.sendInvitations()).catch(() => {})">
+                                    <i class="bi bi-envelope-paper"></i>
+                                </button>
+                            </x-tooltip>
+                        @endcan
                         <x-tooltip text="Ver detalle (selecciona uno)">
                             <button type="button" id="customers-detail" wire:click="openDetail" class="btn btn-sm btn-outline-primary btn-table-icon"
                                     aria-label="Ver detalle" @disabled(count($selected) !== 1)><i class="bi bi-eye"></i></button>
@@ -198,6 +247,18 @@ new #[Layout('layouts.app')] #[Title('Clientes')] class extends Component
                 </x-slot:toolbar-right>
 
                 <x-slot:before-table>
+                    @if ($invitationSkipped !== [])
+                        <div class="alert alert-warning d-flex gap-2" id="customers-invite-skipped">
+                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                            <div class="me-auto">
+                                <strong>Clientes sin enlace ({{ count($invitationSkipped) }}):</strong>
+                                <ul class="mb-0 small">
+                                    @foreach ($invitationSkipped as $reason)<li>{{ $reason }}</li>@endforeach
+                                </ul>
+                            </div>
+                            <button type="button" class="btn-close" aria-label="Cerrar" wire:click="$set('invitationSkipped', [])"></button>
+                        </div>
+                    @endif
                     <x-table.selection-banner :page-ids="$this->customers->pluck('id')->all()" :selected="$selected" :all-matching="$selectAllMatching"
                                               :matching-count="$this->matchingSelectionCount($this->customers->pluck('id')->all())" />
                 </x-slot:before-table>

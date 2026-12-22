@@ -3,12 +3,15 @@
 use App\Enums\RiskLevel;
 use App\Models\EconomicActivity;
 use App\Models\GeographicLocation;
+use App\Settings\CompanySettings;
 use Database\Seeders\CharacteristicOptionSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Modules\HumanResources\App\Models\HrCharacteristicOption;
 use Modules\Sales\App\Actions\SaveCustomerVersion;
+use Modules\Sales\App\Actions\UpdateCustomerInternal;
 use Modules\Sales\App\Enums\CustomerContactRole;
 use Modules\Sales\App\Enums\CustomerStatus;
 use Modules\Sales\App\Enums\CustomerVersionStatus;
@@ -166,7 +169,7 @@ it('exige los campos del tipo de persona y el espacio reservado', function (): v
         ->set('form.price_list', '')
         ->set('form.linked_by', 'seller')
         ->call('save')
-        ->assertHasErrors(['form.economic_activity_id', 'form.tax_regime', 'form.legal_representative_name', 'form.total_assets', 'form.price_list', 'form.linker_name']);
+        ->assertHasErrors(['form.economic_activity_id', 'form.tax_regime', 'form.legal_representative_name', 'form.total_assets', 'form.price_list', 'form.seller_id']);
 
     expect(Customer::query()->count())->toBe(0);
 });
@@ -188,7 +191,15 @@ it('edita solo el Borrador y deja de permitirlo cuando el formato se envía', fu
 
     $version->update(['status' => CustomerVersionStatus::Verification]);
 
+    // Con permiso pero sin Borrador: aviso con el motivo (no 403) y el modal no se abre.
     Livewire::actingAs($editor)->test(CustomerFormModal::class)
+        ->call('openEdit', $version->customer_id)
+        ->assertStatus(200)
+        ->assertSet('show', false)
+        ->assertDispatched('toast', fn (string $event, array $params) => str_contains($params['message'], 'solo se edita en Borrador'));
+
+    // Sin permiso de editar sigue siendo 403.
+    Livewire::actingAs(userWith(['customers-read']))->test(CustomerFormModal::class)
         ->call('openEdit', $version->customer_id)
         ->assertForbidden();
 });
@@ -286,4 +297,61 @@ it('solo elimina un cliente nunca aprobado y solo alterna Activo e Inactivo', fu
 
     $approved->toggleStatus();
     expect($approved->fresh()->status)->toBe(CustomerStatus::Inactive);
+});
+
+it('edita el espacio reservado con el formato en cualquier estado sin tocar lo firmado', function (): void {
+    $version = CustomerVersion::factory()->create(['status' => CustomerVersionStatus::Approval]);
+    $seller = userWith(['customers-read']);
+    $editor = userWith(['customers-read', 'customers-update']);
+
+    Livewire::actingAs($editor)->test('sales::pages.customer-show', ['customer' => $version->customer_id])
+        ->call('openInternal')->assertSet('showInternal', true)
+        ->set('internalForm.linked_by', 'seller')
+        ->set('internalForm.seller_id', (string) $seller->id)
+        ->set('internalForm.price_list', 'Lista general')
+        ->set('internalForm.channel', 'institutional')
+        ->call('saveInternal')->assertHasNoErrors()->assertSet('showInternal', false);
+
+    $customer = $version->customer->refresh();
+    expect($customer->seller_id)->toBe($seller->id)
+        ->and($customer->linker_name)->toBe($seller->fullName())
+        ->and($customer->channel?->value)->toBe('institutional')
+        ->and($version->refresh()->status)->toBe(CustomerVersionStatus::Approval);
+
+    // Con el formato en revisión no se cambia si es asociado.
+    Livewire::actingAs($editor)->test('sales::pages.customer-show', ['customer' => $version->customer_id])
+        ->call('openInternal')->set('internalForm.is_associate', true)->call('saveInternal')
+        ->assertHasErrors('internalForm.is_associate');
+    expect($customer->refresh()->is_associate)->toBeFalse();
+
+    Livewire::actingAs(userWith(['customers-read']))->test('sales::pages.customer-show', ['customer' => $version->customer_id])
+        ->call('openInternal')->assertForbidden();
+});
+
+it('marcar asociado vuelve PEP y de riesgo alto al cliente y a su Borrador', function (): void {
+    $version = CustomerVersion::factory()->create();
+
+    app(UpdateCustomerInternal::class)->execute($version->customer, [
+        'is_associate' => true, 'linked_by' => 'company', 'linker_name' => null, 'seller_id' => null,
+        'price_list' => 'Lista general', 'channel' => 'commercial', 'commercial_segment' => 'Ambulatorio',
+    ]);
+
+    expect($version->customer->refresh()->is_pep)->toBeTrue()
+        ->and($version->customer->risk_level)->toBe(RiskLevel::High)
+        ->and($version->refresh()->is_pep)->toBeTrue();
+});
+
+it('solo ofrece como vendedores a los usuarios con cargo de vendedor configurado', function (): void {
+    $sellerPosition = HrCharacteristicOption::factory()->create();
+    $seller = assignPosition(userWith(['customers-read']), $sellerPosition->id);
+    $other = userWith(['customers-read']);
+
+    expect(Customer::sellerOptions())->toHaveKeys([$seller->id, $other->id]);
+
+    $settings = app(CompanySettings::class);
+    $settings->customer_seller_positions = [$sellerPosition->id];
+    $settings->save();
+
+    expect(array_keys(Customer::sellerOptions()))->toBe([$seller->id])
+        ->and(Customer::sellerOptions($other->id))->toHaveKey($other->id);
 });

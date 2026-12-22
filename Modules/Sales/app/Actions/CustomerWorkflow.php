@@ -128,17 +128,7 @@ final class CustomerWorkflow
     public function submit(CustomerVersion $version, User $actor): CustomerVersion
     {
         $version = $this->transition($version, [CustomerVersionStatus::Draft], function (CustomerVersion $version) use ($actor): void {
-            if ($version->missingDeclarations() !== []) {
-                throw ValidationException::withMessages(['version' => 'Para enviar el formato deben aceptarse las declaraciones de veracidad, tratamiento de datos, información recibida y origen de fondos.']);
-            }
-
-            if ($version->missingFinancialData()) {
-                throw ValidationException::withMessages(['version' => 'Diligencia la información financiera del año (ingresos'.($version->isNatural() ? '' : ', activos, pasivos y patrimonio').') antes de enviar.']);
-            }
-
-            if ($version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
-                throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agrégalo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
-            }
+            self::ensureCustomerDataComplete($version);
 
             $version->fill([
                 'status' => CustomerVersionStatus::Verification,
@@ -153,6 +143,28 @@ final class CustomerWorkflow
         $this->notices->pending($version);
 
         return $version;
+    }
+
+    /**
+     * Lo que depende del cliente para enviar el formato: las cuatro declaraciones obligatorias, la información
+     * financiera del año y, si declaró relación con un PEP, al menos un familiar o relacionado marcado "Es PEP". La
+     * usan submit() y la firma del cliente desde su enlace (CustomerFormInvitations::sign).
+     *
+     * @throws ValidationException (clave "version") con lo que falta
+     */
+    public static function ensureCustomerDataComplete(CustomerVersion $version): void
+    {
+        if ($version->missingDeclarations() !== []) {
+            throw ValidationException::withMessages(['version' => 'Para enviar el formato deben aceptarse las declaraciones de veracidad, tratamiento de datos, información recibida y origen de fondos.']);
+        }
+
+        if ($version->missingFinancialData()) {
+            throw ValidationException::withMessages(['version' => 'Diligencia la información financiera del año (ingresos'.($version->isNatural() ? '' : ', activos, pasivos y patrimonio').') antes de enviar.']);
+        }
+
+        if ($version->has_pep_relationship && ! $version->pepRelatives()->where('is_pep', true)->exists()) {
+            throw ValidationException::withMessages(['version' => 'Declaró relación con un PEP: agrégalo en el grupo familiar PEP marcando "Es PEP", con su cargo.']);
+        }
     }
 
     /**

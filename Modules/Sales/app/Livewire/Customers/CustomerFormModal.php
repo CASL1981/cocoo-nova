@@ -44,11 +44,21 @@ final class CustomerFormModal extends Component
         $this->form->country_id = (string) GeographicLocation::colombiaId();
     }
 
-    /** Carga el Borrador del cliente (exige update: formato en Borrador). */
+    /**
+     * Carga el Borrador del cliente (exige update: formato en Borrador). Con permiso pero sin Borrador (formato en
+     * revisión, aprobado o cliente eliminado) avisa el motivo en vez de responder 403.
+     */
     #[On('open-customer-edit')]
     public function openEdit(int $customerId): void
     {
-        $customer = Customer::query()->with('openVersion')->findOrFail($customerId);
+        $customer = Customer::withTrashed()->with('openVersion')->findOrFail($customerId);
+
+        if (Gate::denies('update', $customer) && auth()->user()?->can('customers-update') && ($reason = $customer->editBlockReason()) !== null) {
+            $this->toastError($reason);
+
+            return;
+        }
+
         Gate::authorize('update', $customer);
 
         // El modal se abre (y resetea) antes de poblar el formulario (lección #3).

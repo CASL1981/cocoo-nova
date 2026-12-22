@@ -13,7 +13,7 @@ La ficha muestra estas secciones:
 - **Órdenes de compra:** el sitio y el tiempo de entrega que traen por defecto las órdenes de compra (se pueden cambiar en cada orden). Si el sitio está vacío, se usa la dirección y ciudad de la empresa.
 - **Proveedores (FO-300-01)** (3): el SMMLV del año en curso y el tope calculado.
 - **Revisión del FO-300-01:** cómo aprueba la Gerencia a los PEP, qué cargos verifican cada tipo de proveedor y a quién se le puede enviar el enlace del proveedor.
-- **Revisión del formato de clientes:** cómo firma la Gerencia a los clientes PEP y asociados y qué cargos verifican a los clientes.
+- **Revisión del formato de clientes:** cómo firma la Gerencia a los clientes PEP y asociados, qué cargos verifican a los clientes, qué cargos son vendedores y si el enlace del cliente sirve para su primer formato.
 
 El botón **Editar** (1) solo aparece si tu rol tiene el permiso **Editar** en Datos de la empresa.
 
@@ -56,8 +56,10 @@ Debajo de la revisión del FO-300-01 está la sección **Revisión del formato d
 
 - **Aprobación de Gerencia (clientes PEP y asociados):** **En físico** (por defecto) o **En el sistema**. En el sistema, el director de Gerencia aprueba con su contraseña (y el número y la fecha del acta del Consejo si el cliente es asociado). En físico, quien procesa clientes registra la fecha en que la Gerencia firmó el formato impreso y **ese registro aprueba el formato**, porque la Gerencia es la única firma de aprobación de esos clientes.
 - **Cargos que verifican clientes:** marca los cargos que pueden pulsar **Verificar** (por defecto Auxiliar de Compras y Coordinador de Compras). Además del cargo, la persona necesita el permiso de procesar clientes; sin cargos marcados, verifica cualquiera con ese permiso.
+- **Cargos de los vendedores:** solo los usuarios activos con estos cargos aparecen en la lista **Vendedor** del espacio reservado de los clientes (por defecto Representante de Ventas y Auxiliar de Ventas). Sin cargos marcados, aparecen todos los usuarios activos.
+- **Enlace a clientes sin formato aprobado:** encendido (por defecto), el enlace del cliente sirve también para que un cliente nuevo o de la carga inicial diligencie su primer formato; apagado, solo para la actualización de quien ya tuvo un formato aprobado.
 
-Ver [Clientes](guide:sales-customers).
+Ver [Clientes](guide:sales-customers) y [Enlace para que el cliente diligencie y firme](guide:sales-customers-portal).
 
 ## El tope del FO-300-01
 

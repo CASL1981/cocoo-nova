@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseWorkbook;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\Sales\App\Enums\CustomerContactRole;
 use Modules\Sales\App\Enums\CustomerLinkedBy;
 use Modules\Sales\App\Enums\CustomerRequestType;
@@ -35,6 +36,10 @@ use RuntimeException;
  *   socios (porcentaje vacío = no informado). Sin información financiera ni declaraciones: no vienen en el archivo.
  * - Sin fecha 2026: cliente con sus datos básicos y sin formato digital; los años 2021-2025 quedan en
  *   sales_customer_legacy_updates. Se actualizará por el enlace del cliente.
+ * - Vendedor: el nombre del archivo se guarda en linker_name y se asocia al usuario cuyo nombre completo contiene
+ *   todas sus palabras (sin tildes ni mayúsculas) si hay uno solo entre los vendedores (Customer::sellerOptions: usuarios
+ *   activos con cargo de vendedor); si no, queda sin vendedor (el aviso del enlace va
+ *   a los administradores) y se informa. Un vendedor ya asignado en la aplicación no se cambia.
  * - PEP: todo asociado lo es, más los marcados PEP en el archivo; riesgo con PersonType::riskLevel().
  * - Idempotente por identificación: el formato 2026 se crea una vez y en cada ejecución se reemplazan sus
  *   contactos y socios por los del archivo. Las filas con problemas se informan por consola con su número.
@@ -52,6 +57,12 @@ final class CustomerSeeder extends Seeder
 
     /** @var array<string, int> Código DANE → id del municipio. */
     private array $cities = [];
+
+    /** @var array<int, string> id de usuario → nombre completo normalizado (sin tildes, en minúscula). */
+    private array $users = [];
+
+    /** @var array<string, int|null> Nombre del vendedor normalizado → usuario encontrado (null = ninguno o varios). */
+    private array $sellers = [];
 
     /** @var list<string> */
     private array $warnings = [];
@@ -87,6 +98,7 @@ final class CustomerSeeder extends Seeder
     public function load(array $customers, array $shareholders = []): array
     {
         $this->cities = GeographicLocation::query()->where('level', GeographicLevel::City)->pluck('id', 'code')->map(fn ($id) => (int) $id)->all();
+        $this->users = array_map(fn (string $name) => $this->normalizeName($name), Customer::sellerOptions());
         $partners = [];
         foreach ($shareholders as $line => $row) {
             $partners[(string) $this->digits($row['identificacion_cliente'] ?? null)][$line] = $row;
@@ -153,6 +165,7 @@ final class CustomerSeeder extends Seeder
         $customer->is_associate = $isAssociate;
         $customer->linked_by = $linkedBy;
         $customer->linker_name = $linkedBy === CustomerLinkedBy::Seller ? $this->limit($this->clean($row['nombre_vinculador'] ?? null), 150) : null;
+        $customer->seller_id = $linkedBy === CustomerLinkedBy::Seller ? ($customer->seller_id ?? $this->sellerFor($customer->linker_name, $line)) : null;
         $customer->is_pep = $isPep;
         $customer->risk_level = $customer->person_type->riskLevel($isPep);
         $customer->status = mb_strtolower((string) ($row['estado'] ?? '')) === 'inactivo' ? CustomerStatus::Inactive : CustomerStatus::Active;
@@ -312,6 +325,34 @@ final class CustomerSeeder extends Seeder
     }
 
     /** "Institucional" / "Comercial" → valor del canal; otro texto → null (se diligencia en la aplicación). */
+    /** Usuario vendedor cuyo nombre completo contiene todas las palabras del nombre del archivo (uno solo). */
+    private function sellerFor(?string $name, int $line): ?int
+    {
+        if ($name === null) {
+            return null;
+        }
+
+        $key = $this->normalizeName($name);
+
+        if (! array_key_exists($key, $this->sellers)) {
+            $words = array_filter(explode(' ', $key), fn (string $word) => mb_strlen($word) > 2);
+            $matches = array_keys(array_filter($this->users, fn (string $full) => $words !== []
+                && array_filter($words, fn (string $word) => ! str_contains(" {$full} ", " {$word} ")) === []));
+            $this->sellers[$key] = count($matches) === 1 ? (int) $matches[0] : null;
+
+            if ($this->sellers[$key] === null) {
+                $this->warnings[] = "Hoja sales_customers, fila {$line}: el vendedor \"{$name}\" no coincide con un solo vendedor (usuario activo con cargo de vendedor); asígnalo en el cliente (sus clientes quedan sin vendedor).";
+            }
+        }
+
+        return $this->sellers[$key];
+    }
+
+    private function normalizeName(string $name): string
+    {
+        return trim((string) preg_replace('/\s+/', ' ', mb_strtolower(Str::ascii($name))));
+    }
+
     private function channel(mixed $value): ?string
     {
         return match (mb_strtolower((string) $this->clean($value))) {

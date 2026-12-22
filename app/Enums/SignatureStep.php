@@ -11,7 +11,8 @@ use App\Enums\Concerns\HasLabelOptions;
  * formato de clientes FO-300-14 / FO-300-36 (este último reutiliza Submit, Verify y Compliance y agrega CustomerApproval).
  *
  * Se guarda en electronic_signatures.step (RecordElectronicSignature). Al devolver el documento a
- * Borrador o corregir un rechazo, las firmas de los pasos internos se anulan (voidAll); la del proveedor se conserva.
+ * Borrador o corregir un rechazo, las firmas de los pasos internos se anulan (voidAll); la del proveedor y la del
+ * cliente (firmas del tercero desde su enlace, thirdParty()) se conservan.
  */
 enum SignatureStep: string
 {
@@ -36,6 +37,9 @@ enum SignatureStep: string
     case PurchaseOrderApproval = 'purchase_order_approval';
     // Formato de clientes: la única firma de aprobación (Dirección Comercial, o Gerencia para PEP y asociados).
     case CustomerApproval = 'customer_approval';
+    // Formato de clientes: el cliente firma desde su enlace (sin usuario, con código por correo; fase 3, 2026-12-22).
+    // Firmante: representante legal (jurídica) o la persona (natural).
+    case CustomerSignature = 'customer';
 
     /** Texto del paso en el sello del PDF y en la consulta por código de verificación. */
     public function label(): string
@@ -51,7 +55,18 @@ enum SignatureStep: string
             self::PurchaseOrderReview => 'Revisión de la orden de compra',
             self::PurchaseOrderApproval => 'Aprobación de la orden de compra',
             self::CustomerApproval => 'Aprobación de la vinculación del cliente',
+            self::CustomerSignature => 'Firma del cliente',
         };
+    }
+
+    /**
+     * Firma del tercero desde su enlace (proveedor o cliente): voidAll no la anula, solo la reemplaza otra suya.
+     *
+     * @return list<self>
+     */
+    public static function thirdParty(): array
+    {
+        return [self::ProviderSignature, self::CustomerSignature];
     }
 
     /** Paso de aprobación del director del proceso de la vinculación. */

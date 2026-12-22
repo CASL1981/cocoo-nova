@@ -18,12 +18,12 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Modules\Sales\App\Actions\CustomerFormInvitations;
 use Modules\Sales\App\Actions\CustomerWorkflow;
-use Modules\Sales\App\Actions\ManageCustomerVersionLines;
+use Modules\Sales\App\Actions\UpdateCustomerInternal;
 use Modules\Sales\App\Enums\CustomerApprover;
-use Modules\Sales\App\Livewire\Forms\CustomerDocumentForm;
-use Modules\Sales\App\Livewire\Forms\CustomerPepRelativeForm;
-use Modules\Sales\App\Livewire\Forms\CustomerShareholderForm;
+use Modules\Sales\App\Livewire\Concerns\EditsCustomerVersionLines;
+use Modules\Sales\App\Livewire\Forms\CustomerInternalForm;
 use Modules\Sales\App\Models\Customer;
 use Modules\Sales\App\Models\CustomerDocument;
 use Modules\Sales\App\Models\CustomerVersion;
@@ -44,16 +44,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
 {
-    use Notifies, SignsElectronically, WithFileUploads;
+    use EditsCustomerVersionLines, Notifies, SignsElectronically, WithFileUploads;
 
     #[Locked]
     public int $customerId;
-
-    public CustomerShareholderForm $shareholderForm;
-
-    public CustomerPepRelativeForm $relativeForm;
-
-    public CustomerDocumentForm $documentForm;
 
     /** Observaciones de la firma; obligatorias al rechazar. */
     public string $reviewNotes = '';
@@ -71,6 +65,16 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
 
     public ?string $approvalSignedOn = null;
 
+    /** Envío del enlace al cliente (fase 3): modal y correo de destino. */
+    public bool $showInvitation = false;
+
+    public string $invitationEmail = '';
+
+    /** Espacio reservado de la empresa editado aparte del formato (cualquier estado; 2026-12-22). */
+    public bool $showInternal = false;
+
+    public CustomerInternalForm $internalForm;
+
     public function mount(int $customer): void
     {
         $this->customerId = Customer::withTrashed()->findOrFail($customer)->id;
@@ -80,7 +84,7 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
     #[Computed]
     public function customer(): Customer
     {
-        return Customer::withTrashed()->with(['municipality.parent', 'openVersion', 'latestVersion', 'legacyUpdates'])->findOrFail($this->customerId);
+        return Customer::withTrashed()->with(['municipality.parent', 'openVersion', 'latestVersion', 'legacyUpdates', 'seller:id,name,lastname'])->findOrFail($this->customerId);
     }
 
     /** Versión que se muestra: la abierta (Borrador o en revisión) o, si no hay, la vigente. */
@@ -94,7 +98,7 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
             'contacts', 'shareholders', 'pepRelatives', 'documents.uploader', 'municipality', 'department', 'country', 'nationality',
             'birthDepartment', 'birthMunicipality', 'foreignAccountCountry', 'economicActivity', 'signatures',
             'submitter:id,name,lastname', 'verifier:id,name,lastname', 'complianceOfficer:id,name,lastname',
-            'approverUser:id,name,lastname', 'rejecter:id,name,lastname',
+            'approverUser:id,name,lastname', 'rejecter:id,name,lastname', 'latestInvitation.sender:id,name,lastname',
         ])->find($id);
     }
 
@@ -180,6 +184,83 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
     {
         Gate::authorize('startUpdate', $this->customer);
         $this->runWorkflow(fn () => $workflow->startUpdate($this->customer), 'Formato abierto en Borrador');
+    }
+
+    /** Abre la edición del espacio reservado con los valores actuales del cliente. */
+    public function openInternal(): void
+    {
+        Gate::authorize('updateInternal', $this->customer);
+        $this->internalForm->reset();
+        $this->resetErrorBag();
+        $this->internalForm->setCustomer($this->customer);
+        $this->showInternal = true;
+    }
+
+    /** Guarda el espacio reservado (UpdateCustomerInternal: el cambio de asociado no se permite con el formato en revisión). */
+    public function saveInternal(UpdateCustomerInternal $action): void
+    {
+        Gate::authorize('updateInternal', $this->customer);
+        // Solo el cliente para las reglas (las opciones guardadas); los valores son los que se editaron.
+        $this->internalForm->customer = $this->customer;
+        $data = $this->internalForm->payload();
+
+        try {
+            $action->execute($this->customer, $data);
+        } catch (ValidationException $exception) {
+            foreach ($exception->errors() as $field => $messages) {
+                $this->addError("internalForm.{$field}", $messages[0]);
+            }
+
+            return;
+        }
+
+        $this->showInternal = false;
+        $this->refreshAll();
+        $this->toastSuccess('Espacio reservado actualizado');
+    }
+
+    /** Abre el envío del enlace con el correo del último enlace o el propuesto (facturación o correo del cliente). */
+    public function openInvitation(): void
+    {
+        Gate::authorize('inviteCustomer', $this->customer);
+        $this->resetValidation('invitationEmail');
+        $this->invitationEmail = (string) ($this->customer->openVersion?->latestInvitation()->value('email') ?? $this->customer->preferredContactEmail());
+        $this->showInvitation = true;
+    }
+
+    /**
+     * Envía el enlace (CustomerFormInvitations::invite): abre el formato del año si hace falta y anula el enlace
+     * anterior. Un correo inválido queda en el campo; los demás errores como aviso.
+     */
+    public function sendInvitation(CustomerFormInvitations $invitations): void
+    {
+        Gate::authorize('inviteCustomer', $this->customer);
+        $this->resetErrorBag('invitationEmail');
+
+        try {
+            $invitations->invite($this->customer, $this->invitationEmail, $this->actor());
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+            isset($errors['email']) ? $this->addError('invitationEmail', $errors['email'][0]) : $this->toastError(collect($errors)->flatten()->first());
+
+            return;
+        }
+
+        $this->showInvitation = false;
+        $this->refreshAll();
+        $this->toastSuccess('Enlace enviado a '.mb_strtolower(trim($this->invitationEmail)));
+    }
+
+    /** Anula el enlace vigente del Borrador (el cliente ya no puede entrar con él). */
+    public function revokeInvitation(CustomerFormInvitations $invitations): void
+    {
+        Gate::authorize('inviteCustomer', $this->customer);
+
+        $this->runWorkflow(function () use ($invitations): void {
+            $invitation = $this->openVersion()->invitations()->whereNull('completed_at')->whereNull('revoked_at')->latest('id')->first()
+                ?? throw ValidationException::withMessages(['invitation' => 'No hay un enlace vigente para anular.']);
+            $invitations->revoke($invitation);
+        }, 'Enlace anulado');
     }
 
     /** Reabre en Borrador el formato rechazado para corregirlo y volver a enviarlo. */
@@ -343,66 +424,6 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
         return $user;
     }
 
-    /** Al dejar de ser NIT se descarta el representante legal del accionista. */
-    public function updatedShareholderFormDocumentType(): void
-    {
-        if (! $this->shareholderForm->requiresLegalRepresentative()) {
-            $this->shareholderForm->legal_representative_name = null;
-            $this->shareholderForm->legal_representative_identification = null;
-        }
-    }
-
-    public function addShareholder(ManageCustomerVersionLines $lines): void
-    {
-        $data = $this->authorizedLine(fn () => $this->shareholderForm->payload());
-        $this->runLine(function () use ($lines, $data): void {
-            $lines->addShareholder($this->draft(), $data);
-            $this->shareholderForm->reset();
-        }, 'shareholderForm');
-    }
-
-    public function removeShareholder(int $shareholderId, ManageCustomerVersionLines $lines): void
-    {
-        $this->authorizedLine(fn () => null);
-        $this->runLine(fn () => $lines->removeShareholder($this->draft()->shareholders()->findOrFail($shareholderId)));
-    }
-
-    public function addRelative(ManageCustomerVersionLines $lines): void
-    {
-        $data = $this->authorizedLine(fn () => $this->relativeForm->payload());
-        $this->runLine(function () use ($lines, $data): void {
-            $lines->addPepRelative($this->draft(), $data);
-            $this->relativeForm->reset();
-        }, 'relativeForm');
-    }
-
-    public function removeRelative(int $relativeId, ManageCustomerVersionLines $lines): void
-    {
-        $this->authorizedLine(fn () => null);
-        $this->runLine(fn () => $lines->removePepRelative($this->draft()->pepRelatives()->findOrFail($relativeId)));
-    }
-
-    public function addDocument(ManageCustomerVersionLines $lines): void
-    {
-        $data = $this->authorizedLine(fn () => $this->documentForm->payload());
-        $file = $this->documentForm->file;
-
-        if ($file === null) {
-            return;
-        }
-
-        $this->runLine(function () use ($lines, $data, $file): void {
-            $lines->addDocument($this->draft(), $data, $file, Auth::user());
-            $this->documentForm->reset();
-        }, 'documentForm');
-    }
-
-    public function removeDocument(int $documentId, ManageCustomerVersionLines $lines): void
-    {
-        $this->authorizedLine(fn () => null);
-        $this->runLine(fn () => $lines->removeDocument($this->draft()->documents()->findOrFail($documentId)));
-    }
-
     /** Descarga un anexo de cualquier versión de este cliente (permiso de consulta). */
     public function downloadDocument(int $documentId): StreamedResponse
     {
@@ -415,23 +436,16 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
         return Storage::disk(CustomerDocument::DISK)->download($document->path, $document->original_name);
     }
 
-    /**
-     * Autoriza modificar las líneas (update del cliente: formato en Borrador) y luego valida el formulario de la línea.
-     *
-     * @template T
-     *
-     * @param  \Closure(): T  $validate
-     * @return T
-     */
-    private function authorizedLine(\Closure $validate): mixed
+    // ── Líneas (trait EditsCustomerVersionLines) ─────────────────────────────────
+
+    /** Modificar líneas exige update del cliente (formato en Borrador). */
+    protected function authorizeLines(): void
     {
         Gate::authorize('update', Customer::query()->with('openVersion')->findOrFail($this->customerId));
-
-        return $validate();
     }
 
     /** Borrador del cliente (falla si ya no lo hay). */
-    private function draft(): CustomerVersion
+    protected function linesVersion(): CustomerVersion
     {
         $version = $this->customer->openVersion;
 
@@ -442,21 +456,14 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
         return $version;
     }
 
-    /** Ejecuta un cambio de línea; los errores de negocio van al formulario de la línea y como aviso. */
-    private function runLine(\Closure $change, ?string $formName = null): void
+    /** Los anexos quedan a nombre del usuario interno. */
+    protected function linesUploader(): ?User
     {
-        try {
-            $change();
-        } catch (ValidationException $exception) {
-            foreach ($exception->errors() as $field => $messages) {
-                $this->addError($formName && ! str_contains($field, '.') ? "{$formName}.{$field}" : $field, $messages[0]);
-            }
+        return $this->actor();
+    }
 
-            $this->toastError(collect($exception->errors())->flatten()->first());
-
-            return;
-        }
-
+    protected function refreshLines(): void
+    {
         unset($this->customer, $this->version);
     }
 };
@@ -498,6 +505,16 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
                     <i class="bi bi-arrow-repeat" aria-hidden="true"></i> {{ $startLabel }}
                 </button>
             @endcan
+            @can('updateInternal', $customer)
+                <button type="button" wire:click="openInternal" class="btn btn-sm btn-outline-secondary" id="customer-show-internal">
+                    <i class="bi bi-building-lock" aria-hidden="true"></i> Editar espacio reservado
+                </button>
+            @endcan
+            @can('inviteCustomer', $customer)
+                <button type="button" wire:click="openInvitation" class="btn btn-sm btn-outline-primary" id="customer-show-invite">
+                    <i class="bi bi-envelope-paper" aria-hidden="true"></i> Enviar enlace al cliente
+                </button>
+            @endcan
             @if ($editing)
                 <button type="button" class="btn btn-sm btn-outline-primary" id="customer-show-edit"
                         wire:click="$dispatch('open-customer-edit', { customerId: {{ $customer->id }} })">
@@ -508,7 +525,7 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
 
         <x-document.section title="Espacio reservado de la empresa" icon="bi-building-lock">
             <x-document.field label="Asociado" :value="$yesNo($customer->is_associate)" />
-            <x-document.field label="Vinculado por" :value="$customer->linked_by->label().($customer->linker_name ? ' · '.$customer->linker_name : '')" />
+            <x-document.field label="Vinculado por" :value="$customer->linked_by->label().($customer->linkerLabel() ? ' · '.$customer->linkerLabel() : '')" />
             <x-document.field label="Listado de precio" :value="$customer->price_list" />
             <x-document.field label="Canal" :value="$customer->channel?->label()" />
             <x-document.field label="Segmento comercial" :value="$customer->commercial_segment" />
@@ -646,12 +663,48 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
             $can = fn (string $ability) => auth()->user()->can($ability, $customer);
             $canAct = collect(['submit', 'verify', 'certifyCompliance', 'approve', 'registerPhysicalApproval', 'reject', 'returnToDraft'])->contains($can);
         @endphp
+        {{-- Enlace del cliente: estado del último enviado para esta versión. --}}
+        @if ($invitation = $version->latestInvitation)
+            @php $invitation->setRelation('version', $version); $invitationStatus = $invitation->status(); @endphp
+            <div class="alert {{ $invitationStatus->alertClass() }} d-flex flex-wrap align-items-center gap-2 mt-3 mb-0" id="customer-invitation">
+                <i class="bi {{ $invitationStatus === \Modules\Sales\App\Enums\CustomerInvitationStatus::Completed ? 'bi-patch-check' : 'bi-envelope-paper' }}" aria-hidden="true"></i>
+                <div class="me-auto">
+                    <strong>{{ $invitationStatus->label() }}</strong>
+                    @if ($invitationStatus === \Modules\Sales\App\Enums\CustomerInvitationStatus::Completed)
+                        el {{ $invitation->completed_at->format('d/m/Y H:i') }} (correo verificado {{ $invitation->email }}).
+                        @if ($version->isDraft())
+                            Revisa los datos, completa el espacio reservado y envíalo a verificación.
+                        @endif
+                    @else
+                        · enviado a {{ $invitation->email }} el {{ $invitation->created_at->format('d/m/Y H:i') }}{{ $invitation->sender ? ' por '.$invitation->sender->fullName() : '' }}
+                        @if ($invitationStatus->isUsable())
+                            · vence el {{ $invitation->expires_at->format('d/m/Y') }}
+                            @if ($invitation->opened_at) · abierto el {{ $invitation->opened_at->format('d/m/Y H:i') }} @endif
+                        @endif
+                    @endif
+                </div>
+                @if ($invitationStatus->isUsable() && auth()->user()->can('inviteCustomer', $customer))
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="customer-invitation-revoke"
+                            x-on:click="confirmAction({ title: 'Anular enlace', text: 'El cliente ya no podrá entrar con el enlace enviado.' }).then(() => $wire.revokeInvitation()).catch(() => {})">
+                        <i class="bi bi-x-circle" aria-hidden="true"></i> Anular enlace
+                    </button>
+                @endif
+            </div>
+        @endif
+
         <div class="card mt-3" id="customer-review">
             <div class="card-header"><h5 class="mb-0"><i class="bi bi-pen" aria-hidden="true"></i> Verificación y aprobación</h5></div>
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-lg-7">
                         <ul class="list-group">
+                            @if ($customerSignature = $version->signatureFor(\App\Enums\SignatureStep::CustomerSignature))
+                                <li class="list-group-item" id="customer-signature">
+                                    <strong>Firma del cliente:</strong>
+                                    {{ collect([$customerSignature->signed_at->format('d/m/Y'), $customerSignature->signer_name, $customerSignature->signer_position])->filter()->join(' · ') }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $customerSignature])
+                                </li>
+                            @endif
                             <li class="list-group-item">
                                 <strong>Enviado a verificación:</strong>
                                 {{ $version->submitted_at ? $signature($version->submitted_at, $version->submitter, $version->submitted_position) : 'Pendiente' }}
@@ -826,6 +879,65 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
         </div>
         <x-slot:footer>
             <x-forms.modal-actions submit="registerPhysicalApproval" submit-label="Registrar aprobación" />
+        </x-slot:footer>
+    </x-modal>
+
+    {{-- Espacio reservado de la empresa: se corrige con el formato en cualquier estado (no es parte de lo firmado). --}}
+    <x-modal wire-model="showInternal" title="Editar espacio reservado" subtitle="Uso exclusivo de la empresa" icon="bi-building-lock" size="lg">
+        <div class="modal-body">
+            @if ($showInternal)
+                @php $internalCustomer = $this->customer; @endphp
+                <div class="row g-3">
+                    <div class="col-12">
+                        <x-forms.checkbox name="internalForm.is_associate" id="customer-internal-is-associate" label="Es asociado de la cooperativa"
+                                          info="Todo asociado es PEP (riesgo alto) y lo aprueba el Consejo de Administración por acta. Con el formato en revisión no se cambia: devuélvelo primero a Borrador." />
+                    </div>
+                    <div class="col-md-6">
+                        <x-forms.select name="internalForm.linked_by" id="customer-internal-linked-by" label="Cliente vinculado por" required
+                                        :options="\Modules\Sales\App\Enums\CustomerLinkedBy::options()" model-modifier="live" />
+                    </div>
+                    <div class="col-md-6">
+                        @if ($internalForm->requiresSeller())
+                            <x-forms.searchable-select name="internalForm.seller_id" id="customer-internal-seller" label="Vendedor" required
+                                                       :options="Customer::sellerOptions($internalCustomer->seller_id)" placeholder="Seleccione"
+                                                       hint="Recibe el aviso cuando el cliente firma por el enlace." />
+                        @else
+                            <x-forms.input name="internalForm.linker_name" id="customer-internal-linker-name" label="Funcionario que vincula" />
+                        @endif
+                    </div>
+                    <div class="col-md-4">
+                        <x-forms.select name="internalForm.price_list" id="customer-internal-price-list" label="Listado de precio" required
+                                        :options="Customer::priceListOptions($internalCustomer->price_list)" placeholder="Seleccione" />
+                    </div>
+                    <div class="col-md-4">
+                        <x-forms.select name="internalForm.channel" id="customer-internal-channel" label="Canal" required
+                                        :options="\Modules\Sales\App\Enums\CustomerChannel::options()" placeholder="Seleccione" />
+                    </div>
+                    <div class="col-md-4">
+                        <x-forms.select name="internalForm.commercial_segment" id="customer-internal-segment" label="Segmento comercial" required
+                                        :options="Customer::segmentOptions($internalCustomer->commercial_segment)" placeholder="Seleccione" />
+                    </div>
+                </div>
+            @endif
+        </div>
+        <x-slot:footer>
+            <x-forms.modal-actions submit="saveInternal" />
+        </x-slot:footer>
+    </x-modal>
+
+    {{-- Envío del enlace para que el cliente diligencie y firme su formato sin usuario (fase 3). --}}
+    <x-modal wire-model="showInvitation" title="Enviar enlace al cliente" subtitle="Diligencia y firma del formato sin usuario" icon="bi-envelope-paper" size="md">
+        <div class="modal-body">
+            <p class="small">
+                El cliente recibirá un enlace (vigente {{ \Modules\Sales\App\Models\CustomerFormInvitation::VALIDITY_DAYS }} días) para diligenciar el formato,
+                cargar los anexos y firmarlo con un código que le llega a este correo. Si no hay un formato en Borrador, se abre el del año.
+                El espacio reservado de la empresa no se le muestra. Un enlace nuevo anula el anterior.
+            </p>
+            <x-forms.input name="invitationEmail" id="customer-invitation-email" label="Correo del cliente" type="email" required
+                           hint="Por defecto, el del contacto de facturación electrónica o el correo del cliente." />
+        </div>
+        <x-slot:footer>
+            <x-forms.modal-actions submit="sendInvitation" submit-label="Enviar enlace" submit-icon="bi-send" />
         </x-slot:footer>
     </x-modal>
 

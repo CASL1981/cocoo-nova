@@ -5,12 +5,13 @@ Instalación sin terminal: todo se hace desde cPanel (Administrador de archivos,
 ## 0. Generar el paquete (en el equipo de desarrollo)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File deploy\cpanel\build.ps1
+powershell -ExecutionPolicy Bypass -File deploy\cpanel\build.ps1 -IncludeEnv   # instalación nueva
+powershell -ExecutionPolicy Bypass -File deploy\cpanel\build.ps1               # actualización (sin .env)
 ```
 
 Genera en `deploy\cpanel\output`:
 
-- `cocoo-nova.zip`: la aplicación lista, con `vendor`, recursos compilados, archivos públicos y un `.env` de producción con su `APP_KEY`.
+- `cocoo-nova.zip`: la aplicación lista, con `vendor`, recursos compilados y archivos públicos. **No incluye `.env`**, así no reemplaza el del servidor; con `-IncludeEnv` (solo en una instalación nueva) agrega un `.env` de producción con su `APP_KEY`.
 - `cocoo-nova.sql`: la base completa, con la misma carga de `database\DB.xlsx` que `migrate:fresh --seed`.
 
 La base se arma en una base local aparte (`cocoo_cpanel`); la de desarrollo no se toca. Opciones: `-SkipDatabase` (solo el paquete) y `-SkipPackage` (solo el SQL).
@@ -38,7 +39,7 @@ En cPanel → **Seleccionar versión de PHP** (o **MultiPHP Manager**):
 
 1. cPanel → **Administrador de archivos**. En la carpeta principal de la cuenta (`/home/cuenta`, **fuera** de `public_html`), crea la carpeta `cocoo-nova`.
 2. Sube `cocoo-nova.zip` a esa carpeta y usa **Extraer**. Debe quedar `/home/cuenta/cocoo-nova/artisan`, `/home/cuenta/cocoo-nova/app`, `/home/cuenta/cocoo-nova/public`, etc.
-3. Activa **Configuración → Mostrar archivos ocultos** y edita `/home/cuenta/cocoo-nova/.env`. Cambia lo marcado con `CAMBIAR`:
+3. Activa **Configuración → Mostrar archivos ocultos** y edita `/home/cuenta/cocoo-nova/.env` (viene en el zip generado con `-IncludeEnv`). Cambia lo marcado con `CAMBIAR`:
    - `APP_URL`: la dirección del subdominio con `https://`;
    - `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`: los del paso 2, con el prefijo de la cuenta;
    - `MAIL_*`: una cuenta de correo creada en cPanel → **Cuentas de correo electrónico** (servidor y puerto en "Configurar cliente de correo").
@@ -72,8 +73,8 @@ En cPanel → **Seleccionar versión de PHP** (o **MultiPHP Manager**):
 
 ## Actualizar después de cambios en el código
 
-1. Genera solo el paquete: `build.ps1 -SkipDatabase`.
-2. Antes de extraer, **guarda** del servidor el `.env`, `public/storage` y `storage/app/private` (archivos cargados en las pruebas).
-3. Extrae el zip nuevo y restaura esos tres elementos: el `.env` del servidor **reemplaza** al del paquete (conserva su `APP_KEY`).
-4. Si hubo cambios en la base, se recarga todo con un SQL nuevo (se pierden los datos de prueba). Mientras no haya terminal, las migraciones no se pueden ejecutar en el servidor.
+1. Genera el paquete **sin** `-IncludeEnv` (el zip no trae `.env` y el del servidor se conserva con su `APP_KEY`). Con cambios en la base genera también el SQL; si no, usa `-SkipDatabase`.
+2. Si conservas la base del servidor, **guarda** antes de extraer `public/storage` y `storage/app/private` (archivos cargados en las pruebas) y restáuralos después. Si recargas la base con el SQL nuevo, usa los del paquete: corresponden a esa base.
+3. Extrae el zip nuevo sobre la carpeta de la aplicación.
+4. Si hubo cambios en la base, elimina las tablas de la base del servidor (phpMyAdmin → seleccionar todas → Eliminar) e importa el SQL nuevo (se pierden los datos de prueba). Mientras no haya terminal, las migraciones no se pueden ejecutar en el servidor. Revisa que el `.env` del servidor tenga las variables nuevas de `env.cpanel.example`, si las hay.
 5. Borra el contenido de `storage/framework/views` para que se recompilen las vistas.

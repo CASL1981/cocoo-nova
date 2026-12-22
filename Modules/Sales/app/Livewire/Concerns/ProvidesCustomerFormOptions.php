@@ -118,7 +118,7 @@ trait ProvidesCustomerFormOptions
     /**
      * Listas del formato desde Características (opciones activas más la guardada), por nombre corto de la vista.
      *
-     * @return array<string, array<string, string>>
+     * @return array<string, array<int|string, string>> (vendedores por id de usuario)
      */
     #[Computed]
     public function formOptions(): array
@@ -134,6 +134,7 @@ trait ProvidesCustomerFormOptions
             'company_type' => CharacteristicOption::forCharacteristicCode(CustomerVersion::COMPANY_TYPE_CHARACTERISTIC_CODE, $version?->company_type)->all(),
             'price_list' => Customer::priceListOptions($customer?->price_list),
             'commercial_segment' => Customer::segmentOptions($customer?->commercial_segment),
+            'seller' => Customer::sellerOptions($customer?->seller_id),
         ];
     }
 

@@ -310,7 +310,12 @@
                             :options="CustomerLinkedBy::options()" model-modifier="live" />
         </div>
         <div class="col-md-4">
-            <x-forms.input name="form.linker_name" id="customer-linker-name" label="Nombre de la persona que vincula" :required="$form->requiresLinkerName()" />
+            @if ($form->requiresSeller())
+                <x-forms.searchable-select name="form.seller_id" id="customer-seller" label="Vendedor" required :options="$options['seller']"
+                                           placeholder="Seleccione" hint="Recibe el aviso cuando el cliente firma por el enlace." />
+            @else
+                <x-forms.input name="form.linker_name" id="customer-linker-name" label="Funcionario que vincula" />
+            @endif
         </div>
         <div class="col-md-4">
             <x-forms.select name="form.price_list" id="customer-price-list" label="Listado de precio" required

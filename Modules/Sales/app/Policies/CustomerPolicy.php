@@ -7,6 +7,7 @@ namespace Modules\Sales\App\Policies;
 use App\Models\User;
 use App\Policies\Concerns\HasStandardModuleAbilities;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Sales\App\Enums\CustomerStatus;
 use Modules\Sales\App\Enums\CustomerVersionStatus;
 use Modules\Sales\App\Models\Customer;
 use Modules\Sales\App\Models\CustomerVersion;
@@ -20,6 +21,8 @@ use Modules\Sales\App\Support\CustomerApprovalRules;
  *   (oficial de cumplimiento), approve (director o reemplazo del proceso que aprueba, en el sistema),
  *   registerPhysicalApproval (process, firma de Gerencia en papel), reject (quien actúa en la etapa), returnToDraft y
  *   correctRejected (reverse). Las reglas de quién aprueba están en CustomerApprovalRules.
+ * - inviteCustomer / inviteAny: enviar el enlace del cliente (create + update; fase 3).
+ * - updateInternal: editar el espacio reservado de la empresa en cualquier estado del formato (update).
  * - delete: solo un cliente Pendiente o Rechazado que nunca tuvo un formato aprobado (un error de registro); restore = reverse.
  * - toggle: solo Activo ↔ Inactivo (Pendiente y Rechazado dependen de su formato).
  * - viewSensitive: customers-process (información financiera y PEP del formulario).
@@ -72,6 +75,38 @@ final class CustomerPolicy
     {
         return $this->can($actor, 'create') && ! $customer->trashed()
             && $customer->openVersion === null && ! $customer->hasVersionInYear(now()->year);
+    }
+
+    /**
+     * Enviar el enlace del cliente (fase 3): permisos create y update, cliente no eliminado ni inactivo y que pueda
+     * recibirlo (Customer::canReceiveFormLink: con formato aprobado o según Datos de la empresa). Sin formato en trámite
+     * aplica la regla anual; con formato en trámite debe estar en Borrador. Envío masivo = permisos create y update
+     * (inviteAny); cada cliente se valida al enviar.
+     */
+    public function inviteCustomer(User $actor, Customer $customer): bool
+    {
+        if (! $this->inviteAny($actor) || $customer->trashed() || $customer->status === CustomerStatus::Inactive || ! $customer->canReceiveFormLink()) {
+            return false;
+        }
+
+        $open = $customer->openVersion;
+
+        return $open === null ? ! $customer->hasVersionInYear(now()->year) : $open->isDraft();
+    }
+
+    /**
+     * Editar el espacio reservado de la empresa sin editar el formato (2026-12-22): permiso update y cliente no
+     * eliminado, con el formato en cualquier estado (las reglas del asociado están en UpdateCustomerInternal).
+     */
+    public function updateInternal(User $actor, Customer $customer): bool
+    {
+        return $this->can($actor, 'update') && ! $customer->trashed();
+    }
+
+    /** Permisos para enviar enlaces (botón masivo del listado): create y update de Clientes. */
+    public function inviteAny(User $actor): bool
+    {
+        return $this->can($actor, 'create') && $this->can($actor, 'update');
     }
 
     /** "Corregir formato": la última versión está Rechazada y no hay otra en trámite; permiso reverse. */

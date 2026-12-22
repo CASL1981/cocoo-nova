@@ -84,6 +84,7 @@ final class BusinessRulesSummary
             ...$this->company->verifierPositions(ProviderScope::Commercial),
             ...$this->administrative->managerPositionIds(),
             ...$this->company->customerVerifierPositions(),
+            ...$this->company->customerSellerPositions(),
         ];
 
         foreach (HrCharacteristicOption::withTrashed()->whereKey($positionIds)->get() as $position) {
@@ -187,6 +188,17 @@ final class BusinessRulesSummary
                     'hint' => 'Gerencia, previa verificación del oficial de cumplimiento; en los asociados firma por el Consejo de Administración con el número y la fecha del acta.'],
                 ['label' => 'Firma de Gerencia (PEP y asociados)', 'lines' => [$this->company->customerManagementApprovalMode()->label()],
                     'hint' => 'En físico, quien procesa clientes registra la firma en papel y con eso el formato queda aprobado.'],
+                ['label' => 'Vendedores (se eligen en el espacio reservado)', 'lines' => [$this->company->customerSellerPositions() === []
+                    ? 'Cualquier usuario activo'
+                    : HrCharacteristicOption::withTrashed()->whereKey($this->company->customerSellerPositions())->orderBy('name')->pluck('name')->join(', ')],
+                    'hint' => 'Usuarios activos con esos cargos. El vendedor recibe el aviso cuando el cliente firma por el enlace; sin vendedor, los administradores.'],
+                ['label' => 'Espacio reservado de la empresa', 'lines' => ['Se corrige en cualquier estado del formato con "Editar espacio reservado"'],
+                    'hint' => 'Permiso Editar de Clientes. Cambiar si es asociado no se permite con el formato en revisión (cambia quién lo aprueba).'],
+                ['label' => 'Enlace del cliente (diligencia y firma sin usuario)', 'lines' => [
+                    $this->company->customer_invitation_without_approved_form
+                        ? 'También a clientes sin formato aprobado (primer formato)'
+                        : 'Solo para actualizar un formato aprobado',
+                ], 'hint' => 'Lo envía quien tenga los permisos Crear y Editar de Clientes, uno por uno o a varios desde el listado; un formato por año.'],
             ]];
     }
 

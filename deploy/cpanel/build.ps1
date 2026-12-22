@@ -1,17 +1,19 @@
 # Paquete para el hosting compartido con cPanel (Colombia Hosting), sin terminal en el servidor.
 #
 # Genera en deploy\cpanel\output:
-#   - cocoo-nova.zip : la aplicacion lista (vendor sin dependencias de desarrollo, recursos compilados,
-#                      .env de produccion con APP_KEY nueva y archivos publicos en public\storage).
+#   - cocoo-nova.zip : la aplicacion lista (vendor sin dependencias de desarrollo, recursos compilados y
+#                      archivos publicos en public\storage). SIN .env: el del servidor se conserva. Con
+#                      -IncludeEnv (solo instalacion nueva) agrega un .env de produccion con APP_KEY nueva.
 #   - cocoo-nova.sql : la base completa (equivale a migrate:fresh --seed con database\DB.xlsx) para
 #                      importarla en phpMyAdmin.
 #
 # La base se genera en una base LOCAL APARTE (cocoo_cpanel); la base de desarrollo no se toca.
-# Uso:  powershell -ExecutionPolicy Bypass -File deploy\cpanel\build.ps1 [-SkipDatabase] [-SkipPackage]
+# Uso:  powershell -ExecutionPolicy Bypass -File deploy\cpanel\build.ps1 [-SkipDatabase] [-SkipPackage] [-IncludeEnv]
 
 param(
     [switch]$SkipDatabase,
     [switch]$SkipPackage,
+    [switch]$IncludeEnv,
     [string]$DeployDatabase = 'cocoo_cpanel',
     [string]$MysqlBin = 'C:\wamp64\bin\mysql\mysql9.1.0\bin'
 )
@@ -132,12 +134,19 @@ if (-not $SkipPackage) {
     robocopy (Join-Path $root 'storage\app\public') (Join-Path $stage 'public\storage') /E /NFL /NDL /NJH /NJS /NP /XF .gitignore | Out-Null
     robocopy (Join-Path $root 'storage\app\private') (Join-Path $stage 'storage\app\private') /E /NFL /NDL /NJH /NJS /NP /XD livewire-tmp /XF .gitignore | Out-Null
 
-    Write-Host '== .env de produccion'
-    $bytes = New-Object byte[] 32
-    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    $envText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'env.cpanel.example'))
-    $envText = $envText.Replace('APP_KEY=', 'APP_KEY=base64:' + [Convert]::ToBase64String($bytes))
-    [IO.File]::WriteAllText((Join-Path $stage '.env'), $envText.Replace("`r`n", "`n"), $utf8)
+    if ($IncludeEnv) {
+        Write-Host '== .env de produccion (instalacion nueva)'
+        $bytes = New-Object byte[] 32
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $envText = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'env.cpanel.example'))
+        $envText = $envText.Replace('APP_KEY=', 'APP_KEY=base64:' + [Convert]::ToBase64String($bytes))
+        [IO.File]::WriteAllText((Join-Path $stage '.env'), $envText.Replace("`r`n", "`n"), $utf8)
+    } else {
+        # Actualizacion: el .env del servidor no se toca (conserva APP_KEY, base de datos y correo).
+        Write-Host '== Sin .env (se conserva el del servidor; use -IncludeEnv en una instalacion nueva)'
+        $stageEnv = Join-Path $stage '.env'
+        if (Test-Path $stageEnv) { Remove-Item $stageEnv -Force }
+    }
 
     Write-Host '== Comprimiendo'
     $zip = Join-Path $out 'cocoo-nova.zip'

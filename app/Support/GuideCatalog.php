@@ -268,6 +268,13 @@ final class GuideCatalog
             'abilities' => ['customers-read'],
             'routes' => ['customers.index', 'customers.show'],
         ],
+        'sales-customers-portal' => [
+            'section' => 'sales',
+            'title' => 'Enlace para que el cliente diligencie y firme',
+            'summary' => 'Enviar al cliente, uno por uno o a varios, el enlace de su formato de vinculación: código por correo, diligenciamiento, anexos y firma sin usuario.',
+            'abilities' => ['customers-update'],
+            'routes' => [],
+        ],
         'admin-users' => [
             'section' => 'admin',
             'title' => 'Usuarios',

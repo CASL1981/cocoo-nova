@@ -6,10 +6,12 @@ namespace Modules\Sales\App\Actions;
 
 use App\Enums\PersonType;
 use App\Models\EconomicActivity;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Sales\App\Enums\CustomerContactRole;
+use Modules\Sales\App\Enums\CustomerLinkedBy;
 use Modules\Sales\App\Enums\CustomerRequestType;
 use Modules\Sales\App\Enums\CustomerStatus;
 use Modules\Sales\App\Enums\CustomerVersionStatus;
@@ -45,7 +47,7 @@ final class SaveCustomerVersion
 
             // El espacio reservado se edita junto con el Borrador (antes de calcular PEP: ser asociado lo hace PEP).
             if ($internal !== [] && ! $customer->wasRecentlyCreated) {
-                $customer->fill(array_intersect_key($internal, array_flip(Customer::INTERNAL_FIELDS)))->save();
+                $customer->fill(self::internalFields($internal))->save();
             }
 
             // Un cliente con un formato aprobado conserva su identificación.
@@ -126,7 +128,7 @@ final class SaveCustomerVersion
     private function createCustomer(array $data, array $internal): CustomerVersion
     {
         $customer = Customer::create([
-            ...array_intersect_key($internal, array_flip(Customer::INTERNAL_FIELDS)),
+            ...self::internalFields($internal),
             'person_type' => $data['person_type'],
             'document_type' => $data['document_type'],
             'identification' => $data['identification'],
@@ -220,5 +222,30 @@ final class SaveCustomerVersion
                 $version->contacts()->create(['role' => $role, ...$contact]);
             }
         }
+    }
+
+    /**
+     * Espacio reservado listo para guardar: vinculado por vendedor copia el nombre del usuario elegido en linker_name;
+     * vinculado por la empresa no lleva vendedor.
+     *
+     * @param  array<string, mixed>  $internal
+     * @return array<string, mixed>
+     */
+    public static function internalFields(array $internal): array
+    {
+        $fields = array_intersect_key($internal, array_flip(Customer::INTERNAL_FIELDS));
+
+        if (array_key_exists('linked_by', $fields)) {
+            $linkedBy = $fields['linked_by'] instanceof CustomerLinkedBy ? $fields['linked_by'] : CustomerLinkedBy::tryFrom((string) $fields['linked_by']);
+            $sellerId = $fields['seller_id'] ?? null;
+            $seller = $linkedBy === CustomerLinkedBy::Seller && is_numeric($sellerId) ? User::query()->find((int) $sellerId) : null;
+            $fields['seller_id'] = $seller?->id;
+
+            if ($seller !== null) {
+                $fields['linker_name'] = $seller->fullName();
+            }
+        }
+
+        return $fields;
     }
 }

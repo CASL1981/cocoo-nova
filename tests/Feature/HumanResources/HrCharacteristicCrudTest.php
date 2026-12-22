@@ -140,14 +140,14 @@ it('no elimina una característica con opciones y la selección muestra sus opci
         ->assertSee('Opción visible');
 });
 
-it('carga los 37 cargos del organigrama con su proceso y jefe inmediato', function (): void {
+it('carga los 38 cargos del organigrama (más Aprendiz) con su proceso y jefe inmediato', function (): void {
     $this->seed(PositionSeeder::class);
     $this->seed(PositionSeeder::class);
 
     $positions = HrCharacteristic::where('code', HrCharacteristic::POSITIONS_CODE)->firstOrFail();
     $buyer = HrCharacteristicOption::with(['process', 'parent'])->where('name', 'Coordinador de Compras')->firstOrFail();
 
-    expect($positions->options()->count())->toBe(37)
+    expect($positions->options()->count())->toBe(38)
         ->and($positions->options()->whereNull('process_id')->exists())->toBeFalse()
         ->and($positions->options()->whereNull('parent_id')->pluck('name')->all())->toBe(['Gerente'])
         ->and($buyer->process->name)->toBe('Comercial')

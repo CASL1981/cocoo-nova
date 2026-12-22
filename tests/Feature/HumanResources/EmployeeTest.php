@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Modules\HumanResources\App\Actions\EmployeeUserAccount;
 use Modules\HumanResources\App\Actions\SaveHrCharacteristicOption;
+use Modules\HumanResources\App\Enums\MilitaryCardClass;
 use Modules\HumanResources\App\Imports\EmployeeImporter;
 use Modules\HumanResources\App\Livewire\Employees\EmployeeFormModal;
 use Modules\HumanResources\App\Models\Contract;
@@ -204,6 +205,20 @@ it('importa empleados con ciudad DANE, cargo por nombre y sede por código', fun
         ->and($employee->position_id)->toBe($this->position->id)
         ->and($employee->service_point_id)->toBe($this->point->id)
         ->and($employee->status)->toBe(Status::Inactive);
+});
+
+it('la importación limpia el correo, acepta la libreta Segunda y el cargo con anotación entre paréntesis', function (): void {
+    $prepared = (new EmployeeImporter)->prepare([
+        'email' => "\u{200B}ana@correo.test\n\nana@correo.test ",
+        'military_card_class' => 'Segunda',
+        'military_district' => 12,
+        'position' => 'Auxiliar de Pruebas (crear el cargo)',
+    ]);
+
+    expect($prepared['email'])->toBe('ana@correo.test')
+        ->and($prepared['military_card_class'])->toBe(MilitaryCardClass::Second->value)
+        ->and($prepared['military_district'])->toBe('12')
+        ->and($prepared['position'])->toBe($this->position->id);
 });
 
 it('la importación informa el cargo inexistente por fila', function (): void {

@@ -61,6 +61,8 @@ final class PositionSeeder extends Seeder
 
         'Director Administrativo' => ['Administrativo', 'Gerente'],
         'Coordinador de Talento Humano' => ['Administrativo', 'Director Administrativo'],
+        // No está en el organigrama: aprendices SENA del histórico de empleados (2026-12-22).
+        'Aprendiz' => ['Administrativo', 'Coordinador de Talento Humano'],
         'Coordinador TIC' => ['Administrativo', 'Director Administrativo'],
         'Analista de Datos' => ['Administrativo', 'Coordinador TIC'],
         'Auxiliar de Sistemas' => ['Administrativo', 'Coordinador TIC'],

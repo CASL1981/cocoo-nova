@@ -118,6 +118,15 @@ final class EmployeeImporter implements RowImporter
     {
         $row = array_map(fn (mixed $value): mixed => is_string($value) ? trim($value) : $value, $row);
 
+        // Correos copiados de otros sistemas: sin caracteres invisibles (espacio de ancho cero) y, si traen varios
+        // separados por espacios o saltos de línea, el primero.
+        foreach (['email', 'institutional_email'] as $field) {
+            if (is_string($row[$field] ?? null)) {
+                $clean = trim((string) preg_replace('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{00A0}]/u', ' ', $row[$field]));
+                $row[$field] = (string) (preg_split('/\s+/u', $clean)[0] ?? '');
+            }
+        }
+
         // Las claves se conservan (ImportRows valida por columna); los valores pasan a ids. save() las renombra.
         foreach (['expedition', 'residence', 'birth'] as $place) {
             if (array_key_exists("{$place}_municipality", $row)) {
@@ -134,8 +143,18 @@ final class EmployeeImporter implements RowImporter
             $row['service_point'] = $code === '' ? null : (int) (ServicePoint::query()->where('code', $code)->value('id') ?? 0);
         }
 
+        // La hoja del sistema anterior escribe "Primera"/"Segunda" (sin "clase"): se aceptan además de las etiquetas.
+        if (is_string($row['military_card_class'] ?? null)) {
+            $class = mb_strtolower(trim($row['military_card_class']));
+            $row['military_card_class'] = match (true) {
+                str_starts_with($class, 'primera') => MilitaryCardClass::First->value,
+                str_starts_with($class, 'segunda') => MilitaryCardClass::Second->value,
+                default => $row['military_card_class'],
+            };
+        }
+
         foreach (['gender' => Gender::options(), 'blood_type' => BloodType::options(), 'status' => Status::options(),
-            'military_card_class' => MilitaryCardClass::options() + ['first' => 'Primera', 'second' => 'Segunda']] as $field => $options) {
+            'military_card_class' => MilitaryCardClass::options()] as $field => $options) {
             if (is_string($row[$field] ?? null)) {
                 $row[$field] = $this->byLabel($row[$field], $options);
             }
@@ -155,7 +174,7 @@ final class EmployeeImporter implements RowImporter
             $row['birth_date'] = ExcelDate::excelToDateTimeObject((float) $row['birth_date'])->format('Y-m-d');
         }
 
-        foreach (['identification', 'mobile_phone', 'emergency_phone', 'military_card_number', 'stratum', 'children_count'] as $field) {
+        foreach (['identification', 'mobile_phone', 'emergency_phone', 'military_card_number', 'military_district', 'stratum', 'children_count'] as $field) {
             if (is_float($row[$field] ?? null) || is_int($row[$field] ?? null)) {
                 $row[$field] = (string) (int) $row[$field];
             }
@@ -212,12 +231,19 @@ final class EmployeeImporter implements RowImporter
             return null;
         }
 
-        $id = HrCharacteristicOption::query()
-            ->whereHas('characteristic', fn ($query) => $query->where('code', HrCharacteristic::POSITIONS_CODE))
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
-            ->value('id');
+        // Nombre exacto o, si no existe, sin la anotación final entre paréntesis ("Aprendiz (crear el cargo)").
+        foreach (array_unique([$name, trim((string) preg_replace('/\s*\([^)]*\)$/u', '', $name))]) as $candidate) {
+            $id = HrCharacteristicOption::query()
+                ->whereHas('characteristic', fn ($query) => $query->where('code', HrCharacteristic::POSITIONS_CODE))
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($candidate)])
+                ->value('id');
 
-        return $id === null ? 0 : (int) $id;
+            if ($id !== null) {
+                return (int) $id;
+            }
+        }
+
+        return 0;
     }
 
     /**

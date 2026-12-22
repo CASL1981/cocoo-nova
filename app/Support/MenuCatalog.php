@@ -261,6 +261,10 @@ final class MenuCatalog
             'label' => 'Características', 'path' => ['Talento Humano'], 'route' => 'hr-characteristics.index', 'icon' => 'bi-person-vcard',
             'can' => 'hr-characteristics-read', 'keywords' => ['cargos', 'organigrama'],
         ],
+        'customers' => [
+            'label' => 'Clientes', 'path' => ['Ventas'], 'route' => 'customers.index', 'icon' => 'bi-person-lines-fill',
+            'can' => 'customers-read', 'keywords' => ['cliente', 'vinculación', 'actualización', 'FO-300-14', 'FO-300-36', 'asociado', 'ventas'],
+        ],
     ];
 
     /**

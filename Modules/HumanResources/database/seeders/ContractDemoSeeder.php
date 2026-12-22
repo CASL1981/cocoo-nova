@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\HumanResources\Database\Seeders;
 
+use App\Enums\Status;
 use App\Models\GeographicLocation;
 use App\Models\ServicePoint;
 use App\Models\User;
@@ -13,22 +14,21 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Modules\HumanResources\App\Actions\ContractWorkflow;
-use Modules\HumanResources\App\Models\Contract;
 use Modules\HumanResources\App\Models\Employee;
 use Modules\HumanResources\App\Models\HrCharacteristic;
 use Modules\HumanResources\App\Models\HrCharacteristicOption;
 
 /**
  * Contratos de ejemplo (2026-12-21), solo fuera de producción: uno de cada plantilla para revisar los PDF contra los
- * contratos reales. Condiciones ficticias; el empleado se busca por identificación (su nombre sale de DB.xlsx). Pasan
- * por ContractWorkflow (mismas reglas que la pantalla) y se omiten si el empleado no existe o ya tiene contrato.
+ * contratos reales. Condiciones ficticias. El empleado es el primer activo sin contrato que tenga el cargo indicado
+ * (los empleados salen de DB.xlsx); no se escriben identificaciones porque el repositorio es público (2026-12-22).
+ * Pasan por ContractWorkflow (mismas reglas que la pantalla) y se omiten si no hay un empleado con ese cargo.
  */
 final class ContractDemoSeeder extends Seeder
 {
     /** @var list<array<string, int|string|null>> */
     private const CONTRACTS = [
         [
-            'identification' => '70000001',
             'contract_type' => 'indefinite',
             'hiring_date' => '2007-06-27',
             'end_date' => null,
@@ -42,7 +42,6 @@ final class ContractDemoSeeder extends Seeder
             'functions' => null,
         ],
         [
-            'identification' => '1000000002',
             'contract_type' => 'work_labor',
             'hiring_date' => '2025-11-16',
             'end_date' => null,
@@ -56,7 +55,6 @@ final class ContractDemoSeeder extends Seeder
             'functions' => null,
         ],
         [
-            'identification' => '50000003',
             'contract_type' => 'fixed_term',
             'hiring_date' => '2026-03-08',
             'end_date' => '2027-01-31',
@@ -67,24 +65,7 @@ final class ContractDemoSeeder extends Seeder
             'salary' => 2534000,
             'work_schedule' => 'Lunes a viernes',
             'job' => null,
-            'functions' => '1. Realizar seguimiento a pendientes de farmacia y clientes diariamente. 2. Generar ordenes de compras y enviar por
-correo electrónico. 3. Realizar Seguimiento de órdenes de compra (llamar al proveedor, escribir al proveedor mediante
-e-mail, WhatsApp u otro medio de comunicación necesario hasta conseguir respuesta sobre el trámite de despacho,
-pendientes, productos agotados, cartas de agotados y/o desabastecimiento y demás novedades referentes a los
-productos solicitados en la orden de compra). 4. Diligenciar el archivo de seguimiento de órdenes de compra,
-actualizar constantemente la información en lo referente a estado de los productos solicitados en las órdenes de
-COOPERATIVA DE EMPRESAS SOCIALES DEL ESTADO DE CÓRDOBA –
-COODESCOR–
-CONTRATO INDIVIDUAL DE TRABAJO A TÉRMINO FIJO INFERIOR A UN AÑO
-Página 2 de 6
-compra. 5. Realizar ajustes a órdenes de compra. 6. Realizar nota de proveedor. 7. Crear Ítem. 8. Revisión de facturas
-versus órdenes de compra. 9. Enviar comunicado a los proveedores por defectos administrativos. 10. Reportar a
-ventas clientes y ventas farmacias el estado de los pendientes. 11. Gestionar consecución de cartas de agotado para
-elaboración de circulares de desabastecimiento. 12. Gestionar reporte de desabastecimiento para enviar al Ministerio
-de Salud y Alianzcoop. 13. Realizar actualización de datos de los proveedores. 14. Realizar reevaluación de
-proveedores. 15. Realizar Proceso de acuse ante la Dian de facturas electrónicas. 16. Realizar asignación de precio
-manual. 17. Realizar reporte de Novedades de precio en contrato. 18. Participar en la elaboración de presupuesto de
-compra anual',
+            'functions' => '1. Registrar los ingresos y egresos diarios. 2. Elaborar las conciliaciones bancarias. 3. Programar los pagos a proveedores. 4. Custodiar los títulos valores. 5. Las demás que le asigne su jefe inmediato.',
         ],
     ];
 
@@ -95,10 +76,16 @@ compra anual',
         }
 
         foreach (self::CONTRACTS as $row) {
-            $employee = Employee::query()->where('identification', $row['identification'])->first();
+            $positionId = $this->positionId((string) $row['position_name']);
+            $employee = $positionId === null ? null : Employee::query()
+                ->where('position_id', $positionId)
+                ->where('status', Status::Active)
+                ->whereDoesntHave('contracts')
+                ->orderBy('id')
+                ->first();
 
-            if ($employee === null || Contract::query()->where('employee_id', $employee->id)->exists()) {
-                $this->command?->warn("Contrato de ejemplo omitido: empleado {$row['identification']} inexistente o con contrato.");
+            if ($employee === null) {
+                $this->command->warn("Contrato de ejemplo omitido: no hay un empleado activo sin contrato con el cargo {$row['position_name']}.");
 
                 continue;
             }
@@ -109,7 +96,7 @@ compra anual',
                 'hiring_date' => $row['hiring_date'],
                 'end_date' => $row['end_date'],
                 'probation_days' => $row['probation_days'],
-                'position_id' => $this->positionId((string) $row['position_name']) ?? $employee->position_id,
+                'position_id' => $positionId,
                 'service_point_id' => ServicePoint::query()->where('code', $row['service_point_code'])->value('id'),
                 'work_municipality_id' => GeographicLocation::query()->where('code', $row['work_municipality_code'])->value('id'),
                 'salary' => $row['salary'],
@@ -128,7 +115,7 @@ compra anual',
                 Auth::onceUsingId((int) User::query()->orderBy('id')->value('id'));
                 $workflow->save($data);
             } catch (ValidationException $e) {
-                $this->command?->warn("Contrato de ejemplo {$row['identification']} omitido: ".collect($e->errors())->flatten()->first());
+                $this->command->warn("Contrato de ejemplo {$row['position_name']} omitido: ".collect($e->errors())->flatten()->first());
             } finally {
                 $dispatcher === null ? Model::unsetEventDispatcher() : Model::setEventDispatcher($dispatcher);
             }

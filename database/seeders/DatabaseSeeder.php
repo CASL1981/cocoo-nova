@@ -9,6 +9,7 @@ use Modules\Administrative\Database\Seeders\EvaluationCriterionSeeder;
 use Modules\HumanResources\Database\Seeders\ContractDemoSeeder;
 use Modules\HumanResources\Database\Seeders\EmployeeSeeder;
 use Modules\HumanResources\Database\Seeders\PositionSeeder;
+use Modules\Sales\Database\Seeders\CustomerSeeder;
 use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
 
 /**
@@ -19,7 +20,7 @@ use Modules\Shopping\Database\Seeders\ShoppingDatabaseSeeder;
  * 2. Cargos (PositionSeeder) → usuarios (UserSeeder, usa roles, sedes, procesos y cargos) → directores y
  *    reemplazos (usa procesos y usuarios) → Datos de la empresa (usa usuarios).
  * 3. Productos → histórico 2024-2025 de proveedores (opcional) → criterios FO-400-37 → proveedores →
- *    módulo Administrativo (artículos, listas de precios, períodos, requisiciones…) → verificadores.
+ *    módulo Administrativo (artículos, listas de precios, períodos, requisiciones…) → verificadores → clientes.
  *
  * Los datos reales salen de database/DB.xlsx (DatabaseWorkbook): sin ese archivo fallan los seeders
  * que lo leen. Los seeders de demostración (kardex y requisiciones de prueba) solo corren fuera de
@@ -81,6 +82,10 @@ class DatabaseSeeder extends Seeder
         // Cargos que verifican cada tipo de proveedor (Datos de la empresa → Revisión del FO-300-01).
         // Solo requiere los cargos; va al final porque no lo necesita ningún otro seeder.
         $this->call(ProviderVerifierSeeder::class);
+
+        // Clientes de Ventas (hojas sales_customers y sales_customer_shareholders; usa municipios y características).
+        // Si DB.xlsx aún no tiene las hojas, se omite con un aviso.
+        $this->call(CustomerSeeder::class);
 
         // Contratos de ejemplo de Talento Humano (uno por plantilla), solo fuera de producción.
         $this->call(ContractDemoSeeder::class);

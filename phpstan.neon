@@ -14,6 +14,7 @@ parameters:
         - Modules/Administrative/app/
         - Modules/HumanResources/app/
         - Modules/Pharmacy/app/
+        - Modules/Sales/app/
         - Modules/Shopping/app/
 
     level: 7

@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Settings\CompanySettings;
 use Database\Seeders\CompanySettingsSeeder;
+use Database\Seeders\DatabaseWorkbook;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -130,8 +131,14 @@ it('apaga y enciende el enlace del FO-300-01 para proveedores sin formato aproba
     expect(app(CompanySettings::class)->refresh()->provider_invitation_without_approved_form)->toBeTrue();
 });
 
-it('siembra el contacto de la empresa y el oficial de cumplimiento principal', function (): void {
-    $officer = User::factory()->create(['identification' => '1000000004']);
+// Los datos de personas salen de la hoja company_settings de DB.xlsx (repositorio público: no van en el código).
+it('siembra el contacto de la empresa, el representante legal y el oficial de la hoja company_settings', function (): void {
+    $sheet = DatabaseWorkbook::exists() && DatabaseWorkbook::hasSheet(CompanySettingsSeeder::SHEET)
+        ? collect(DatabaseWorkbook::rows(CompanySettingsSeeder::SHEET))->mapWithKeys(fn (array $row) => [(string) $row['field'] => filled($row['value'] ?? null) ? (string) $row['value'] : null])
+        : collect();
+    $officer = filled($sheet->get('compliance_officer_identification'))
+        ? User::factory()->create(['identification' => $sheet->get('compliance_officer_identification')])
+        : null;
 
     $this->seed(CompanySettingsSeeder::class);
 
@@ -141,6 +148,8 @@ it('siembra el contacto de la empresa y el oficial de cumplimiento principal', f
         ->and($settings->phone)->toBe('3146719816')
         ->and($settings->email)->toBe('secretaria@coodescor.org.co')
         ->and($settings->website)->toBe('https://coodescor.org.co')
-        ->and($settings->compliance_officer_id)->toBe($officer->id)
+        ->and($settings->legal_representative_name)->toBe($sheet->get('legal_representative_name'))
+        ->and($settings->legal_representative_identification)->toBe($sheet->get('legal_representative_identification'))
+        ->and($settings->compliance_officer_id)->toBe($officer?->id)
         ->and($settings->compliance_alternate_officer_id)->toBeNull();
 });

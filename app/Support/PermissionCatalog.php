@@ -87,6 +87,7 @@ final class PermissionCatalog
         'employee-evaluations' => 'Evaluaciones de empleados',
         'evaluation-levels' => 'Niveles de evaluación',
         'employee-contracts' => 'Contratos de empleados',
+        'customers' => 'Clientes',
     ];
 
     // Íconos de Bootstrap Icons por acción (encabezados de la matriz de permisos de Roles).
@@ -131,6 +132,7 @@ final class PermissionCatalog
         'employee-evaluations' => 'bi-clipboard-check',
         'evaluation-levels' => 'bi-sliders',
         'employee-contracts' => 'bi-file-earmark-text',
+        'customers' => 'bi-person-lines-fill',
     ];
 
     // Traduce el último segmento del nombre de ruta a una acción del catálogo (middleware module.permission).
@@ -163,6 +165,7 @@ final class PermissionCatalog
         'Farmacia' => ['stock-outs', 'pendings', 'inventory-balances', 'new-products'],
         'Administrativo' => ['administrative-providers', 'provider-evaluation-criteria', 'provider-reevaluations', 'supply-articles', 'kardex', 'price-lists', 'supply-periods', 'purchase-orders'],
         'Talento Humano' => ['employees', 'employee-contracts', 'employee-evaluations', 'evaluation-levels', 'hr-characteristics'],
+        'Ventas' => ['customers'],
     ];
 
     /**

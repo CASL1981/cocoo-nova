@@ -6,6 +6,7 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/framework/lsp-*.php
 /vendor
 .env
 .env.backup
@@ -27,7 +28,5 @@ yarn-error.log
 /doc
 /database/*.sqlite
 /database/DB.xlsx
-/database/data
-/database/seeders
 
 /deploy/cpanel/output

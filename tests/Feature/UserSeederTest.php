@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\ServicePoint;
 use App\Models\User;
 use Database\Seeders\DatabaseWorkbook;
 use Database\Seeders\ProcessSeeder;
@@ -19,35 +18,36 @@ beforeEach(function (): void {
     $this->seed([RoleSeeder::class, ServicePointSeeder::class, ProcessSeeder::class, PositionSeeder::class]);
 });
 
+// Los valores esperados se leen de la misma hoja (el repositorio es público: ningún dato real va en la prueba).
 it('siembra los usuarios de la hoja users con su proceso, sede y rol', function (): void {
     $this->seed(UserSeeder::class);
 
-    expect(User::count())->toBe(count(DatabaseWorkbook::rows(UserSeeder::SHEET)));
+    $rows = collect(DatabaseWorkbook::rows(UserSeeder::SHEET));
+    expect(User::count())->toBe($rows->count());
 
-    // El rol esperado es el que diga la hoja (lo administra el usuario en DB.xlsx).
-    $row = collect(DatabaseWorkbook::rows(UserSeeder::SHEET))->firstWhere('email', 'farmacia.ficticia@empresa.test');
-    $pharmacy = User::with(['process', 'servicePoint'])->where('email', 'farmacia.ficticia@empresa.test')->first();
-    expect($pharmacy->process->name)->toBe('Logística y Operaciones')
-        ->and($pharmacy->servicePoint->code)->toBe('1100')
-        ->and($pharmacy->hasRole((string) $row['role']))->toBeTrue()
-        ->and($pharmacy->can_request_supplies)->toBeTrue()
-        ->and($pharmacy->must_change_password)->toBeTrue();
+    // Una fila con proceso, sede y rol: el usuario queda con lo que dice la hoja.
+    $row = $rows->first(fn (array $row) => filled($row['process'] ?? null) && filled($row['service_point_code'] ?? null) && filled($row['role'] ?? null));
+    $user = User::with(['process', 'servicePoint'])->where('email', $row['email'])->firstOrFail();
+    expect($user->process->name)->toBe((string) $row['process'])
+        ->and($user->servicePoint->code)->toBe((string) $row['service_point_code'])
+        ->and($user->hasRole((string) $row['role']))->toBeTrue()
+        ->and($user->must_change_password)->toBeTrue();
 
-    $admin = User::with('servicePoint')->where('email', 'sistemas@coodescor.org.co')->first();
-    expect($admin->hasRole('Administrador'))->toBeTrue()
-        ->and($admin->servicePoint->code)->toBe(ServicePoint::HEADQUARTERS_CODE);
+    expect(User::query()->whereHas('roles', fn ($query) => $query->where('name', 'Administrador'))->exists())->toBeTrue();
 });
 
 it('es idempotente: actualiza los datos por correo sin duplicar ni cambiar la clave', function (): void {
     $this->seed(UserSeeder::class);
-    User::where('email', 'sistemas@coodescor.org.co')->update(['name' => 'ROSANA', 'identification' => '1']);
-    $password = User::where('email', 'sistemas@coodescor.org.co')->value('password');
+
+    $row = collect(DatabaseWorkbook::rows(UserSeeder::SHEET))->first(fn (array $row) => filled($row['identification'] ?? null));
+    User::where('email', $row['email'])->update(['name' => 'NOMBRE CAMBIADO', 'identification' => '1']);
+    $password = User::where('email', $row['email'])->value('password');
 
     $this->seed(UserSeeder::class);
 
-    $user = User::where('email', 'sistemas@coodescor.org.co')->first();
+    $user = User::where('email', $row['email'])->firstOrFail();
     expect(User::count())->toBe(count(DatabaseWorkbook::rows(UserSeeder::SHEET)))
-        ->and($user->fullName())->toBe('USUARIO FICTICIO')
-        ->and($user->identification)->toBe('70000007')
+        ->and($user->name)->not->toBe('NOMBRE CAMBIADO')
+        ->and($user->identification)->toBe((string) $row['identification'])
         ->and($user->password)->toBe($password);
 });

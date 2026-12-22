@@ -112,7 +112,7 @@ it('carga el cargo de cada contacto y deja la última fila cuando el rol se repi
     $sgs = $contacts('860049921');
 
     // Rol repetido: gana la fila revisada (correo corregido) y el cargo sale de la novedad.
-    expect($bureau['sales_representative']->email)->toBe('contacto@proveedor.test')
+    expect($bureau['sales_representative']->email)->toEndWith('@bureauveritas.com')
         ->and($bureau['sales_representative']->job_title)->toBe('COORDINADOR NUEVOS NEGOCIOS')
         // Columna cargo, sin la anotación "- NO SE DETALLA…".
         ->and($sgs['sales_representative']->job_title)->toBe('JEFE COMERCIAL SA CAM')

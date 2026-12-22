@@ -1,0 +1,62 @@
+Los **clientes** son las personas naturales y jurídicas a las que la empresa vende. Cada cliente se vincula con el formato de la empresa: **FO-300-14** si es persona natural o **FO-300-36** si es persona jurídica. Al registrarlo queda **Pendiente**, con su formato en **Borrador**, hasta que se verifique y apruebe. Entra por **Módulos → Ventas → Clientes**.
+
+## Consultar los clientes
+
+![Listado de clientes](images/sales-customers/01-list.png)
+
+1. Haz clic en el **nombre** para abrir el detalle del cliente, o márcalo y pulsa **Ver detalle**.
+2. La columna **Asociado** muestra a los asociados de la cooperativa.
+3. El **riesgo** se calcula solo: alto si el cliente es PEP, medio si es persona natural y bajo si es persona jurídica. La marca **PEP** indica que se considera persona expuesta políticamente.
+4. La columna **Formato** muestra hasta cuándo está vigente el formato aprobado, si ya venció, o el **último año** que actualizó en el sistema anterior (por ejemplo, *Último 2025*) cuando no tiene formato digital. Filtra por *Sin formato* para ver a quién falta actualizar.
+5. El **estado** es Pendiente mientras el formato está en trámite. Activo e Inactivo se alternan con el botón de estado.
+
+> **Regla:** solo se elimina un cliente Pendiente o Rechazado que nunca tuvo un formato aprobado (por ejemplo, uno registrado por error). Los demás no se eliminan: se inactivan.
+
+## Clientes de la carga inicial
+
+Los clientes de la base anterior se cargaron con sus datos básicos, el vendedor que los vinculó y su segmento (el servicio que prestan). Los que actualizaron sus datos en 2026 tienen ese formato **aprobado y vigente por un año**, con su representante legal, los contactos de pedidos y facturación y sus socios. Los demás quedan **sin formato digital**: su detalle muestra los años que actualizaron en el sistema anterior y se pondrán al día con la actualización de datos.
+
+> **Importante:** la base anterior no traía el listado de precio ni el canal, ni el porcentaje de los socios (aparece como *No informado*). Complétalos cuando el cliente actualice su formato.
+
+## Registrar un cliente
+
+Pulsa **Agregar**. El formulario cambia según el **tipo de persona**: en persona natural pide los datos de nacimiento, educación, ocupación y grupo de protección; en persona jurídica, el régimen, el tipo de empresa, el representante legal y los activos, pasivos y patrimonio.
+
+![Formulario del cliente](images/sales-customers/02-form.png)
+
+1. Elige el **tipo de persona** y el documento. La identificación va sin puntos ni dígito de verificación y no se repite entre clientes.
+2. Escribe el nombre o la razón social y los datos de domicilio y contacto.
+3. Busca el **CIIU** por código o actividad. Es obligatorio en persona jurídica y opcional en persona natural; la descripción se toma del código elegido.
+
+Más abajo están la **información financiera**, las preguntas **PEP**, los contactos de **pedidos y facturación electrónica** (en Facturación van los datos de quien recibe la factura) y las **declaraciones**. Pasa el mouse por el ícono de cada declaración para leer su texto completo.
+
+> **Importante:** cualquier respuesta afirmativa en PEP (administra recursos públicos, es PEP o tiene relación con un PEP) califica al cliente como PEP y su riesgo queda alto. Una persona que dejó el cargo público hace más de dos años ya no se considera PEP (Decreto 830 de 2021).
+
+> **Consejo:** las cuatro primeras declaraciones son obligatorias para enviar el formato a verificación, pero puedes guardar el Borrador sin ellas. La autorización del RTVSS y la de centrales de riesgo (solo persona jurídica) son opcionales.
+
+## Diligenciar el espacio reservado de la empresa
+
+Al final del formulario está el **espacio reservado de la empresa**. Lo diligencia el funcionario que vincula al cliente; el cliente no lo ve.
+
+![Espacio reservado de la empresa](images/sales-customers/03-internal.png)
+
+1. Marca **Es asociado de la cooperativa** si aplica. Todo asociado se considera **PEP**: lo verifica el oficial de cumplimiento y lo aprueba el Consejo de Administración por acta.
+2. Indica si lo vinculó **la empresa** o un **vendedor**. Con vendedor, su nombre es obligatorio.
+3. Elige el **listado de precio**, el **canal** (Institucional o Comercial) y el **segmento comercial**, y pulsa **Guardar**.
+
+> **Consejo:** los listados de precio y los segmentos comerciales se administran en **Utilidades → Características** (*Listado de precio de clientes* y *Segmento comercial de clientes*).
+
+## Completar el formato en el detalle
+
+Al guardar un cliente nuevo se abre su detalle. Ahí completas lo que no cabe en el formulario: accionistas, familiares PEP y anexos.
+
+![Detalle del cliente](images/sales-customers/04-show.png)
+
+1. **Editar formato** vuelve a abrir el formulario mientras el formato esté en **Borrador**.
+2. En persona jurídica registra los **accionistas** con 5 % o más de participación. La suma de todos no puede pasar del 100 %, y un accionista con NIT lleva el nombre y la identificación de su representante legal.
+3. En **Grupo básico familiar PEP** registra a los familiares del cliente PEP, o a la persona PEP con quien tiene relación, marcando **Es PEP** con su cargo.
+4. Carga los **anexos**: documento de identificación, certificado de existencia y representación legal, RUT y, para las entidades públicas, el acuerdo de creación.
+
+> **Regla:** el certificado de existencia y representación legal (cámara de comercio) exige la fecha del documento y solo se carga en PDF. Si tiene más de tres meses, el detalle lo marca como **Vencido** para que cargues uno reciente.
+
+> **Importante:** la información financiera, las respuestas PEP y el grupo familiar PEP son datos sensibles: solo los ven quienes tienen el permiso de procesar clientes.

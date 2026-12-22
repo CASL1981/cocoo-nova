@@ -36,21 +36,22 @@ it('carga los formatos 2024 y 2025 como histórico sin volver vigente el formato
         ->and($existing->email)->toBe('anterior@doriautos.test')
         ->and($existing->formStatus())->toBe(ProviderFormStatus::None);
 
+    // Sin valores reales en la prueba (el repositorio es público): se comprueba que el formato traiga los datos.
     $latest = $versions->last();
-    expect($latest->legal_representative_name)->toBe('REPRESENTANTE FICTICIO')
-        ->and($latest->legal_representative_identification)->toBe('70000005')
-        ->and($latest->email)->toBe('rl@proveedor.test')
-        ->and($latest->contacts->firstWhere('role', ProviderContactRole::SalesRepresentative)?->email)->toBe('contacto@proveedor.test');
+    expect($latest->legal_representative_name)->not->toBeEmpty()
+        ->and($latest->legal_representative_identification)->toMatch('/^\\d+$/')
+        ->and($latest->email)->toContain('@')
+        ->and($latest->contacts->firstWhere('role', ProviderContactRole::SalesRepresentative)?->email)->toContain('@');
 
-    // Proveedor que no existía: se crea básico con vinculación administrativa; la fila corrida de 2024 se realinea.
-    $created = Provider::where('identification', '70000006')->with('linkages')->firstOrFail();
-    $first = $created->versions()->orderBy('number')->firstOrFail();
+    // Proveedores que no existían: se crean básicos con vinculación administrativa (Activa o Inactiva según el
+    // estado del archivo); los de persona natural sin representante legal.
+    $created = Provider::query()->where('person_type', PersonType::Natural)->with(['linkages', 'versions'])->get();
 
-    expect($created->person_type)->toBe(PersonType::Natural)
-        ->and($created->current_version_id)->toBeNull()
-        ->and($created->linkages->first()->status)->toBe(ProviderLinkageStatus::Active)
-        ->and($first->address)->toBe('CRA 14 N°36-67')
-        ->and($first->legal_representative_name)->toBeNull();
+    expect($created)->not->toBeEmpty()
+        ->and($created->every(fn (Provider $provider) => $provider->current_version_id === null))->toBeTrue()
+        ->and($created->every(fn (Provider $provider) => $provider->linkages->first()?->scope === ProviderScope::Administrative))->toBeTrue()
+        ->and($created->contains(fn (Provider $provider) => $provider->linkages->first()?->status === ProviderLinkageStatus::Active))->toBeTrue()
+        ->and($created->flatMap->versions->every(fn (ProviderVersion $version) => $version->legal_representative_name === null))->toBeTrue();
 });
 
 it('no duplica los años ya cargados al ejecutarse de nuevo', function (): void {

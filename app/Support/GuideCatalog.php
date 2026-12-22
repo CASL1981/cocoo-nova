@@ -49,6 +49,11 @@ final class GuideCatalog
             'icon' => 'bi-person-badge',
             'description' => 'Listas propias del área, como los cargos del organigrama.',
         ],
+        'sales' => [
+            'label' => 'Ventas',
+            'icon' => 'bi-person-lines-fill',
+            'description' => 'Clientes y su formato de vinculación y actualización (FO-300-14 y FO-300-36).',
+        ],
         'admin' => [
             'label' => 'Administración',
             'icon' => 'bi-gear',
@@ -255,6 +260,13 @@ final class GuideCatalog
             'summary' => 'Listas de Talento Humano y los cargos del organigrama con su proceso y jefe inmediato.',
             'abilities' => ['hr-characteristics-read'],
             'routes' => ['hr-characteristics.index'],
+        ],
+        'sales-customers' => [
+            'section' => 'sales',
+            'title' => 'Clientes',
+            'summary' => 'Registrar un cliente con su formato de vinculación (persona natural o jurídica), el espacio reservado de la empresa, accionistas, familiares PEP y anexos.',
+            'abilities' => ['customers-read'],
+            'routes' => ['customers.index', 'customers.show'],
         ],
         'admin-users' => [
             'section' => 'admin',

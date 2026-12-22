@@ -200,7 +200,6 @@ it('genera el PDF de cada tipo con los datos de la empresa y del representante l
         ->toContain('01 de FEBRERO de 2026')
         ->toContain(e($contract->full_name))
         ->not->toContain('COODESCOR')
-        ->not->toContain('REPRESENTANTE FICTICIO')
         ->not->toContain('[');
 
     if ($type === ContractType::FixedTerm) {

@@ -473,6 +473,30 @@
                                         </ul>
                                     </li>
                                 @endcanany
+                                @can('customers-read')
+                                    <li class="nav-item">
+                                        <a class="nav-link menu-arrow" data-bs-toggle="collapse" href="#salesModule"
+                                            role="button" aria-expanded="false" aria-controls="salesModule">
+                                            Ventas
+                                            <i class="right-icon">
+                                                <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none"
+                                                    xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M8.5 5L15.5 12L8.5 19" stroke="currentColor"
+                                                        stroke-width="1.5" stroke-linecap="round"
+                                                        stroke-linejoin="round"></path>
+                                                </svg>
+                                            </i>
+                                        </a>
+                                        <ul aria-expanded="false" class="iq-header-sub-menu left list-unstyled collapse"
+                                            id="salesModule">
+                                            <li class="nav-item">
+                                                <a class="nav-link" href="{{ route('customers.index') }}" wire:navigate>
+                                                    <span class="item-name">Clientes</span>
+                                                </a>
+                                            </li>
+                                        </ul>
+                                    </li>
+                                @endcan
                             </ul>
                         </li>
                         {{-- Reportes y consultas personalizadas por módulo (reemplazó el menú de demostración "Elements" de

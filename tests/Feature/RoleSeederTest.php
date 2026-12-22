@@ -17,7 +17,7 @@ it('crea los roles de la organización con sus permisos', function (): void {
         ->and($permissions('Auxiliar de servicio farmacéutico'))->toBe($permissions('Director de servicio farmacéutico'))
         ->and($permissions('Analista de servicio farmacéutico'))->toContain('inventory-balances-process', 'new-products-reverse', 'stock-outs-import')
         ->not->toContain('supply-periods-read')
-        ->and($permissions('Analista de contratación'))->toBe(['administrative-providers-read', 'commercial-providers-read'])
+        ->and($permissions('Analista de contratación'))->toBe(['administrative-providers-read', 'commercial-providers-read', 'customers-read'])
         ->and($permissions('Coordinador SSTSG'))->toBe($permissions('Analista de contratación'))
         ->and($permissions('Auxiliar Administrativo'))->toHaveCount(count(PermissionCatalog::GROUPS['Administrativo']) * count(PermissionCatalog::ACTIONS))
         ->toContain('supply-periods-process', 'kardex-reverse', 'administrative-providers-update')

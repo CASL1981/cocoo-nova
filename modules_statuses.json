@@ -2,5 +2,6 @@
     "Shopping": true,
     "Pharmacy": true,
     "Administrative": true,
-    "HumanResources": true
+    "HumanResources": true,
+    "Sales": true
 }

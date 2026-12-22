@@ -4,20 +4,26 @@ declare(strict_types=1);
 
 namespace Modules\Sales\App\Models;
 
+use App\Contracts\Signable;
 use App\Enums\IdentityDocumentType;
 use App\Enums\PersonType;
 use App\Enums\ResidenceZone;
 use App\Enums\RiskLevel;
+use App\Enums\SignatureStep;
 use App\Models\EconomicActivity;
+use App\Models\ElectronicSignature;
 use App\Models\GeographicLocation;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 use Mattiverse\Userstamps\Traits\Userstamps;
+use Modules\Sales\App\Enums\CustomerApprover;
 use Modules\Sales\App\Enums\CustomerRequestType;
 use Modules\Sales\App\Enums\CustomerVersionStatus;
 use Modules\Sales\Database\Factories\CustomerVersionFactory;
@@ -26,7 +32,9 @@ use Modules\Sales\Database\Factories\CustomerVersionFactory;
  * Versión del formato de clientes: FO-300-14 v15 (persona natural) o FO-300-36 v5 (persona jurídica), ambos
  * emitidos el 02/03/2026. Foto completa del formulario de una vinculación o actualización de datos.
  *
- * Solo se edita en Borrador. Sus líneas (contactos, accionistas, familiares PEP y anexos) son tablas hijas sin
+ * Solo se edita en Borrador. El flujo de revisión (enviar, verificar, cumplimiento, aprobar, rechazar, devolver y
+ * corregir) es CustomerWorkflow; cada paso que firma deja su evidencia en electronic_signatures (Signable).
+ * Sus líneas (contactos, accionistas, familiares PEP y anexos) son tablas hijas sin
  * SoftDeletes ni Userstamps (excepción a la regla 5, como en proveedores). Escritura por SaveCustomerVersion
  * (datos, PEP y riesgo) y ManageCustomerVersionLines (líneas).
  *
@@ -97,14 +105,44 @@ use Modules\Sales\Database\Factories\CustomerVersionFactory;
  * @property bool $accepts_funds_origin
  * @property bool $accepts_value_transfer
  * @property bool $accepts_credit_bureau
+ * @property int|null $submitted_by
+ * @property CarbonImmutable|null $submitted_at
+ * @property string|null $submitted_position
+ * @property int|null $verified_by
+ * @property CarbonImmutable|null $verified_at
+ * @property string|null $verified_position
+ * @property string|null $verification_observations
+ * @property CarbonImmutable|null $restrictive_lists_checked_on
+ * @property int|null $compliance_by
+ * @property CarbonImmutable|null $compliance_at
+ * @property string|null $compliance_position
+ * @property string|null $compliance_observations
+ * @property CustomerApprover|null $approver Fijado al enviar (CustomerApprover::for).
+ * @property int|null $approved_by
+ * @property CarbonImmutable|null $approved_at
+ * @property string|null $approved_position
+ * @property bool|null $approval_in_system
+ * @property CarbonImmutable|null $approval_signed_on
+ * @property string|null $approval_observations
+ * @property string|null $council_minutes_number
+ * @property CarbonImmutable|null $council_minutes_date
+ * @property int|null $rejected_by
+ * @property CarbonImmutable|null $rejected_at
+ * @property string|null $rejection_reason
  * @property CarbonImmutable $created_at
+ * @property-read User|null $submitter
+ * @property-read User|null $verifier
+ * @property-read User|null $complianceOfficer
+ * @property-read User|null $approverUser
+ * @property-read User|null $rejecter
+ * @property-read Collection<int, ElectronicSignature> $signatures
  * @property-read Customer $customer
  * @property-read Collection<int, CustomerContact> $contacts
  * @property-read Collection<int, CustomerShareholder> $shareholders
  * @property-read Collection<int, CustomerPepRelative> $pepRelatives
  * @property-read Collection<int, CustomerDocument> $documents
  */
-final class CustomerVersion extends Model
+final class CustomerVersion extends Model implements Signable
 {
     /** @use HasFactory<CustomerVersionFactory> */
     use HasFactory, SoftDeletes, Userstamps;
@@ -184,7 +222,7 @@ final class CustomerVersion extends Model
     public const FOREIGN_ACCOUNT_FIELDS = ['foreign_account_country_id', 'foreign_account_bank', 'foreign_account_type'];
 
     /**
-     * Cifras de la información financiera: cambian cada año (la actualización las deja en blanco, fase 2).
+     * Cifras de la información financiera: cambian cada año (la actualización anual las deja en blanco).
      *
      * @var list<string>
      */
@@ -198,9 +236,36 @@ final class CustomerVersion extends Model
      */
     public const REQUIRED_DECLARATIONS = ['accepts_truthfulness', 'accepts_data_processing', 'accepts_information_received', 'accepts_funds_origin'];
 
+    /**
+     * Firmas y datos de la revisión: se limpian al devolver a Borrador o corregir un rechazo (el motivo del rechazo
+     * se conserva para que se vea qué corregir) y no se copian en la actualización anual.
+     *
+     * @var array<string, null>
+     */
+    public const REVIEW_RESET = [
+        'submitted_by' => null, 'submitted_at' => null, 'submitted_position' => null,
+        'verified_by' => null, 'verified_at' => null, 'verified_position' => null, 'verification_observations' => null,
+        'restrictive_lists_checked_on' => null,
+        'compliance_by' => null, 'compliance_at' => null, 'compliance_position' => null, 'compliance_observations' => null,
+        'approver' => null, 'approved_by' => null, 'approved_at' => null, 'approved_position' => null, 'approval_in_system' => null,
+        'approval_signed_on' => null, 'approval_observations' => null, 'council_minutes_number' => null, 'council_minutes_date' => null,
+    ];
+
+    /**
+     * Datos del rechazo (se limpian al crear la actualización del año siguiente).
+     *
+     * @var list<string>
+     */
+    public const REJECTION_FIELDS = ['rejected_by', 'rejected_at', 'rejection_reason'];
+
     protected $fillable = [
         ...self::FORM_FIELDS,
         'customer_id', 'number', 'request_type', 'status', 'economic_activity_description', 'is_pep', 'risk_level',
+        'submitted_by', 'submitted_at', 'submitted_position', 'verified_by', 'verified_at', 'verified_position',
+        'verification_observations', 'restrictive_lists_checked_on', 'compliance_by', 'compliance_at', 'compliance_position',
+        'compliance_observations', 'approver', 'approved_by', 'approved_at', 'approved_position', 'approval_in_system',
+        'approval_signed_on', 'approval_observations', 'council_minutes_number', 'council_minutes_date',
+        'rejected_by', 'rejected_at', 'rejection_reason',
     ];
 
     protected static function newFactory(): CustomerVersionFactory
@@ -241,6 +306,16 @@ final class CustomerVersion extends Model
             'accepts_funds_origin' => 'boolean',
             'accepts_value_transfer' => 'boolean',
             'accepts_credit_bureau' => 'boolean',
+            'submitted_at' => 'datetime',
+            'verified_at' => 'datetime',
+            'restrictive_lists_checked_on' => 'date',
+            'compliance_at' => 'datetime',
+            'approver' => CustomerApprover::class,
+            'approved_at' => 'datetime',
+            'approval_in_system' => 'boolean',
+            'approval_signed_on' => 'date',
+            'council_minutes_date' => 'date',
+            'rejected_at' => 'datetime',
         ];
     }
 
@@ -322,6 +397,118 @@ final class CustomerVersion extends Model
     public function economicActivity(): BelongsTo
     {
         return $this->belongsTo(EconomicActivity::class);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function complianceOfficer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'compliance_by');
+    }
+
+    /**
+     * Quien aprobó en el sistema o registró la firma física (approver es el enum de quién debe aprobar).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function approverUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function rejecter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
+    }
+
+    /** @return MorphMany<ElectronicSignature, $this> */
+    public function signatures(): MorphMany
+    {
+        return $this->morphMany(ElectronicSignature::class, 'signable');
+    }
+
+    /**
+     * Firma vigente de un paso (usa la relación signatures si ya está cargada); null si el paso no está firmado.
+     * Si hubiera varias sin anular, devuelve la más reciente.
+     */
+    public function signatureFor(SignatureStep $step): ?ElectronicSignature
+    {
+        return $this->signatures
+            ->filter(fn (ElectronicSignature $signature): bool => $signature->step === $step && ! $signature->isVoided())
+            ->sortByDesc('signed_at')
+            ->first();
+    }
+
+    /**
+     * Contenido del formato que respaldan las firmas: campos del formulario y líneas (contactos, accionistas, grupo
+     * familiar PEP y anexos). No incluye estado ni firmas. Enums → valor, fechas → 'Y-m-d', el resto → texto; las
+     * filas de cada línea se ordenan por su JSON para que el orden de inserción no cambie la huella.
+     *
+     * @return array<string, mixed>
+     */
+    public function signatureContent(): array
+    {
+        $this->loadMissing(['contacts', 'shareholders', 'pepRelatives', 'documents']);
+
+        $normalize = fn (mixed $value): mixed => match (true) {
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \DateTimeInterface => $value->format('Y-m-d'),
+            is_bool($value), is_array($value), $value === null => $value,
+            default => (string) $value,
+        };
+        $rows = fn ($items, array $fields): array => $items
+            ->map(fn (Model $item): array => array_map($normalize, $item->only($fields)))
+            ->sortBy(fn (array $row): string => (string) json_encode($row))
+            ->values()->all();
+
+        return [
+            'form' => array_map($normalize, $this->only([...self::FORM_FIELDS, 'economic_activity_description'])),
+            'contacts' => $rows($this->contacts, ['role', 'name', 'job_title', 'phone', 'email']),
+            'shareholders' => $rows($this->shareholders, ['document_type', 'identification', 'name', 'legal_representative_name', 'legal_representative_identification', 'ownership_percentage']),
+            'pep_relatives' => $rows($this->pepRelatives, ['document_type', 'identification', 'name', 'relationship', 'is_pep', 'public_office', 'pep_ends_on']),
+            'documents' => $rows($this->documents, ['type', 'path', 'issued_on']),
+        ];
+    }
+
+    /** Ej.: "FO-300-36 · DROGUERÍA EJEMPLO SAS · versión 2". */
+    public function signatureDescription(): string
+    {
+        return self::form($this->person_type)['code']." · {$this->name} · versión {$this->number}";
+    }
+
+    /** Nombre del archivo PDF. Ej.: "FO-300-14-1234567-v3.pdf". */
+    public function pdfFileName(): string
+    {
+        return self::form($this->person_type)['code']."-{$this->identification}-v{$this->number}.pdf";
+    }
+
+    /**
+     * Falta la información financiera del año (la actualización anual la deja en blanco): ingresos y, en jurídica,
+     * activos, pasivos y patrimonio.
+     */
+    public function missingFinancialData(): bool
+    {
+        $required = $this->isNatural() ? ['monthly_income'] : ['monthly_income', 'total_assets', 'total_liabilities', 'total_equity'];
+
+        return collect($required)->contains(fn (string $field): bool => $this->getAttribute($field) === null);
+    }
+
+    /** Ya tiene registrada la aprobación (en el sistema o la firma física de Gerencia). */
+    public function isApprovalRegistered(): bool
+    {
+        return $this->approval_in_system !== null;
     }
 
     /** Único estado editable. */

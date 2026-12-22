@@ -264,7 +264,7 @@ final class GuideCatalog
         'sales-customers' => [
             'section' => 'sales',
             'title' => 'Clientes',
-            'summary' => 'Registrar un cliente con su formato de vinculación (persona natural o jurídica), el espacio reservado de la empresa, accionistas, familiares PEP y anexos.',
+            'summary' => 'Registrar un cliente con su formato de vinculación (persona natural o jurídica), el espacio reservado de la empresa, accionistas, familiares PEP y anexos; verificarlo, aprobarlo (Comercial, Gerencia o Consejo por acta), actualizarlo cada año y descargar su PDF.',
             'abilities' => ['customers-read'],
             'routes' => ['customers.index', 'customers.show'],
         ],

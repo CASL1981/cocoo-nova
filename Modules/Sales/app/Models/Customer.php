@@ -97,6 +97,9 @@ final class Customer extends Model implements HasToggleableStatus
         'linked_on', 'status', 'current_version_id', 'risk_level', 'is_pep', 'next_update_on',
     ];
 
+    /** Meses de vigencia del formato aprobado: la próxima actualización vence a los 12 meses de la aprobación. */
+    public const UPDATE_PERIOD_MONTHS = 12;
+
     protected static function newFactory(): CustomerFactory
     {
         return CustomerFactory::new();
@@ -138,6 +141,33 @@ final class Customer extends Model implements HasToggleableStatus
     public function openVersion(): HasOne
     {
         return $this->hasOne(CustomerVersion::class)->whereIn('status', CustomerVersionStatus::open())->latestOfMany('number');
+    }
+
+    /**
+     * Última versión por número (incluidas las cerradas): la que se corrige si fue rechazada.
+     *
+     * @return HasOne<CustomerVersion, $this>
+     */
+    public function latestVersion(): HasOne
+    {
+        return $this->hasOne(CustomerVersion::class)->latestOfMany('number');
+    }
+
+    /** Ya tiene una versión (solicitud) creada en el año calendario: solo se diligencia una por año. */
+    public function hasVersionInYear(int $year): bool
+    {
+        return $this->versions()->whereYear('created_at', $year)->exists();
+    }
+
+    /**
+     * Alguna vez tuvo un formato aprobado (vigente, vencido o del sistema anterior): la siguiente solicitud es una
+     * actualización de datos; si no, una vinculación.
+     */
+    public function hasApprovedForm(): bool
+    {
+        return $this->current_version_id !== null
+            || $this->versions()->where('status', CustomerVersionStatus::Approved)->exists()
+            || $this->legacyUpdates()->exists();
     }
 
     /**

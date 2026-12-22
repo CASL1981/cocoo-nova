@@ -23,6 +23,8 @@ enum MailNotification: string
     case RequisitionReceiptIssue = 'requisition_receipt_issue';
     case RequisitionsReviewExpiredSummary = 'requisitions_review_expired_summary';
     case ProviderFormSigned = 'provider_form_signed';
+    case CustomerFormPending = 'customer_form_pending';
+    case CustomerFormResult = 'customer_form_result';
 
     /** Nombre corto del aviso en la pestaña Notificaciones. */
     public function label(): string
@@ -36,6 +38,8 @@ enum MailNotification: string
             self::RequisitionReceiptIssue => 'Recibido con novedad',
             self::RequisitionsReviewExpiredSummary => 'Requisiciones con la revisión vencida',
             self::ProviderFormSigned => 'FO-300-01 diligenciado por el proveedor',
+            self::CustomerFormPending => 'Formato de cliente por revisar',
+            self::CustomerFormResult => 'Resultado del formato de cliente que enviaste',
         };
     }
 
@@ -51,6 +55,8 @@ enum MailNotification: string
             self::RequisitionReceiptIssue => 'Te avisa cuando un empleado confirma el recibido de una entrega con novedad.',
             self::RequisitionsReviewExpiredSummary => 'Te avisa qué requisiciones quedaron sin revisar al vencer el plazo.',
             self::ProviderFormSigned => 'Te avisa cuando un proveedor al que le enviaste el enlace diligencia y firma la actualización del FO-300-01.',
+            self::CustomerFormPending => 'Te avisa cuando un formato de cliente (FO-300-14 / FO-300-36) llega a la etapa que te corresponde: verificación, cumplimiento o aprobación.',
+            self::CustomerFormResult => 'Te avisa cuando el formato de cliente que enviaste a verificación queda aprobado o rechazado.',
         };
     }
 
@@ -65,6 +71,7 @@ enum MailNotification: string
             self::RequisitionExtraordinarySubmitted, self::RequisitionReviewExpired => MailAudience::RequisitionReviewer,
             self::RequisitionWithoutApprover, self::RequisitionReceiptIssue, self::RequisitionsReviewExpiredSummary => MailAudience::RequisitionManager,
             self::ProviderFormSigned => MailAudience::ProviderManager,
+            self::CustomerFormPending, self::CustomerFormResult => MailAudience::CustomerManager,
         };
     }
 

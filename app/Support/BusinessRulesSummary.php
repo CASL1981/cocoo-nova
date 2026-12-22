@@ -42,7 +42,7 @@ final class BusinessRulesSummary
      */
     public function sections(): array
     {
-        return [$this->providers(), $this->requisitions(), $this->purchaseOrders(), $this->businessDays(), $this->humanResources(), $this->access()];
+        return [$this->providers(), $this->customers(), $this->requisitions(), $this->purchaseOrders(), $this->businessDays(), $this->humanResources(), $this->access()];
     }
 
     /**
@@ -66,7 +66,7 @@ final class BusinessRulesSummary
         }
 
         if ($this->company->complianceOfficerIds() === []) {
-            $alerts[] = ['message' => 'No hay oficial de cumplimiento: los proveedores PEP no pueden recibir su visto bueno.', 'route' => 'company-settings.index'];
+            $alerts[] = ['message' => 'No hay oficial de cumplimiento: los proveedores y clientes PEP no pueden recibir su visto bueno.', 'route' => 'company-settings.index'];
         }
 
         foreach ([$year, $year + 1] as $wageYear) {
@@ -83,6 +83,7 @@ final class BusinessRulesSummary
             ...$this->company->verifierPositions(ProviderScope::Administrative),
             ...$this->company->verifierPositions(ProviderScope::Commercial),
             ...$this->administrative->managerPositionIds(),
+            ...$this->company->customerVerifierPositions(),
         ];
 
         foreach (HrCharacteristicOption::withTrashed()->whereKey($positionIds)->get() as $position) {
@@ -95,6 +96,10 @@ final class BusinessRulesSummary
             if ($this->verifierNames($scope) === []) {
                 $alerts[] = ['message' => "Nadie puede verificar proveedores {$scope->pluralLabel()}: revisa el permiso Procesar y los cargos verificadores.", 'route' => 'company-settings.index'];
             }
+        }
+
+        if ($this->customerVerifierNames() === []) {
+            $alerts[] = ['message' => 'Nadie puede verificar el formato de clientes: revisa el permiso Procesar de Clientes y los cargos verificadores.', 'route' => 'company-settings.index'];
         }
 
         if ($this->reviewRules->managers()->isEmpty()) {
@@ -156,6 +161,48 @@ final class BusinessRulesSummary
 
         return ['key' => 'providers', 'title' => 'Proveedores (FO-300-01)', 'icon' => 'bi-briefcase', 'route' => 'company-settings.index',
             'link_label' => 'Datos de la empresa', 'rules' => $rules];
+    }
+
+    /**
+     * Clientes (FO-300-14 / FO-300-36, 2026-12-22): quién registra, verifica y aprueba (Dirección Comercial; Gerencia
+     * los PEP y, por el Consejo de Administración con acta, los asociados) y el modo de la firma de Gerencia.
+     *
+     * @return array{key: string, title: string, icon: string, route: string, link_label: string, rules: list<array{label: string, lines: list<string>, hint?: string}>}
+     */
+    private function customers(): array
+    {
+        $positions = $this->company->customerVerifierPositions();
+        $commercial = ProviderScope::Commercial->processName();
+
+        return ['key' => 'customers', 'title' => 'Clientes (FO-300-14 / FO-300-36)', 'icon' => 'bi-person-lines-fill', 'route' => 'company-settings.index',
+            'link_label' => 'Datos de la empresa', 'rules' => [
+                ['label' => 'Registran y envían a verificación', 'lines' => $this->holders('customers-update'),
+                    'hint' => 'Permiso Editar de Clientes; abrir la actualización anual exige además Crear.'],
+                ['label' => 'Verifican', 'lines' => $this->customerVerifierNames(),
+                    'hint' => $positions === [] ? 'Permiso Procesar de Clientes, sin restricción de cargo.'
+                        : 'Permiso Procesar de Clientes y uno de los cargos: '.implode(', ', $this->positionNames($positions)).'.'],
+                ['label' => 'Aprueban clientes no asociados ni PEP', 'lines' => Process::named($commercial)?->approverNames() ?? [],
+                    'hint' => "Director del proceso {$commercial} y sus reemplazos vigentes con todas las funciones."],
+                ['label' => 'Aprueban clientes PEP y asociados', 'lines' => Process::named(Process::GENERAL_MANAGEMENT)?->approverNames() ?? [],
+                    'hint' => 'Gerencia, previa verificación del oficial de cumplimiento; en los asociados firma por el Consejo de Administración con el número y la fecha del acta.'],
+                ['label' => 'Firma de Gerencia (PEP y asociados)', 'lines' => [$this->company->customerManagementApprovalMode()->label()],
+                    'hint' => 'En físico, quien procesa clientes registra la firma en papel y con eso el formato queda aprobado.'],
+            ]];
+    }
+
+    /**
+     * Usuarios activos que hoy pueden verificar clientes (permiso Procesar de Clientes y cargo verificador).
+     *
+     * @return list<string>
+     */
+    private function customerVerifierNames(): array
+    {
+        $positions = $this->company->customerVerifierPositions();
+
+        return User::query()->permission('customers-process')->where('status', UserStatus::Active)
+            ->when($positions !== [], fn ($query) => $query->whereHas('employee', fn ($employee) => $employee->whereIn('position_id', $positions)))
+            ->orderBy('name')->get()
+            ->map(fn (User $user): string => $user->fullName())->pipe(self::strings(...));
     }
 
     /** @return array{key: string, title: string, icon: string, route: string, link_label: string, rules: list<array{label: string, lines: list<string>, hint?: string}>} */

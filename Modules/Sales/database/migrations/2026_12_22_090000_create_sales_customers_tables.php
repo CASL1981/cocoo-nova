@@ -133,6 +133,32 @@ return new class extends Migration
             $table->boolean('accepts_value_transfer')->default(false)->comment('Autoriza el reporte al Registro de Transferencias de Valor del Sector Salud (Resolución 2881 de 2018).');
             $table->boolean('accepts_credit_bureau')->default(false)->comment('Autoriza consultar y reportar a centrales de riesgo (jurídica).');
 
+            // Verificación de la información / aprobación de la vinculación (espacio de firmas del formato).
+            $table->foreignId('submitted_by')->nullable()->comment('Usuario que envió el formato a verificación.')->constrained('users')->nullOnDelete();
+            $table->timestamp('submitted_at')->nullable()->comment('Fecha de envío a verificación.');
+            $table->string('submitted_position', 150)->nullable()->comment('Cargo de quien envió a verificación, al momento de firmar.');
+            $table->foreignId('verified_by')->nullable()->comment('Responsable de la verificación de la información.')->constrained('users')->nullOnDelete();
+            $table->timestamp('verified_at')->nullable()->comment('Fecha de la verificación.');
+            $table->string('verified_position', 150)->nullable()->comment('Cargo de quien verificó, al momento de firmar.');
+            $table->text('verification_observations')->nullable()->comment('Observaciones de la verificación.');
+            $table->date('restrictive_lists_checked_on')->nullable()->comment('Fecha de consulta en listas restrictivas (persona natural, o representante legal y accionistas).');
+            $table->foreignId('compliance_by')->nullable()->comment('Oficial de cumplimiento que verificó al cliente PEP o asociado.')->constrained('users')->nullOnDelete();
+            $table->timestamp('compliance_at')->nullable()->comment('Fecha de la verificación del oficial de cumplimiento.');
+            $table->string('compliance_position', 150)->nullable()->comment('Cargo del oficial de cumplimiento al momento de firmar.');
+            $table->text('compliance_observations')->nullable()->comment('Observaciones del oficial de cumplimiento.');
+            $table->string('approver', 20)->nullable()->comment('Quién aprueba, fijado al enviar: commercial (Dirección Comercial), management (Gerencia, PEP) o council (Consejo de Administración por acta, asociados).');
+            $table->foreignId('approved_by')->nullable()->comment('Usuario que aprobó en el sistema o registró la firma física de la aprobación.')->constrained('users')->nullOnDelete();
+            $table->timestamp('approved_at')->nullable()->comment('Fecha en que quedó aprobada.');
+            $table->string('approved_position', 150)->nullable()->comment('Cargo de quien aprobó o registró la aprobación, al momento de firmar.');
+            $table->boolean('approval_in_system')->nullable()->comment('La aprobación se firmó en el sistema (true) o se registró la firma física de Gerencia (false).');
+            $table->date('approval_signed_on')->nullable()->comment('Fecha de la firma de aprobación (en el sistema o en papel).');
+            $table->text('approval_observations')->nullable()->comment('Observaciones de la aprobación.');
+            $table->string('council_minutes_number', 30)->nullable()->comment('Número del acta del Consejo de Administración que aprobó al cliente asociado.');
+            $table->date('council_minutes_date')->nullable()->comment('Fecha del acta del Consejo de Administración.');
+            $table->foreignId('rejected_by')->nullable()->comment('Usuario que rechazó el formato.')->constrained('users')->nullOnDelete();
+            $table->timestamp('rejected_at')->nullable()->comment('Fecha del rechazo.');
+            $table->text('rejection_reason')->nullable()->comment('Motivo del rechazo (se conserva al corregir).');
+
             $table->auditColumns();
             $table->unique(['customer_id', 'number'], 'sales_customer_versions_number_unique');
         });

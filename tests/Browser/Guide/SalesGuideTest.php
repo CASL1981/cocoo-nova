@@ -6,7 +6,12 @@
 
 use App\Models\EconomicActivity;
 use App\Models\GeographicLocation;
+use App\Models\Process;
+use App\Models\User;
+use App\Settings\CompanySettings;
 use Database\Seeders\CharacteristicOptionSeeder;
+use Database\Seeders\ProcessSeeder;
+use Modules\Sales\App\Actions\CustomerWorkflow;
 use Modules\Sales\App\Actions\ManageCustomerVersionLines;
 use Modules\Sales\App\Actions\SaveCustomerVersion;
 use Modules\Sales\App\Models\Customer;
@@ -91,4 +96,68 @@ it('genera las capturas de clientes', function (): void {
         ['#customer-pep-relatives .document-lines-title', '3'],
         ['#customer-documents .document-lines-title', '4'],
     ], '#page_layout');
+});
+
+it('genera las capturas de la verificación y aprobación de clientes', function (): void {
+    $admin = actingAsAdmin();
+    $admin->update(['name' => 'Laura', 'lastname' => 'Méndez Ríos', 'email' => 'laura.mendez@empresa.test']);
+    $this->actingAs($admin);
+    $this->seed([CharacteristicOptionSeeder::class, ProcessSeeder::class]);
+    Process::where('name', Process::GENERAL_MANAGEMENT)->update(['director_id' => $admin->id]);
+    $commercialDirector = User::factory()->create(['name' => 'Ricardo', 'lastname' => 'Torres Ficticio']);
+    Process::where('name', 'Comercial')->update(['director_id' => $commercialDirector->id]);
+    $settings = app(CompanySettings::class);
+    $settings->customer_pep_management_approval = 'system';
+    $settings->compliance_officer_id = $admin->id;
+    $settings->save();
+
+    $colombia = GeographicLocation::factory()->create(['code' => 'CO', 'name' => 'Colombia']);
+    $department = GeographicLocation::factory()->department($colombia)->create(['code' => '23', 'name' => 'Córdoba']);
+    $city = GeographicLocation::factory()->city($department)->create(['code' => '23001', 'name' => 'Montería']);
+    $activity = EconomicActivity::create(['code' => '4773', 'description' => 'Comercio al por menor de productos farmacéuticos']);
+    $save = app(SaveCustomerVersion::class);
+    $workflow = app(CustomerWorkflow::class);
+
+    $base = ['person_type' => 'legal', 'document_type' => 'NIT', 'email' => 'compras@ejemplo.test', 'phone' => '3005550101',
+        'address' => 'Calle 10 # 5-20', 'department_id' => $department->id, 'municipality_id' => $city->id, 'country_id' => $colombia->id,
+        'economic_activity_id' => $activity->id, 'tax_regime' => 'Responsable de IVA', 'company_type' => 'Privada',
+        'legal_representative_name' => 'Andrés Salgado Ruiz', 'legal_representative_document_type' => 'CC', 'legal_representative_identification' => '10777888',
+        'monthly_income' => 80000000, 'total_assets' => 900000000, 'total_liabilities' => 300000000, 'total_equity' => 600000000,
+        'accepts_truthfulness' => true, 'accepts_data_processing' => true, 'accepts_information_received' => true, 'accepts_funds_origin' => true];
+    $internal = ['is_associate' => false, 'linked_by' => 'seller', 'linker_name' => 'Jorge Vendedor Ficticio', 'price_list' => 'Lista general',
+        'channel' => 'commercial', 'commercial_segment' => 'Ambulatorio'];
+
+    // Cliente no asociado enviado a verificación.
+    $pending = $save->execute([...$base, 'identification' => '901222333', 'name' => 'DROGUERÍA EL EJEMPLO SAS'], [], $internal);
+    $workflow->submit($pending, $admin);
+
+    $page = visit('/sales/customers/'.$pending->customer_id)->resize(1920, 1400);
+    $page->wait(2);
+    $page->script("document.querySelector('#customer-review').scrollIntoView({ block: 'start' })");
+    $page->wait(1);
+
+    guideShot($page, 'sales-customers/05-review', [
+        ['#customer-approval-line', '1'],
+        ['#customer-restrictive-lists-checked-on', '2'],
+        ['#customer-verify', '3'],
+        ['#customer-reject', '4'],
+    ], '#customer-review');
+
+    // Asociado verificado por Compras y por el oficial de cumplimiento: espera el acta del Consejo.
+    $associate = $save->execute([...$base, 'identification' => '900444555', 'name' => 'IPS ASOCIADA DE PRUEBA SAS'], [],
+        [...$internal, 'is_associate' => true, 'linked_by' => 'company', 'linker_name' => null, 'price_list' => 'Lista asociados', 'channel' => 'institutional']);
+    $workflow->submit($associate, $admin);
+    $workflow->verify($associate, $admin, 'RUT y cámara de comercio al día.', now()->toDateString());
+    $workflow->certifyCompliance($associate, $admin, 'Asociado sin reportes en listas restrictivas.');
+
+    $page = visit('/sales/customers/'.$associate->customer_id)->resize(1920, 1400);
+    $page->wait(2);
+    $page->script("document.querySelector('#customer-review').scrollIntoView({ block: 'start' })");
+    $page->wait(1);
+
+    guideShot($page, 'sales-customers/06-council', [
+        ['#customer-approval-line', '1'],
+        ['#customer-minutes-number', '2'],
+        ['#customer-approve', '3'],
+    ], '#customer-review');
 });

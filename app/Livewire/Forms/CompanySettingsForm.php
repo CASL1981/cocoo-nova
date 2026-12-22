@@ -81,6 +81,12 @@ final class CompanySettingsForm extends Form
     /** @var list<string> Cargos que verifican proveedores comerciales (vacío = cualquiera con permiso). */
     public array $commercial_verifier_positions = [];
 
+    // Cómo aprueba la Gerencia a los clientes PEP y asociados (ManagementApprovalMode). Defecto 'physical'.
+    public string $customer_pep_management_approval = 'physical';
+
+    /** @var list<string> Cargos que verifican el formato de clientes (vacío = cualquiera con permiso). */
+    public array $customer_verifier_positions = [];
+
     /**
      * Carga la configuración guardada. El SMMLV (mapa año => valor) se convierte en filas
      * ordenadas del año más reciente al más antiguo: ['2024' => 1300000, '2025' => 1423500]
@@ -110,6 +116,8 @@ final class CompanySettingsForm extends Form
             'purchase_delivery_time' => $settings->purchase_delivery_time,
             'administrative_verifier_positions' => array_map('strval', $settings->verifierPositions(ProviderScope::Administrative)),
             'commercial_verifier_positions' => array_map('strval', $settings->verifierPositions(ProviderScope::Commercial)),
+            'customer_pep_management_approval' => $settings->customerManagementApprovalMode()->value,
+            'customer_verifier_positions' => array_map('strval', $settings->customerVerifierPositions()),
         ]);
 
         $wages = $settings->minimum_wages;
@@ -177,6 +185,9 @@ final class CompanySettingsForm extends Form
             'administrative_verifier_positions.*' => ['integer', $this->positionRule()],
             'commercial_verifier_positions' => ['array'],
             'commercial_verifier_positions.*' => ['integer', $this->positionRule()],
+            'customer_pep_management_approval' => ['required', Rule::enum(ManagementApprovalMode::class)],
+            'customer_verifier_positions' => ['array'],
+            'customer_verifier_positions.*' => ['integer', $this->positionRule()],
         ];
     }
 
@@ -204,6 +215,7 @@ final class CompanySettingsForm extends Form
             'provider_invitation_without_approved_form' => 'enlace sin FO-300-01 aprobado',
             'purchase_delivery_place' => 'sitio de entrega', 'purchase_delivery_time' => 'tiempo de entrega',
             'administrative_verifier_positions.*' => 'cargo verificador', 'commercial_verifier_positions.*' => 'cargo verificador',
+            'customer_pep_management_approval' => 'aprobación de Gerencia de clientes', 'customer_verifier_positions.*' => 'cargo verificador',
         ];
     }
 
@@ -233,6 +245,7 @@ final class CompanySettingsForm extends Form
             ProviderScope::Commercial->value => array_values(array_unique(array_map('intval', $this->commercial_verifier_positions))),
         ];
         unset($data['administrative_verifier_positions'], $data['commercial_verifier_positions']);
+        $data['customer_verifier_positions'] = array_values(array_unique(array_map('intval', $this->customer_verifier_positions)));
 
         return $data;
     }

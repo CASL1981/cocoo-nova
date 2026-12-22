@@ -56,6 +56,14 @@ return new class extends SettingsMigration
         // diligencien su primer formato (vinculación); false = solo para actualizar un formato aprobado.
         $this->migrator->add('company.provider_invitation_without_approved_form', true);
 
+        // Revisión del formato de clientes FO-300-14 / FO-300-36 (2026-12-22): mismo interruptor de Gerencia que en
+        // proveedores, pero aquí Gerencia es quien APRUEBA a los PEP y, por el Consejo, a los asociados. 'physical' =
+        // se registra la firma en papel (con el acta en los asociados) y con ese registro el formato queda aprobado;
+        // 'system' = Gerencia aprueba con su contraseña. Cargos verificadores: vacío = cualquiera con customers-process
+        // (valores iniciales en CustomerVerifierSeeder: Auxiliar y Coordinador de Compras).
+        $this->migrator->add('company.customer_pep_management_approval', 'physical');
+        $this->migrator->add('company.customer_verifier_positions', []);
+
         // Calendario laboral: el sábado no es hábil (App\Support\BusinessDays). Se cambia en Festivos.
         // Ej.: con false, 2 hábiles después del viernes 20/11/2026 = martes 24/11/2026; con true = lunes 23/11/2026.
         $this->migrator->add('company.saturday_is_business_day', false);

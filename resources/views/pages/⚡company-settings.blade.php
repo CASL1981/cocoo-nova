@@ -70,6 +70,15 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             : HrCharacteristicOption::withTrashed()->whereKey($ids)->orderBy('name')->pluck('name')->join(', ');
     }
 
+    /** Cargos que verifican el formato de clientes, o el texto de "sin restricción". */
+    public function customerVerifierNames(): string
+    {
+        $ids = $this->settings->customerVerifierPositions();
+
+        return $ids === [] ? 'Cualquier cargo con el permiso de procesar clientes'
+            : HrCharacteristicOption::withTrashed()->whereKey($ids)->orderBy('name')->pluck('name')->join(', ');
+    }
+
     /** Configuración vigente (se vuelve a leer tras guardar con unset($this->settings)). */
     #[Computed]
     public function settings(): CompanySettings
@@ -265,6 +274,11 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
             $year = (int) now()->year;
             $wage = $this->settings->minimumWage($year);
         @endphp
+        <x-document.section title="Revisión del formato de clientes" icon="bi-person-check" id="company-customer-section">
+            <x-document.field label="Aprobación de Gerencia (PEP y asociados)" :value="$this->settings->customerManagementApprovalMode()->label()" />
+            <x-document.field label="Verifican clientes" :value="$this->customerVerifierNames()" />
+        </x-document.section>
+
         <x-document.section title="Órdenes de compra" icon="bi-truck" id="company-purchase-section">
             <x-document.field label="Sitio de entrega" :value="$this->settings->purchaseDeliveryPlace()" />
             <x-document.field label="Tiempo de entrega" :value="$this->settings->purchase_delivery_time" />
@@ -400,6 +414,28 @@ new #[Layout('layouts.app')] #[Title('Datos de la empresa')] class extends Compo
                     <x-forms.checkbox name="form.provider_invitation_without_approved_form" id="company-invitation-without-form"
                                       label="Enviar el enlace del FO-300-01 también a proveedores sin un formato aprobado"
                                       hint="Encendido, el proveedor diligencia y firma su primer formato (vinculación) desde el enlace. Apagado, el enlace solo sirve para actualizar un formato ya aprobado." />
+                </div>
+            </x-forms.section>
+
+            <x-forms.section title="Revisión del formato de clientes" icon="bi-person-check"
+                             description="FO-300-14 / FO-300-36. Aprueba la Dirección Comercial; los PEP la Gerencia y los asociados el Consejo de Administración por acta (firma la Gerencia).">
+                <div class="col-md-6">
+                    <x-forms.select name="form.customer_pep_management_approval" id="company-customer-management-approval" label="Aprobación de Gerencia (PEP y asociados)" required
+                                    :options="\App\Enums\ManagementApprovalMode::options()"
+                                    hint="En físico, quien procesa clientes registra la firma en papel (y el acta en los asociados) y con eso el formato queda aprobado." />
+                </div>
+                <div class="col-md-6" wire:key="verifiers-customer">
+                    <label class="form-label">Cargos que verifican clientes</label>
+                    <div id="company-verifiers-customer" class="border rounded p-2 overflow-auto" style="max-height: 14rem;">
+                        @foreach ($this->positions as $positionId => $positionName)
+                            <div class="form-check" wire:key="verifier-customer-{{ $positionId }}">
+                                <input id="verifier-customer-{{ $positionId }}" type="checkbox" class="form-check-input"
+                                       value="{{ $positionId }}" wire:model="form.customer_verifier_positions">
+                                <label for="verifier-customer-{{ $positionId }}" class="form-check-label">{{ $positionName }}</label>
+                            </div>
+                        @endforeach
+                    </div>
+                    @error('form.customer_verifier_positions.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                 </div>
             </x-forms.section>
         </div>

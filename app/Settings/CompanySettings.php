@@ -91,6 +91,19 @@ final class CompanySettings extends Settings
     // sirve para actualizar un formato aprobado (vigente, vencido o histórico). Lo usa Provider::canReceiveFormLink().
     public bool $provider_invitation_without_approved_form;
 
+    // Cómo aprueba la Gerencia a los clientes PEP y, en nombre del Consejo de Administración, a los asociados:
+    // physical (se registra la firma en papel y con eso queda aprobado) o system (aprueba con su contraseña).
+    // Defecto: 'physical'. Lo lee customerManagementApprovalMode().
+    public string $customer_pep_management_approval;
+
+    /**
+     * Cargos (ids de Talento Humano → Cargos) que verifican el formato de clientes; vacío = cualquier cargo con el
+     * permiso customers-process. Defecto: [] (CustomerVerifierSeeder carga Auxiliar y Coordinador de Compras).
+     *
+     * @var list<int>
+     */
+    public array $customer_verifier_positions;
+
     // Sitio de entrega por defecto de las órdenes de compra; null (defecto) = dirección y ciudad de la empresa.
     public ?string $purchase_delivery_place;
 
@@ -154,6 +167,22 @@ final class CompanySettings extends Settings
     public function verifierPositions(ProviderScope $scope): array
     {
         return array_map('intval', $this->provider_verifier_positions[$scope->value] ?? []);
+    }
+
+    /** Modo de aprobación de Gerencia para clientes; un valor guardado desconocido se trata como Physical. */
+    public function customerManagementApprovalMode(): ManagementApprovalMode
+    {
+        return ManagementApprovalMode::tryFrom($this->customer_pep_management_approval) ?? ManagementApprovalMode::Physical;
+    }
+
+    /**
+     * Cargos que verifican el formato de clientes; vacío = sin restricción por cargo.
+     *
+     * @return list<int>
+     */
+    public function customerVerifierPositions(): array
+    {
+        return array_map('intval', $this->customer_verifier_positions);
     }
 
     /** URL pública del logo (/storage/{ruta}, requiere storage:link), o null si no hay logo cargado. */

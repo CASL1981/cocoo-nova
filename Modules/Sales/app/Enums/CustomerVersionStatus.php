@@ -10,8 +10,7 @@ use App\Enums\Concerns\HasLabelOptions;
  * Estado de una versión (vinculación o actualización) del formato de clientes FO-300-14 / FO-300-36.
  *
  * Borrador → En verificación → (Cumplimiento si es PEP o asociado) → En aprobación → Aprobada; cualquier
- * revisión puede rechazarla y "Devolver" la regresa a Borrador. El flujo de revisión llega en la fase 2;
- * hoy solo existe el Borrador, único estado editable.
+ * revisión puede rechazarla y "Devolver" la regresa a Borrador (CustomerWorkflow). Solo el Borrador se edita.
  */
 enum CustomerVersionStatus: string
 {
@@ -48,6 +47,12 @@ enum CustomerVersionStatus: string
             self::Approved => 'bg-success',
             self::Rejected => 'bg-danger',
         };
+    }
+
+    /** Etapas de revisión: en ellas se rechaza o se devuelve a Borrador. */
+    public function isUnderReview(): bool
+    {
+        return in_array($this, [self::Verification, self::Compliance, self::Approval], true);
     }
 
     /**

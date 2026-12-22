@@ -1,9 +1,14 @@
 <?php
 
 use App\Livewire\Concerns\Notifies;
+use App\Livewire\Concerns\SignsElectronically;
+use App\Models\User;
+use App\Settings\CompanySettings;
 use App\Models\CharacteristicOption;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -13,14 +18,18 @@ use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Modules\Sales\App\Actions\CustomerWorkflow;
 use Modules\Sales\App\Actions\ManageCustomerVersionLines;
+use Modules\Sales\App\Enums\CustomerApprover;
 use Modules\Sales\App\Livewire\Forms\CustomerDocumentForm;
 use Modules\Sales\App\Livewire\Forms\CustomerPepRelativeForm;
 use Modules\Sales\App\Livewire\Forms\CustomerShareholderForm;
 use Modules\Sales\App\Models\Customer;
 use Modules\Sales\App\Models\CustomerDocument;
 use Modules\Sales\App\Models\CustomerVersion;
+use Modules\Sales\App\Support\CustomerApprovalRules;
 use Modules\Sales\App\Support\CustomerDeclarations;
+use Modules\Sales\App\Support\CustomerVersionPdf;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -28,10 +37,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * de su versión de trabajo (la abierta o, si no hay, la vigente), con sus líneas: accionistas (jurídica), grupo
  * familiar PEP y anexos. Las líneas solo se modifican en Borrador y con permiso de editar (CustomerPolicy::update).
  * La información financiera y PEP solo se muestra con customers-process (viewSensitive).
+ *
+ * Flujo del formato (CustomerWorkflow, autorizado por CustomerPolicy): enviar, verificar, cumplimiento y aprobar se
+ * firman con contraseña (SignsElectronically); la firma física de Gerencia, rechazar, devolver, corregir y abrir la
+ * actualización anual no. El historial lista todas las versiones con su PDF.
  */
 new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
 {
-    use Notifies, WithFileUploads;
+    use Notifies, SignsElectronically, WithFileUploads;
 
     #[Locked]
     public int $customerId;
@@ -42,6 +55,22 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
 
     public CustomerDocumentForm $documentForm;
 
+    /** Observaciones de la firma; obligatorias al rechazar. */
+    public string $reviewNotes = '';
+
+    /** Fecha de consulta en listas restrictivas (obligatoria al verificar). */
+    public ?string $restrictiveListsCheckedOn = null;
+
+    /** Acta del Consejo de Administración (aprobación de un asociado). */
+    public string $minutesNumber = '';
+
+    public ?string $minutesDate = null;
+
+    /** Registro de la firma física de Gerencia. */
+    public bool $showPhysicalApproval = false;
+
+    public ?string $approvalSignedOn = null;
+
     public function mount(int $customer): void
     {
         $this->customerId = Customer::withTrashed()->findOrFail($customer)->id;
@@ -51,7 +80,7 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
     #[Computed]
     public function customer(): Customer
     {
-        return Customer::withTrashed()->with(['municipality.parent', 'openVersion', 'legacyUpdates'])->findOrFail($this->customerId);
+        return Customer::withTrashed()->with(['municipality.parent', 'openVersion', 'latestVersion', 'legacyUpdates'])->findOrFail($this->customerId);
     }
 
     /** Versión que se muestra: la abierta (Borrador o en revisión) o, si no hay, la vigente. */
@@ -59,12 +88,55 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
     public function version(): ?CustomerVersion
     {
         $customer = $this->customer;
-        $id = $customer->openVersion?->id ?? $customer->current_version_id;
+        $id = $customer->openVersion?->id ?? $customer->current_version_id ?? $customer->versions()->max('id');
 
         return $id === null ? null : CustomerVersion::query()->with([
             'contacts', 'shareholders', 'pepRelatives', 'documents.uploader', 'municipality', 'department', 'country', 'nationality',
-            'birthDepartment', 'birthMunicipality', 'foreignAccountCountry', 'economicActivity',
+            'birthDepartment', 'birthMunicipality', 'foreignAccountCountry', 'economicActivity', 'signatures',
+            'submitter:id,name,lastname', 'verifier:id,name,lastname', 'complianceOfficer:id,name,lastname',
+            'approverUser:id,name,lastname', 'rejecter:id,name,lastname',
         ])->find($id);
+    }
+
+    /**
+     * Historial de versiones del cliente (de la más reciente a la más antigua), para descargar su PDF.
+     *
+     * @return Collection<int, CustomerVersion>
+     */
+    #[Computed]
+    public function versions(): Collection
+    {
+        return CustomerVersion::query()->where('customer_id', $this->customerId)->orderByDesc('number')
+            ->get(['id', 'customer_id', 'number', 'person_type', 'request_type', 'status', 'created_at', 'approved_at'])->toBase();
+    }
+
+    /**
+     * Quién aprueba el formato en trámite o vigente y quiénes pueden firmar hoy; physical = Gerencia firma en papel.
+     *
+     * @return array{label: string, approver: CustomerApprover, names: list<string>, physical: bool}|null
+     */
+    #[Computed]
+    public function approval(): ?array
+    {
+        $version = $this->version;
+
+        if ($version === null) {
+            return null;
+        }
+
+        $rules = app(CustomerApprovalRules::class);
+        $approver = $rules->approverFor($version);
+
+        return ['label' => $approver->label(), 'approver' => $approver, 'names' => $rules->approverNames($version), 'physical' => $rules->approvalIsPhysical($version)];
+    }
+
+    /** Oficial de cumplimiento y suplente configurados (para informar a quién le corresponde), o null. */
+    #[Computed]
+    public function complianceOfficerName(): ?string
+    {
+        $ids = app(CompanySettings::class)->complianceOfficerIds();
+
+        return User::query()->whereKey($ids)->get(['id', 'name', 'lastname'])->map(fn (User $user) => $user->fullName())->join(' o su suplente ') ?: null;
     }
 
     /** Se pueden modificar las líneas: Borrador y permiso de editar el cliente. */
@@ -83,7 +155,192 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
     #[On('customer-saved')]
     public function refreshCustomer(): void
     {
-        unset($this->customer, $this->version, $this->editing);
+        $this->refreshAll();
+    }
+
+    // ── Flujo del formato ────────────────────────────────────────────────────────
+
+    /**
+     * Pasos que se firman con contraseña (lista blanca de openSignature).
+     *
+     * @return array<string, array{label: string, warning?: string}>
+     */
+    protected function signatureActions(): array
+    {
+        return [
+            'submit' => ['label' => 'Envío a verificación', 'warning' => 'El borrador no podrá editarse mientras esté en revisión.'],
+            'verify' => ['label' => 'Verificación de la información'],
+            'certifyCompliance' => ['label' => 'Verificación del oficial de cumplimiento'],
+            'approve' => ['label' => 'Aprobación de la vinculación del cliente', 'warning' => 'El formato quedará vigente por 12 meses.'],
+        ];
+    }
+
+    /** Abre la actualización anual (o el primer formato de un cliente de la carga inicial). */
+    public function startUpdate(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('startUpdate', $this->customer);
+        $this->runWorkflow(fn () => $workflow->startUpdate($this->customer), 'Formato abierto en Borrador');
+    }
+
+    /** Reabre en Borrador el formato rechazado para corregirlo y volver a enviarlo. */
+    public function correctRejected(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('correctRejected', $this->customer);
+        $version = $this->customer->latestVersion ?? throw ValidationException::withMessages(['version' => 'El cliente no tiene formatos.']);
+        $this->runWorkflow(fn () => $workflow->correctRejected($version), 'Formato reabierto en Borrador para corregirlo');
+    }
+
+    public function submit(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('submit', $this->customer);
+        $this->ensureSignatureConfirmed();
+        $this->runWorkflow(fn () => $workflow->submit($this->openVersion(), $this->actor()), 'Formato enviado a verificación');
+    }
+
+    /** Valida la fecha de listas restrictivas antes de pedir la contraseña. */
+    public function startVerification(): void
+    {
+        Gate::authorize('verify', $this->customer);
+        $this->resetErrorBag('restrictiveListsCheckedOn');
+        CustomerWorkflow::restrictiveListsDate($this->restrictiveListsCheckedOn);
+        $this->openSignature('verify');
+    }
+
+    public function verify(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('verify', $this->customer);
+        $this->ensureSignatureConfirmed();
+        $this->runWorkflow(fn () => $workflow->verify($this->openVersion(), $this->actor(), $this->notes(), $this->restrictiveListsCheckedOn), 'Información verificada');
+    }
+
+    public function certifyCompliance(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('certifyCompliance', $this->customer);
+        $this->ensureSignatureConfirmed();
+        $this->runWorkflow(fn () => $workflow->certifyCompliance($this->openVersion(), $this->actor(), $this->notes()), 'Verificación de cumplimiento registrada');
+    }
+
+    /** Valida el acta (asociado) antes de pedir la contraseña de la aprobación. */
+    public function startApproval(): void
+    {
+        Gate::authorize('approve', $this->customer);
+        $this->validateMinutes();
+        $this->openSignature('approve');
+    }
+
+    public function approve(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('approve', $this->customer);
+        $this->ensureSignatureConfirmed();
+        $this->runWorkflow(fn () => $workflow->approve($this->openVersion(), $this->actor(), $this->notes(), $this->minutes()), 'Formato aprobado');
+    }
+
+    public function openPhysicalApproval(): void
+    {
+        Gate::authorize('registerPhysicalApproval', $this->customer);
+        $this->resetValidation(['approvalSignedOn', 'minutesNumber', 'minutesDate']);
+        $this->approvalSignedOn = today()->toDateString();
+        $this->showPhysicalApproval = true;
+    }
+
+    /** Registra la firma en papel de Gerencia (y el acta en un asociado): el formato queda aprobado. */
+    public function registerPhysicalApproval(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('registerPhysicalApproval', $this->customer);
+        $this->validateMinutes();
+        $this->runWorkflow(function () use ($workflow): void {
+            $workflow->registerPhysicalApproval($this->openVersion(), $this->actor(), $this->approvalSignedOn, $this->notes(), $this->minutes());
+            $this->showPhysicalApproval = false;
+        }, 'Aprobación de Gerencia registrada');
+    }
+
+    /** Rechaza el formato en revisión; el motivo es obligatorio (5 a 2000 caracteres). */
+    public function reject(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('reject', $this->customer);
+        $this->validate(['reviewNotes' => ['required', 'string', 'min:5', 'max:2000']], [], ['reviewNotes' => 'motivo del rechazo']);
+        $this->runWorkflow(fn () => $workflow->reject($this->openVersion(), $this->actor(), trim($this->reviewNotes)), 'Formato rechazado');
+    }
+
+    public function returnToDraft(CustomerWorkflow $workflow): void
+    {
+        Gate::authorize('returnToDraft', $this->customer);
+        $this->runWorkflow(fn () => $workflow->returnToDraft($this->openVersion()), 'Formato devuelto a Borrador');
+    }
+
+    /** PDF de una versión del cliente; la información financiera y PEP solo para quien puede verla. */
+    public function downloadPdf(int $versionId): StreamedResponse
+    {
+        Gate::authorize('view', $this->customer);
+        $version = CustomerVersion::query()->where('customer_id', $this->customerId)->with(CustomerVersionPdf::RELATIONS)->findOrFail($versionId);
+        $content = CustomerVersionPdf::render($version, $this->canViewSensitive);
+
+        return response()->streamDownload(fn () => print ($content), $version->pdfFileName());
+    }
+
+    /** El acta solo se exige cuando aprueba el Consejo (cliente asociado). */
+    private function validateMinutes(): void
+    {
+        if (($this->approval['approver'] ?? null) === CustomerApprover::Council) {
+            $this->validate(
+                ['minutesNumber' => ['required', 'string', 'max:30'], 'minutesDate' => ['required', 'date', 'before_or_equal:today']],
+                [], ['minutesNumber' => 'número del acta', 'minutesDate' => 'fecha del acta'],
+            );
+        }
+    }
+
+    /** @return array{number: string, date: string|null} */
+    private function minutes(): array
+    {
+        return ['number' => $this->minutesNumber, 'date' => $this->minutesDate];
+    }
+
+    private function openVersion(): CustomerVersion
+    {
+        return Customer::query()->with('openVersion')->findOrFail($this->customerId)->openVersion
+            ?? throw ValidationException::withMessages(['version' => 'El cliente no tiene un formato en trámite.']);
+    }
+
+    /** Observaciones sin espacios alrededor, recortadas a 2000 caracteres; vacías = null. */
+    private function notes(): ?string
+    {
+        $notes = trim($this->reviewNotes);
+
+        return $notes === '' ? null : mb_substr($notes, 0, 2000);
+    }
+
+    /** Ejecuta un paso del flujo: errores de negocio como aviso; otros se registran en el log con un mensaje genérico. */
+    private function runWorkflow(\Closure $step, string $success): void
+    {
+        try {
+            $step();
+        } catch (ValidationException $exception) {
+            $this->toastError(collect($exception->errors())->flatten()->first());
+
+            return;
+        } catch (\Throwable $e) {
+            Log::error('customers.workflow_failed', ['customer' => $this->customerId, 'error' => $e->getMessage()]);
+            $this->toastError('No se pudo completar la acción. Inténtalo de nuevo.');
+
+            return;
+        }
+
+        $this->reset('reviewNotes', 'restrictiveListsCheckedOn', 'minutesNumber', 'minutesDate', 'approvalSignedOn');
+        $this->refreshAll();
+        $this->toastSuccess($success);
+    }
+
+    private function refreshAll(): void
+    {
+        unset($this->customer, $this->version, $this->versions, $this->editing, $this->approval);
+    }
+
+    private function actor(): User
+    {
+        $user = Auth::user();
+        abort_unless($user instanceof User, 403);
+
+        return $user;
     }
 
     /** Al dejar de ser NIT se descarta el representante legal del accionista. */
@@ -221,6 +478,26 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
                        :status="$customer->trashed() ? 'Eliminado' : $customer->status->label()"
                        :status-class="$customer->trashed() ? 'bg-danger' : $customer->status->badgeClass()" :back="route('customers.index')">
         <x-slot:actions>
+            @if ($version)
+                <x-tooltip text="Descargar PDF del formato">
+                    <button type="button" wire:click="downloadPdf({{ $version->id }})" class="btn btn-sm btn-outline-secondary" id="customer-show-pdf" aria-label="Descargar PDF">
+                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF
+                    </button>
+                </x-tooltip>
+            @endif
+            @can('correctRejected', $customer)
+                <button type="button" class="btn btn-sm btn-primary" id="customer-show-correct"
+                        x-on:click="confirmAction({ title: 'Corregir formato', text: 'El formato rechazado vuelve a Borrador para corregirlo y enviarlo de nuevo.' }).then(() => $wire.correctRejected()).catch(() => {})">
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Corregir formato
+                </button>
+            @endcan
+            @can('startUpdate', $customer)
+                @php $startLabel = $customer->hasApprovedForm() ? 'Actualización anual' : 'Diligenciar formato'; @endphp
+                <button type="button" class="btn btn-sm btn-primary" id="customer-show-start-update"
+                        x-on:click="confirmAction({ title: @js($startLabel), text: @js($version ? 'Se creará una nueva versión en Borrador copiada de la última, sin la información financiera del año anterior.' : 'Se abrirá el formato en Borrador con los datos básicos del cliente.') }).then(() => $wire.startUpdate()).catch(() => {})">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i> {{ $startLabel }}
+                </button>
+            @endcan
             @if ($editing)
                 <button type="button" class="btn btn-sm btn-outline-primary" id="customer-show-edit"
                         wire:click="$dispatch('open-customer-edit', { customerId: {{ $customer->id }} })">
@@ -361,6 +638,196 @@ new #[Layout('layouts.app')] #[Title('Cliente')] class extends Component
             ])
         </div>
     @endif
+
+    @if ($version)
+        @php
+            $approval = $this->approval;
+            $signature = fn ($at, $user, $position) => collect([$at?->format('d/m/Y'), $user?->fullName(), $position])->filter()->join(' · ');
+            $can = fn (string $ability) => auth()->user()->can($ability, $customer);
+            $canAct = collect(['submit', 'verify', 'certifyCompliance', 'approve', 'registerPhysicalApproval', 'reject', 'returnToDraft'])->contains($can);
+        @endphp
+        <div class="card mt-3" id="customer-review">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-pen" aria-hidden="true"></i> Verificación y aprobación</h5></div>
+            <div class="card-body">
+                <div class="row g-3">
+                    <div class="col-lg-7">
+                        <ul class="list-group">
+                            <li class="list-group-item">
+                                <strong>Enviado a verificación:</strong>
+                                {{ $version->submitted_at ? $signature($version->submitted_at, $version->submitter, $version->submitted_position) : 'Pendiente' }}
+                                @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(\App\Enums\SignatureStep::Submit)])
+                            </li>
+                            <li class="list-group-item">
+                                <strong>Verificación:</strong>
+                                {{ $version->verified_at ? $signature($version->verified_at, $version->verifier, $version->verified_position) : ($version->status === \Modules\Sales\App\Enums\CustomerVersionStatus::Approved ? 'Sin registro en el sistema (sistema anterior)' : 'Pendiente') }}
+                                @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(\App\Enums\SignatureStep::Verify)])
+                                @if ($version->restrictive_lists_checked_on)
+                                    <div class="small" id="customer-restrictive-lists">Consulta en listas restrictivas: {{ $version->restrictive_lists_checked_on->format('d/m/Y') }}</div>
+                                @endif
+                                @if ($version->verification_observations)<div class="small text-body-secondary">{{ $version->verification_observations }}</div>@endif
+                            </li>
+                            @if ($version->is_pep)
+                                <li class="list-group-item">
+                                    <strong>Oficial de cumplimiento:</strong>
+                                    {{ $version->compliance_at ? $signature($version->compliance_at, $version->complianceOfficer, $version->compliance_position) : 'Pendiente ('.($this->complianceOfficerName ?? 'sin configurar en Datos de la empresa').')' }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(\App\Enums\SignatureStep::Compliance)])
+                                    @if ($version->compliance_observations)<div class="small text-body-secondary">{{ $version->compliance_observations }}</div>@endif
+                                </li>
+                            @endif
+                            <li @class(['list-group-item', 'list-group-item-warning' => ! $version->isApprovalRegistered() && ! $approval['physical'] && $approval['names'] === [] && $version->status->isUnderReview()]) id="customer-approval-line">
+                                <strong>Aprobación · {{ $approval['label'] }}:</strong>
+                                @if ($version->isApprovalRegistered())
+                                    {{ $signature($version->approval_signed_on, $version->approverUser, $version->approved_position) }}{{ $version->approval_in_system ? '' : ' (registró la firma física de Gerencia)' }}
+                                    @include('livewire.providers.partials.signature-code', ['electronic' => $version->signatureFor(\App\Enums\SignatureStep::CustomerApproval)])
+                                    @if ($version->council_minutes_number)
+                                        <div class="small" id="customer-council-minutes">Acta del Consejo de Administración N.º {{ $version->council_minutes_number }} del {{ $version->council_minutes_date?->format('d/m/Y') }}</div>
+                                    @endif
+                                    @if ($version->approval_observations)<div class="small text-body-secondary">{{ $version->approval_observations }}</div>@endif
+                                @elseif ($version->status === \Modules\Sales\App\Enums\CustomerVersionStatus::Approved)
+                                    Sin registro en el sistema (sistema anterior)
+                                @elseif ($approval['physical'])
+                                    pendiente · Gerencia firma en papel y quien procesa clientes registra la firma{{ $approval['approver'] === CustomerApprover::Council ? ' con el número y la fecha del acta' : '' }}.
+                                @elseif ($approval['names'] === [])
+                                    pendiente
+                                    <div class="small"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                        El proceso que aprueba no tiene director ni reemplazo vigente. Asígnalo en Utilidades → Procesos.</div>
+                                @else
+                                    pendiente · {{ implode(', ', $approval['names']) }}
+                                @endif
+                            </li>
+                            @if ($version->rejected_at)
+                                <li @class(['list-group-item', 'list-group-item-danger' => $version->status === \Modules\Sales\App\Enums\CustomerVersionStatus::Rejected]) id="customer-rejection">
+                                    <strong>{{ $version->status === \Modules\Sales\App\Enums\CustomerVersionStatus::Rejected ? 'Rechazado' : 'Rechazo anterior' }}:</strong>
+                                    {{ $version->rejected_at->format('d/m/Y') }} · {{ $version->rejecter?->fullName() }}
+                                    <div class="small">{{ $version->rejection_reason }}</div>
+                                </li>
+                            @endif
+                        </ul>
+                    </div>
+
+                    <div class="col-lg-5">
+                        @if ($canAct)
+                            @if (! $version->isDraft())
+                                <x-forms.textarea name="reviewNotes" id="customer-review-notes" label="Observaciones" rows="3"
+                                                  hint="Obligatorias al rechazar; opcionales al firmar." />
+                            @endif
+                            @can('verify', $customer)
+                                <div class="mt-2">
+                                    <x-forms.input name="restrictiveListsCheckedOn" id="customer-restrictive-lists-checked-on" type="date"
+                                                   label="Fecha de consulta en listas restrictivas" required :max="now()->toDateString()"
+                                                   :hint="$version->isNatural() ? 'Consulta de la persona en listas restrictivas.' : 'Consulta del representante legal y los accionistas.'" />
+                                </div>
+                            @endcan
+                            @if ($approval['approver'] === CustomerApprover::Council && $can('approve'))
+                                <div class="row g-2 mt-1">
+                                    <div class="col-md-6"><x-forms.input name="minutesNumber" id="customer-minutes-number" label="Número del acta" required /></div>
+                                    <div class="col-md-6"><x-forms.input name="minutesDate" id="customer-minutes-date" type="date" label="Fecha del acta" required :max="now()->toDateString()" /></div>
+                                </div>
+                            @endif
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                @can('submit', $customer)
+                                    <button type="button" wire:click="openSignature('submit')" wire:loading.attr="disabled" class="btn btn-primary" id="customer-submit">
+                                        <i class="bi bi-send" aria-hidden="true"></i> Enviar a verificación
+                                    </button>
+                                @endcan
+                                @can('verify', $customer)
+                                    <button type="button" wire:click="startVerification" wire:loading.attr="disabled" class="btn btn-success" id="customer-verify">
+                                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Verificar
+                                    </button>
+                                @endcan
+                                @can('certifyCompliance', $customer)
+                                    <button type="button" wire:click="openSignature('certifyCompliance')" wire:loading.attr="disabled" class="btn btn-success" id="customer-compliance">
+                                        <i class="bi bi-shield-check" aria-hidden="true"></i> Verificación de cumplimiento
+                                    </button>
+                                @endcan
+                                @can('approve', $customer)
+                                    <button type="button" wire:click="startApproval" wire:loading.attr="disabled" class="btn btn-success" id="customer-approve">
+                                        <i class="bi bi-patch-check" aria-hidden="true"></i> Aprobar
+                                    </button>
+                                @endcan
+                                @can('registerPhysicalApproval', $customer)
+                                    <button type="button" wire:click="openPhysicalApproval" class="btn btn-outline-success" id="customer-physical-approval">
+                                        <i class="bi bi-pen" aria-hidden="true"></i> Registrar firma de Gerencia
+                                    </button>
+                                @endcan
+                                @can('reject', $customer)
+                                    <button type="button" class="btn btn-outline-danger" id="customer-reject"
+                                            x-on:click="confirmAction({ title: 'Rechazar formato', text: 'Escribe el motivo en Observaciones. Un cliente nuevo quedará Rechazado.' }).then(() => $wire.reject()).catch(() => {})">
+                                        <i class="bi bi-x-circle" aria-hidden="true"></i> Rechazar
+                                    </button>
+                                @endcan
+                                @can('returnToDraft', $customer)
+                                    <button type="button" class="btn btn-outline-secondary" id="customer-return"
+                                            x-on:click="confirmAction({ title: 'Devolver a Borrador', text: 'Se anularán las firmas de este formato.' }).then(() => $wire.returnToDraft()).catch(() => {})">
+                                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Devolver a Borrador
+                                    </button>
+                                @endcan
+                            </div>
+                        @else
+                            <p class="text-body-secondary small mb-0">
+                                {{ $version->status->isUnderReview() || $version->isDraft() ? 'No tienes acciones pendientes en esta etapa ('.$version->status->label().').' : 'La versión '.$version->number.' está '.mb_strtolower($version->status->label()).'.' }}
+                            </p>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if ($this->versions->count() > 1)
+        <div class="card mt-3" id="customer-versions">
+            <div class="card-header"><h5 class="mb-0"><i class="bi bi-clock-history" aria-hidden="true"></i> Historial del formato</h5></div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Versión</th><th>Año</th><th>Tipo</th><th>Estado</th><th>Aprobada</th><th class="text-end">PDF</th></tr></thead>
+                    <tbody>
+                        @foreach ($this->versions as $item)
+                            <tr wire:key="customer-version-{{ $item->id }}">
+                                <td>{{ $item->number }}</td>
+                                <td>{{ $item->created_at->year }}</td>
+                                <td>{{ $item->request_type->label() }}</td>
+                                <td><span class="badge {{ $item->status->badgeClass() }}">{{ $item->status->label() }}</span></td>
+                                <td>{{ $item->approved_at?->format('d/m/Y') }}</td>
+                                <td class="text-end">
+                                    <x-tooltip text="Descargar PDF de la versión {{ $item->number }}">
+                                        <button type="button" wire:click="downloadPdf({{ $item->id }})" class="btn btn-table-icon" aria-label="Descargar PDF de la versión {{ $item->number }}">
+                                            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                                        </button>
+                                    </x-tooltip>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
+    {{-- Firma electrónica con contraseña (SignsElectronically) --}}
+    <x-signature-modal :step="$this->signatureLabel()" :warning="$this->signatureWarning()"
+                       :document="$version?->signatureDescription()" :notes="$reviewNotes" />
+
+    {{-- Firma física de Gerencia (PEP o asociado, modo "en físico"): con este registro el formato queda aprobado. --}}
+    <x-modal wire-model="showPhysicalApproval" title="Registrar firma de Gerencia" subtitle="Aprobación en papel del formato del cliente" icon="bi-pen" size="md">
+        <div class="modal-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <x-forms.input name="approvalSignedOn" id="customer-approval-signed-on" label="Fecha de la firma" type="date" required :max="now()->toDateString()" />
+                </div>
+                @if (($this->approval['approver'] ?? null) === CustomerApprover::Council)
+                    <div class="col-md-6"><x-forms.input name="minutesNumber" id="customer-physical-minutes-number" label="Número del acta" required /></div>
+                    <div class="col-md-6"><x-forms.input name="minutesDate" id="customer-physical-minutes-date" type="date" label="Fecha del acta" required :max="now()->toDateString()" /></div>
+                @endif
+                <div class="col-12">
+                    <x-forms.textarea name="reviewNotes" id="customer-physical-notes" label="Observaciones" rows="3"
+                                      hint="Adjunta el formato firmado en la sección Anexos (tipo Formato de vinculación firmado)." />
+                </div>
+            </div>
+        </div>
+        <x-slot:footer>
+            <x-forms.modal-actions submit="registerPhysicalApproval" submit-label="Registrar aprobación" />
+        </x-slot:footer>
+    </x-modal>
 
     <livewire:sales::customers.customer-form-modal />
 </div>

@@ -13,6 +13,7 @@ La ficha muestra estas secciones:
 - **Órdenes de compra:** el sitio y el tiempo de entrega que traen por defecto las órdenes de compra (se pueden cambiar en cada orden). Si el sitio está vacío, se usa la dirección y ciudad de la empresa.
 - **Proveedores (FO-300-01)** (3): el SMMLV del año en curso y el tope calculado.
 - **Revisión del FO-300-01:** cómo aprueba la Gerencia a los PEP, qué cargos verifican cada tipo de proveedor y a quién se le puede enviar el enlace del proveedor.
+- **Revisión del formato de clientes:** cómo firma la Gerencia a los clientes PEP y asociados y qué cargos verifican a los clientes.
 
 El botón **Editar** (1) solo aparece si tu rol tiene el permiso **Editar** en Datos de la empresa.
 
@@ -48,6 +49,15 @@ Al final del formulario está la sección **Revisión del FO-300-01**:
 4. **Enviar el enlace del FO-300-01 también a proveedores sin un formato aprobado:** encendido (por defecto), puedes enviarle el [enlace del proveedor](guide:providers-portal) a un proveedor que nunca ha tenido un FO-300-01 aprobado, para que diligencie y firme él mismo su primer formato. Apagado, el enlace solo sirve para actualizar un formato ya aprobado y el primer formato lo diligencia el usuario interno.
 
 > **Importante:** si no marcas ningún cargo para un tipo de proveedor, verifica cualquiera con el permiso de procesar. El cargo de cada persona se asigna en [Empleados](guide:hr-employees) y los cargos se mantienen en [Características y cargos](guide:hr-characteristics).
+
+## Revisión del formato de clientes
+
+Debajo de la revisión del FO-300-01 está la sección **Revisión del formato de clientes** (FO-300-14 y FO-300-36):
+
+- **Aprobación de Gerencia (clientes PEP y asociados):** **En físico** (por defecto) o **En el sistema**. En el sistema, el director de Gerencia aprueba con su contraseña (y el número y la fecha del acta del Consejo si el cliente es asociado). En físico, quien procesa clientes registra la fecha en que la Gerencia firmó el formato impreso y **ese registro aprueba el formato**, porque la Gerencia es la única firma de aprobación de esos clientes.
+- **Cargos que verifican clientes:** marca los cargos que pueden pulsar **Verificar** (por defecto Auxiliar de Compras y Coordinador de Compras). Además del cargo, la persona necesita el permiso de procesar clientes; sin cargos marcados, verifica cualquiera con ese permiso.
+
+Ver [Clientes](guide:sales-customers).
 
 ## El tope del FO-300-01
 

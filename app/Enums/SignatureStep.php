@@ -7,7 +7,8 @@ namespace App\Enums;
 use App\Enums\Concerns\HasLabelOptions;
 
 /**
- * Paso de un documento que se firma electrónicamente (con reautenticación por contraseña): FO-300-01 y orden de compra.
+ * Paso de un documento que se firma electrónicamente (con reautenticación por contraseña): FO-300-01, orden de compra y
+ * formato de clientes FO-300-14 / FO-300-36 (este último reutiliza Submit, Verify y Compliance y agrega CustomerApproval).
  *
  * Se guarda en electronic_signatures.step (RecordElectronicSignature). Al devolver el documento a
  * Borrador o corregir un rechazo, las firmas de los pasos internos se anulan (voidAll); la del proveedor se conserva.
@@ -33,6 +34,8 @@ enum SignatureStep: string
     // Orden de compra FO-400-28 (solo con la firma electrónica de órdenes activa, AdministrativeSettings).
     case PurchaseOrderReview = 'purchase_order_review';
     case PurchaseOrderApproval = 'purchase_order_approval';
+    // Formato de clientes: la única firma de aprobación (Dirección Comercial, o Gerencia para PEP y asociados).
+    case CustomerApproval = 'customer_approval';
 
     /** Texto del paso en el sello del PDF y en la consulta por código de verificación. */
     public function label(): string
@@ -47,6 +50,7 @@ enum SignatureStep: string
             self::Management => 'Aprobación de Gerencia',
             self::PurchaseOrderReview => 'Revisión de la orden de compra',
             self::PurchaseOrderApproval => 'Aprobación de la orden de compra',
+            self::CustomerApproval => 'Aprobación de la vinculación del cliente',
         };
     }
 

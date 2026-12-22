@@ -1,4 +1,4 @@
-Los **clientes** son las personas naturales y jurídicas a las que la empresa vende. Cada cliente se vincula con el formato de la empresa: **FO-300-14** si es persona natural o **FO-300-36** si es persona jurídica. Al registrarlo queda **Pendiente**, con su formato en **Borrador**, hasta que se verifique y apruebe. Entra por **Módulos → Ventas → Clientes**.
+Los **clientes** son las personas naturales y jurídicas a las que la empresa vende. Cada cliente se vincula con el formato de la empresa: **FO-300-14** si es persona natural o **FO-300-36** si es persona jurídica. Al registrarlo queda **Pendiente**, con su formato en **Borrador**, hasta que se verifique y apruebe; aprobado, queda **Activo** y su formato vigente por un año. Entra por **Módulos → Ventas → Clientes**.
 
 ## Consultar los clientes
 
@@ -60,3 +60,38 @@ Al guardar un cliente nuevo se abre su detalle. Ahí completas lo que no cabe en
 > **Regla:** el certificado de existencia y representación legal (cámara de comercio) exige la fecha del documento y solo se carga en PDF. Si tiene más de tres meses, el detalle lo marca como **Vencido** para que cargues uno reciente.
 
 > **Importante:** la información financiera, las respuestas PEP y el grupo familiar PEP son datos sensibles: solo los ven quienes tienen el permiso de procesar clientes.
+
+## Enviar el formato a verificación
+
+Cuando el Borrador esté completo, pulsa **Enviar a verificación** en la sección *Verificación y aprobación* del detalle y firma con tu contraseña. Desde ese momento el formato no se edita.
+
+> **Regla:** para enviar se exigen las cuatro declaraciones obligatorias, la información financiera del año (ingresos y, en persona jurídica, activos, pasivos y patrimonio) y, si el cliente declaró relación con un PEP, al menos una persona marcada **Es PEP** en el grupo familiar.
+
+## Verificar y aprobar el formato
+
+![Verificación y aprobación](images/sales-customers/05-review.png)
+
+1. La línea **Aprobación** indica quién aprueba este cliente y quiénes pueden firmar hoy: la **Dirección Comercial** si no es asociado ni PEP, la **Gerencia** si es PEP y el **Consejo de Administración** si es asociado.
+2. Quien verifica (Auxiliar o Coordinador de Compras, con el permiso de procesar clientes) escribe la **fecha de consulta en listas restrictivas**: de la persona natural, o del representante legal y los accionistas.
+3. Pulsa **Verificar** y firma con tu contraseña. Un cliente PEP pasa al **oficial de cumplimiento**, que pulsa **Verificación de cumplimiento**; los demás pasan directo a aprobación.
+4. Cualquiera que actúe en la etapa puede **Rechazar** escribiendo el motivo en Observaciones. Con el permiso de reversar también puedes **Devolver a Borrador** para que lo corrijan; sus firmas se anulan.
+
+Quien aprueba pulsa **Aprobar** y firma con su contraseña. El formato queda **Aprobado**, el cliente **Activo** y la próxima actualización vence en doce meses.
+
+> **Consejo:** los cargos que verifican y la forma en que firma la Gerencia se configuran en **Datos de la empresa → Revisión del formato de clientes**. Quién aprueba por Comercial o Gerencia se define con el director del proceso y sus reemplazos en **Utilidades → Procesos**.
+
+## Aprobar un cliente asociado o PEP
+
+![Aprobación del Consejo de Administración](images/sales-customers/06-council.png)
+
+1. Un **asociado** siempre es PEP: lo verifica el oficial de cumplimiento y lo aprueba el Consejo de Administración por acta. La Gerencia firma en su nombre.
+2. Antes de aprobar, escribe el **número** y la **fecha del acta** del Consejo. Quedan en el detalle y en las observaciones del PDF.
+3. Pulsa **Aprobar** y firma con tu contraseña.
+
+> **Importante:** si en Datos de la empresa la Gerencia firma **en físico**, nadie aprueba con contraseña: quien procesa clientes pulsa **Registrar firma de Gerencia**, escribe la fecha de la firma en papel (y el acta en un asociado) y con ese registro el formato queda aprobado. Adjunta el formato firmado en los anexos.
+
+## Rechazos, actualización anual y PDF
+
+- Un formato **rechazado** conserva su motivo. Con el permiso de reversar pulsa **Corregir formato**: vuelve a Borrador con el mismo número para corregirlo y enviarlo de nuevo. Un cliente nuevo rechazado queda **Rechazado** hasta que se corrija.
+- Cada año se diligencia **un solo formato** por cliente. Pulsa **Actualización anual** (o **Diligenciar formato** en un cliente de la carga inicial sin formato digital): se copia el último formato sin la información financiera del año anterior.
+- El botón **PDF** descarga el formato FO-300-14 o FO-300-36 con los sellos de las firmas electrónicas y su código de verificación. El **Historial del formato** lista todas las versiones del cliente con su PDF.
